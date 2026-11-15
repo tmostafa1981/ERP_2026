@@ -5,6 +5,8 @@
     Layout = "_Layout";
     var filter = ViewBag.Filter as ReportFilterDto ?? new ReportFilterDto();
     bool isRequested = ViewBag.IsRequested == true;
+    bool isRange = ViewBag.IsRange == true;
+    var rangeStatements = ViewBag.RangeStatements as List<AccountStatementDto> ?? new List<AccountStatementDto>();
     bool showForeign = Model.Mode == ReportDisplayMode.Both || Model.Mode == ReportDisplayMode.ForeignOnly;
     bool showLocal = Model.Mode == ReportDisplayMode.Both || Model.Mode == ReportDisplayMode.LocalOnly;
 }
@@ -57,21 +59,39 @@
                     <!-- Branch -->
                     <div class="col-md-2">
                         <label class="form-label small fw-bold mb-1">الفرع</label>
-                        <select name="BranchId" class="form-select form-select-sm" asp-items="ViewBag.Branches">
+                        <select name="BranchId" id="branchSelect" class="form-select form-select-sm" asp-items="ViewBag.Branches">
                             <option value="">كافة الفروع المتاحة</option>
                         </select>
                     </div>
 
-                    <!-- Account (Required) -->
+                    <!-- Account From (Required) -->
                     <div class="col-md-3">
-                        <label class="form-label small fw-bold mb-1 text-danger">الحساب المالي *</label>
-                        <select name="AccountId" class="form-select form-select-sm" asp-items="ViewBag.Accounts" required>
-                            <option value="">-- اختر الحساب المالي --</option>
-                        </select>
+                        <label class="form-label small fw-bold mb-1 text-danger">من حساب مالي *</label>
+                        <div class="erp-lookup-picker"
+                             data-type="account"
+                             data-input-name="AccountId"
+                             data-input-id="accountIdInput"
+                             data-value="@filter.AccountId"
+                             data-placeholder="-- ابحث بالكود أو اسم الحساب --"
+                             data-branch-selector="#branchSelect">
+                        </div>
+                    </div>
+
+                    <!-- Account To (Optional Range) -->
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1 text-primary">إلى حساب مالي (لنطاق حسابات)</label>
+                        <div class="erp-lookup-picker"
+                             data-type="account"
+                             data-input-name="AccountIdTo"
+                             data-input-id="accountIdToInput"
+                             data-value="@filter.AccountIdTo"
+                             data-placeholder="-- نفس الحساب أو نهاية النطاق --"
+                             data-branch-selector="#branchSelect">
+                        </div>
                     </div>
 
                     <!-- Currency Filter -->
-                    <div class="col-md-1">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold mb-1">العملة</label>
                         <select name="CurrencyId" class="form-select form-select-sm" asp-items="ViewBag.Currencies">
                             <option value="">الكل</option>
@@ -102,19 +122,26 @@
                         </select>
                     </div>
 
-                    <!-- Include Drafts Checkbox -->
-                    <div class="col-md-3 mt-2">
-                        <div class="form-check pt-4">
+                    <!-- Include Drafts & OnlyWithTransactions Checkboxes -->
+                    <div class="col-md-5 mt-2 d-flex gap-4 align-items-center pt-3">
+                        <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="IncludeDrafts" value="true" id="chkDrafts" 
                                    @(filter.IncludeDrafts ? "checked" : "") />
                             <label class="form-check-label small" for="chkDrafts">
                                 تضمين قيود المسودة (Drafts)
                             </label>
                         </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="OnlyWithTransactions" value="true" id="chkOnlyActive" 
+                                   @(filter.OnlyWithTransactions ? "checked" : "") />
+                            <label class="form-check-label small" for="chkOnlyActive">
+                                إظهار الحسابات ذات الحركات/الأرصدة فقط
+                            </label>
+                        </div>
                     </div>
 
                     <!-- Action Buttons -->
-                    <div class="col-md-6 mt-2 text-end">
+                    <div class="col-md-4 mt-2 text-end">
                         <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold">
                             <i class="fa-solid fa-filter me-1"></i> استعراض التقرير
                         </button>
@@ -137,6 +164,197 @@
             <h5 class="fw-bold text-dark">يرجى تحديد الحساب المالي ومعايير البحث ثم الضغط على "استعراض التقرير"</h5>
             <p class="text-muted small mb-0">اختر الحساب والفرع ونطاق التاريخ المطلوب لعرض كشف الحساب وتفاصيل الحركات والأرصدة التراكمية.</p>
         </div>
+    }
+    else if (isRange)
+    {
+        <div class="report-print-header mb-3 border p-3 rounded bg-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        كشف حسابات مالية متعددة — <span class="text-primary">عدد الحسابات: @rangeStatements.Count</span>
+                    </h5>
+                    <div class="small text-muted">
+                        <span>الفرع: <strong>@Model.BranchName</strong></span> |
+                        <span>السنة المالية: <strong>@Model.FiscalYearName</strong></span> |
+                        <span>الفترة من: <strong>@(Model.DateFrom?.ToString("yyyy-MM-dd") ?? "البداية")</strong> إلى: <strong>@(Model.DateTo?.ToString("yyyy-MM-dd") ?? "الآن")</strong></span>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <span class="badge bg-secondary">
+                        وضع العرض: @(Model.Mode == ReportDisplayMode.LocalOnly ? "عملة محلية فقط" : Model.Mode == ReportDisplayMode.ForeignOnly ? "عملة أجنبية فقط" : "محلي وأجنبي")
+                    </span>
+                    <div class="small text-muted mt-1">تاريخ الاستخراج: @DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
+                </div>
+            </div>
+        </div>
+
+        @if (!rangeStatements.Any())
+        {
+            <div class="alert alert-warning text-center py-4 shadow-sm">
+                <i class="fa-solid fa-circle-info me-2"></i> لا توجد حسابات أو حركات مطابقة ضمن النطاق المحدد.
+            </div>
+        }
+        else
+        {
+            bool canViewJV = CurrentUserContext.HasPermission("Accounting.JournalVoucher.View");
+            bool canViewReceipt = CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View");
+            bool canViewPayment = CurrentUserContext.HasPermission("Cash.PaymentVoucher.View");
+            bool canViewReval = CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View");
+
+            <div id="rangeStatementsContainer">
+                @foreach (var stmt in rangeStatements)
+                {
+                    <div class="card border-0 shadow-sm mb-4">
+                        <div class="card-header bg-primary bg-opacity-10 border-bottom d-flex flex-wrap justify-content-between align-items-center py-2 px-3">
+                            <div>
+                                <span class="badge bg-primary font-monospace me-2">@stmt.AccountCode</span>
+                                <strong class="text-dark">@stmt.LocalizedAccountName</strong>
+                            </div>
+                            <div class="d-flex flex-wrap gap-3 small fw-bold">
+                                <span>أول المدة: <span class="dir-ltr">@stmt.OpeningBalanceLocal.ToString("N2")</span></span>
+                                <span class="text-success">مدين: <span class="dir-ltr">@stmt.TotalPeriodDebitLocal.ToString("N2")</span></span>
+                                <span class="text-danger">دائن: <span class="dir-ltr">@stmt.TotalPeriodCreditLocal.ToString("N2")</span></span>
+                                <span class="text-primary">الرصيد الختامي: <span class="dir-ltr">@stmt.ClosingBalanceLocal.ToString("N2")</span></span>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover table-sm align-middle mb-0">
+                                <thead class="table-dark text-center small align-middle">
+                                    <tr>
+                                        <th style="width: 45px;">#</th>
+                                        <th style="width: 95px;">التاريخ</th>
+                                        <th style="width: 110px;">رقم القيد</th>
+                                        <th>البيان</th>
+                                        @if (showForeign)
+                                        {
+                                            <th style="width: 70px;">العملة</th>
+                                            <th style="width: 70px;">معامل الصرف</th>
+                                            <th style="width: 105px;" class="bg-primary bg-opacity-25">مدين (عملة)</th>
+                                            <th style="width: 105px;" class="bg-primary bg-opacity-25">دائن (عملة)</th>
+                                            <th style="width: 115px;" class="bg-primary bg-opacity-25">رصيد (عملة)</th>
+                                        }
+                                        @if (showLocal)
+                                        {
+                                            <th style="width: 110px;" class="bg-success bg-opacity-25">مدين محلي</th>
+                                            <th style="width: 110px;" class="bg-danger bg-opacity-25">دائن محلي</th>
+                                            <th style="width: 120px;" class="bg-info bg-opacity-25">رصيد محلي</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody class="small">
+                                    <tr class="table-warning fw-bold">
+                                        <td class="text-center">-</td>
+                                        <td class="text-center">@(stmt.DateFrom?.ToString("yyyy-MM-dd") ?? "-")</td>
+                                        <td class="text-center">-</td>
+                                        <td>رصيد أول المدة (Opening Balance)</td>
+                                        @if (showForeign)
+                                        {
+                                            <td class="text-center">-</td>
+                                            <td class="text-center">-</td>
+                                            <td class="text-end dir-ltr">@(stmt.OpeningDebitForeign > 0 ? stmt.OpeningDebitForeign.ToString("N2") : "-")</td>
+                                            <td class="text-end dir-ltr">@(stmt.OpeningCreditForeign > 0 ? stmt.OpeningCreditForeign.ToString("N2") : "-")</td>
+                                            <td class="text-end dir-ltr fw-bold">@stmt.OpeningBalanceForeign.ToString("N2")</td>
+                                        }
+                                        @if (showLocal)
+                                        {
+                                            <td class="text-end dir-ltr">@(stmt.OpeningDebitLocal > 0 ? stmt.OpeningDebitLocal.ToString("N2") : "-")</td>
+                                            <td class="text-end dir-ltr">@(stmt.OpeningCreditLocal > 0 ? stmt.OpeningCreditLocal.ToString("N2") : "-")</td>
+                                            <td class="text-end dir-ltr fw-bold">@stmt.OpeningBalanceLocal.ToString("N2")</td>
+                                        }
+                                    </tr>
+                                    @if (stmt.Lines.Count == 0)
+                                    {
+                                        <tr>
+                                            <td colspan="12" class="text-center py-3 text-muted">لا توجد حركات مسجلة لهذا الحساب خلال الفترة المحددة.</td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        int idx = 1;
+                                        foreach (var line in stmt.Lines)
+                                        {
+                                            string? targetUrl = (line.SourceDocumentId.HasValue && line.SourceDocumentId.Value > 0)
+                                                ? line.SourceDocumentType switch
+                                                {
+                                                    ERP.Domain.Enums.SourceDocumentType.SalesInvoice or ERP.Domain.Enums.SourceDocumentType.PurchaseInvoice
+                                                        => Url.Action("Details", "Documents", new { id = line.SourceDocumentId.Value }),
+                                                    ERP.Domain.Enums.SourceDocumentType.ReceiptVoucher
+                                                        => canViewReceipt ? Url.Action("Details", "CashBankVouchers", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                                    ERP.Domain.Enums.SourceDocumentType.PaymentVoucher
+                                                        => canViewPayment ? Url.Action("Details", "CashBankVouchers", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                                    ERP.Domain.Enums.SourceDocumentType.CurrencyRevaluation
+                                                        => canViewReval ? Url.Action("Details", "CurrencyRevaluations", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                                    ERP.Domain.Enums.SourceDocumentType.AssetDepreciation
+                                                        => Url.Action("Details", "AssetDepreciation", new { id = line.SourceDocumentId.Value }),
+                                                    ERP.Domain.Enums.SourceDocumentType.AssetDisposal or ERP.Domain.Enums.SourceDocumentType.AssetTransaction
+                                                        => Url.Action("Details", "FixedAssets", new { id = line.SourceDocumentId.Value }),
+                                                    _ => canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null
+                                                }
+                                                : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null);
+                                            bool isClickable = !string.IsNullOrEmpty(targetUrl);
+                                            <tr style="@(isClickable ? "cursor: pointer;" : "")" title="@(isClickable ? "اضغط لعرض شاشة / تفاصيل الحركة" : "")" onclick="@(isClickable ? $"window.open('{targetUrl}', '_blank')" : "")">
+                                                <td class="text-center text-muted">@idx</td>
+                                                <td class="text-center">@line.EntryDate.ToString("yyyy-MM-dd")</td>
+                                                <td class="text-center">
+                                                    @if (canViewJV)
+                                                    {
+                                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@line.JournalEntryHeaderId" target="_blank" onclick="event.stopPropagation();" class="fw-bold text-decoration-none">@line.EntryNumber</a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="fw-bold text-dark">@line.EntryNumber</span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    @line.Description
+                                                    @if (isClickable)
+                                                    {
+                                                        <i class="fa-solid fa-up-right-from-square text-primary small ms-1 opacity-75"></i>
+                                                    }
+                                                </td>
+                                                @if (showForeign)
+                                                {
+                                                    <td class="text-center fw-bold">@line.CurrencyCode</td>
+                                                    <td class="text-center text-muted">@line.ExchangeRate.ToString("0.00##")</td>
+                                                    <td class="text-end dir-ltr">@(line.DebitForeign > 0 ? line.DebitForeign.ToString("N2") : "-")</td>
+                                                    <td class="text-end dir-ltr">@(line.CreditForeign > 0 ? line.CreditForeign.ToString("N2") : "-")</td>
+                                                    <td class="text-end dir-ltr fw-bold">@line.RunningBalanceForeign.ToString("N2")</td>
+                                                }
+                                                @if (showLocal)
+                                                {
+                                                    <td class="text-end dir-ltr text-success fw-bold">@(line.DebitLocal > 0 ? line.DebitLocal.ToString("N2") : "-")</td>
+                                                    <td class="text-end dir-ltr text-danger fw-bold">@(line.CreditLocal > 0 ? line.CreditLocal.ToString("N2") : "-")</td>
+                                                    <td class="text-end dir-ltr fw-bold @(line.RunningBalanceLocal >= 0 ? "text-primary" : "text-danger")">@line.RunningBalanceLocal.ToString("N2")</td>
+                                                }
+                                            </tr>
+                                            idx++;
+                                        }
+                                    }
+                                </tbody>
+                                <tfoot class="table-dark small fw-bold">
+                                    <tr>
+                                        <td colspan="4" class="text-center">إجماليات الحساب (@stmt.AccountCode)</td>
+                                        @if (showForeign)
+                                        {
+                                            <td colspan="2" class="text-center">-</td>
+                                            <td class="text-end dir-ltr">@stmt.TotalPeriodDebitForeign.ToString("N2")</td>
+                                            <td class="text-end dir-ltr">@stmt.TotalPeriodCreditForeign.ToString("N2")</td>
+                                            <td class="text-end dir-ltr text-warning">@stmt.ClosingBalanceForeign.ToString("N2")</td>
+                                        }
+                                        @if (showLocal)
+                                        {
+                                            <td class="text-end dir-ltr text-success">@stmt.TotalPeriodDebitLocal.ToString("N2")</td>
+                                            <td class="text-end dir-ltr text-danger">@stmt.TotalPeriodCreditLocal.ToString("N2")</td>
+                                            <td class="text-end dir-ltr text-info">@stmt.ClosingBalanceLocal.ToString("N2")</td>
+                                        }
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
     }
     else
     {
@@ -301,17 +519,54 @@
                         else
                         {
                             int index = 1;
+                            bool canViewJV = CurrentUserContext.HasPermission("Accounting.JournalVoucher.View");
+                            bool canViewReceipt = CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View");
+                            bool canViewPayment = CurrentUserContext.HasPermission("Cash.PaymentVoucher.View");
+                            bool canViewReval = CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View");
                             foreach (var line in Model.Lines)
                             {
-                                <tr>
+                                string? targetUrl = (line.SourceDocumentId.HasValue && line.SourceDocumentId.Value > 0)
+                                    ? line.SourceDocumentType switch
+                                    {
+                                        ERP.Domain.Enums.SourceDocumentType.SalesInvoice or ERP.Domain.Enums.SourceDocumentType.PurchaseInvoice
+                                            => Url.Action("Details", "Documents", new { id = line.SourceDocumentId.Value }),
+                                        ERP.Domain.Enums.SourceDocumentType.ReceiptVoucher
+                                            => canViewReceipt ? Url.Action("Details", "CashBankVouchers", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                        ERP.Domain.Enums.SourceDocumentType.PaymentVoucher
+                                            => canViewPayment ? Url.Action("Details", "CashBankVouchers", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                        ERP.Domain.Enums.SourceDocumentType.CurrencyRevaluation
+                                            => canViewReval ? Url.Action("Details", "CurrencyRevaluations", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                        ERP.Domain.Enums.SourceDocumentType.AssetDepreciation
+                                            => Url.Action("Details", "AssetDepreciation", new { id = line.SourceDocumentId.Value }),
+                                        ERP.Domain.Enums.SourceDocumentType.AssetDisposal or ERP.Domain.Enums.SourceDocumentType.AssetTransaction
+                                            => Url.Action("Details", "FixedAssets", new { id = line.SourceDocumentId.Value }),
+                                        _ => canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null
+                                    }
+                                    : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null);
+
+                                bool isClickable = !string.IsNullOrEmpty(targetUrl);
+                                <tr style="@(isClickable ? "cursor: pointer;" : "")" title="@(isClickable ? "اضغط لعرض شاشة / تفاصيل الحركة" : "")" onclick="@(isClickable ? $"window.open('{targetUrl}', '_blank')" : "")">
                                     <td class="text-center text-muted">@index</td>
                                     <td class="text-center">@line.EntryDate.ToString("yyyy-MM-dd")</td>
                                     <td class="text-center">
-                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@line.JournalEntryHeaderId" target="_blank" class="fw-bold text-decoration-none">
-                                            @line.EntryNumber
-                                        </a>
+                                        @if (canViewJV)
+                                        {
+                                            <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@line.JournalEntryHeaderId" target="_blank" onclick="event.stopPropagation();" class="fw-bold text-decoration-none" title="عرض القيد المحاسبي">
+                                                @line.EntryNumber
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="fw-bold text-dark">@line.EntryNumber</span>
+                                        }
                                     </td>
-                                    <td>@line.Description</td>
+                                    <td>
+                                        @line.Description
+                                        @if (isClickable)
+                                        {
+                                            <i class="fa-solid fa-up-right-from-square text-primary small ms-1 opacity-75"></i>
+                                        }
+                                    </td>
                                     @if (showForeign)
                                     {
                                         <td class="text-center fw-bold">@line.CurrencyCode</td>
@@ -359,7 +614,7 @@
 
 <script>
     function exportTableToExcel(tableId, filename) {
-        var table = document.getElementById(tableId);
+        var table = document.getElementById(tableId) || document.getElementById('rangeStatementsContainer');
         if (!table) return;
         var html = table.outerHTML;
         var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
@@ -371,6 +626,18 @@
         a.click();
         document.body.removeChild(a);
     }
+
+    document.getElementById('filterForm')?.addEventListener('submit', function (e) {
+        var accInput = document.getElementById('accountIdInput');
+        if (accInput && !accInput.value) {
+            e.preventDefault();
+            var textInput = accInput.closest('.erp-lookup-picker')?.querySelector('.erp-lookup-input');
+            if (textInput) {
+                textInput.classList.add('is-invalid');
+                textInput.focus();
+            }
+        }
+    });
 </script>
 
 <style>

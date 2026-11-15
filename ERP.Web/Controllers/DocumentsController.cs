@@ -163,7 +163,7 @@ namespace ERP.Web.Controllers
 
             ViewBag.CashAccounts = await _context.GLAccounts
                 .Where(a => a.IsActive && !a.IsGroup &&
-                            (a.Code.StartsWith("120101") || a.Code.StartsWith("120102") || a.SubLedgerType == SubLedgerType.Bank) &&
+                            (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")) &&
                             (!a.BranchId.HasValue || a.BranchId == branchId))
                 .OrderBy(a => a.Code)
                 .Select(a => new { a.Id, a.Code, a.LocalizedName })
@@ -212,6 +212,20 @@ namespace ERP.Web.Controllers
         {
             var doc = await _docService.GetDocumentByIdAsync(id);
             if (doc == null) return NotFound();
+
+            // Branch isolation check
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0 && doc.BranchId != _currentUser.BranchId)
+            {
+                return Forbid();
+            }
+
+            // TransactionType View permission check
+            bool canView = await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", doc.TransactionTypeId, "view");
+            if (!canView)
+            {
+                return Forbid();
+            }
+
             return View(doc);
         }
 
@@ -292,7 +306,7 @@ namespace ERP.Web.Controllers
 
             ViewBag.CashAccounts = await _context.GLAccounts
                 .Where(a => a.IsActive && !a.IsGroup &&
-                            (a.Code.StartsWith("120101") || a.Code.StartsWith("120102") || a.SubLedgerType == SubLedgerType.Bank) &&
+                            (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")) &&
                             (!a.BranchId.HasValue || a.BranchId == branchId))
                 .OrderBy(a => a.Code)
                 .Select(a => new { a.Id, a.Code, a.LocalizedName })

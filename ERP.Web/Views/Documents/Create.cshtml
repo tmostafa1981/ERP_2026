@@ -997,9 +997,43 @@
                 const currenciesList = reactive(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(currencies, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
                 const allowedAdjustmentsList = ref(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(allowedAdjustments, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
 
+                const isTaxSupported = computed(() => {
+                    return !!(currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0);
+                });
+
                 const requiresParty = computed(() => {
                     return currentType.baseNature === 1 || currentType.baseNature === 2 || currentType.baseNature === 6; // Invoice, Return, Order
                 });
+
+                const isIssueSerialMode = computed(() => {
+                    return currentType.inventoryEffect === 2 || currentType.inventoryEffect === 1;
+                });
+
+                const isSalesReturnMode = computed(() => {
+                    return currentType.module === 1 && currentType.baseNature === 2;
+                });
+
+                function createDefaultLine() {
+                    return {
+                        id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                        itemId: 0,
+                        itemQuery: '',
+                        itemName: '',
+                        isSerial: false,
+                        unitId: 1,
+                        quantity: 1,
+                        unitPrice: 0,
+                        discountAmount: 0,
+                        taxRate: (currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0) ? 14 : 0,
+                        lineTotal: 0,
+                        notes: '',
+                        warehouseId: null,
+                        serialNumbers: [],
+                        availableSerialsCount: null,
+                        availability: null,
+                        availabilityLoading: false
+                    };
+                }
 
                 const defaultPartyId = currentType.module === 1 
                     ? (currentType.defaultCustomerId || null) 
@@ -1036,40 +1070,6 @@
                         return acc + Math.max(0, g - d);
                     }, 0);
                 });
-
-                const isIssueSerialMode = computed(() => {
-                    return currentType.inventoryEffect === 2 || currentType.inventoryEffect === 1;
-                });
-
-                const isSalesReturnMode = computed(() => {
-                    return currentType.module === 1 && currentType.baseNature === 2;
-                });
-
-                const isTaxSupported = computed(() => {
-                    return !!(currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0);
-                });
-
-                function createDefaultLine() {
-                    return {
-                        id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
-                        itemId: 0,
-                        itemQuery: '',
-                        itemName: '',
-                        isSerial: false,
-                        unitId: 1,
-                        quantity: 1,
-                        unitPrice: 0,
-                        discountAmount: 0,
-                        taxRate: isTaxSupported.value ? 14 : 0,
-                        lineTotal: 0,
-                        notes: '',
-                        warehouseId: null,
-                        serialNumbers: [],
-                        availableSerialsCount: null,
-                        availability: null,
-                        availabilityLoading: false
-                    };
-                }
 
                 function fetchLineAvailableSerialsCount(line) {
                     if (!isIssueSerialMode.value || !line.isSerial || !line.itemId || line.itemId <= 0) {
@@ -1926,6 +1926,7 @@
 
                 return {
                     currentType,
+                    isTaxSupported,
                     selectedTypeId,
                     isSubmitting,
                     requiresParty,

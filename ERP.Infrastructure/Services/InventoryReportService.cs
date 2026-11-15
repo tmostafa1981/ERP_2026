@@ -196,6 +196,7 @@ namespace ERP.Infrastructure.Services
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.Branch)
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.Warehouse)
+                .Include(l => l.DocumentHeader).ThenInclude(h => h!.Currency)
                 .Where(l => l.ItemId == targetItemId && l.DocumentHeader!.Status == DocumentStatus.Posted
                     && ((l.DocumentHeader.InventoryEffect == InventoryEffect.ReceiveStock || (l.DocumentHeader.TransactionType != null && l.DocumentHeader.TransactionType.InventoryEffect == InventoryEffect.ReceiveStock))
                         || (l.DocumentHeader.InventoryEffect == InventoryEffect.IssueStock || (l.DocumentHeader.TransactionType != null && l.DocumentHeader.TransactionType.InventoryEffect == InventoryEffect.IssueStock))));
@@ -235,6 +236,8 @@ namespace ERP.Infrastructure.Services
                 .ThenBy(l => l.DocumentHeaderId)
                 .Select(l => new
                 {
+                    LineId = l.Id,
+                    DocumentHeaderId = l.DocumentHeaderId,
                     Date = l.DocumentHeader!.DocumentDate,
                     DocNumber = l.DocumentHeader.DocumentNumber,
                     TypeName = l.DocumentHeader.TransactionType != null ? l.DocumentHeader.TransactionType.LocalizedName : "حركة مخزنية",
@@ -245,9 +248,30 @@ namespace ERP.Infrastructure.Services
                     PartyType = l.DocumentHeader.PartyType,
                     PartyId = l.DocumentHeader.PartyId,
                     Qty = l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m),
+                    UnitPrice = l.UnitPrice,
+                    UnitCost = l.UnitCost,
+                    CurrencyCode = l.DocumentHeader.Currency != null ? l.DocumentHeader.Currency.Code : "",
                     Notes = l.Notes ?? l.DocumentHeader.Notes ?? ""
                 })
                 .ToListAsync(cancellationToken);
+
+            // Fetch moving average cost history for these documents
+            var docHeaderIds = rawLines.Select(x => x.DocumentHeaderId).Distinct().ToList();
+            var costHistories = docHeaderIds.Count > 0
+                ? await _context.ItemCostHistories
+                    .AsNoTracking()
+                    .Where(h => h.ItemId == targetItemId && docHeaderIds.Contains(h.DocumentHeaderId))
+                    .OrderByDescending(h => h.Id)
+                    .Select(h => new { h.DocumentHeaderId, h.DocumentLineId, h.PostAverageCost })
+                    .ToListAsync(cancellationToken)
+                : new();
+            var avgCostByLine = costHistories
+                .Where(h => h.DocumentLineId.HasValue)
+                .GroupBy(h => h.DocumentLineId!.Value)
+                .ToDictionary(g => g.Key, g => g.First().PostAverageCost);
+            var avgCostByDoc = costHistories
+                .GroupBy(h => h.DocumentHeaderId)
+                .ToDictionary(g => g.Key, g => g.First().PostAverageCost);
 
             // Fetch party names
             var custIds = rawLines.Where(x => x.PartyType == DocumentPartyType.Customer && x.PartyId.HasValue).Select(x => x.PartyId!.Value).Distinct().ToList();
@@ -277,8 +301,13 @@ namespace ERP.Infrastructure.Services
                 else if (r.PartyType == DocumentPartyType.Vendor && r.PartyId.HasValue && vendors.ContainsKey(r.PartyId.Value))
                     partyName = vendors[r.PartyId.Value];
 
+                decimal avgCost = avgCostByLine.TryGetValue(r.LineId, out var cByLine)
+                    ? cByLine
+                    : (avgCostByDoc.TryGetValue(r.DocumentHeaderId, out var cByDoc) ? cByDoc : r.UnitCost);
+
                 movements.Add(new StockCardMovementDto
                 {
+                    DocumentHeaderId = r.DocumentHeaderId,
                     Date = r.Date,
                     DocumentNumber = r.DocNumber,
                     TransactionTypeName = r.TypeName,
@@ -288,6 +317,9 @@ namespace ERP.Infrastructure.Services
                     InQuantity = inQ,
                     OutQuantity = outQ,
                     BalanceAfter = runningBalance,
+                    AverageCost = avgCost,
+                    UnitPrice = r.UnitPrice,
+                    CurrencyCode = r.CurrencyCode,
                     Notes = r.Notes
                 });
             }

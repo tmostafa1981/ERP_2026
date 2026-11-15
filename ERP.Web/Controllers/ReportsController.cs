@@ -83,6 +83,7 @@ namespace ERP.Web.Controllers
                 .Select(a => new { a.Id, Display = a.Code + " - " + a.NameAr })
                 .ToListAsync();
             ViewBag.Accounts = new SelectList(accounts, "Id", "Display", filter.AccountId);
+            ViewBag.AccountsTo = new SelectList(accounts, "Id", "Display", filter.AccountIdTo);
 
             // 5. Customers (Filtered by selected Branch or user's authorized branches)
             var customersQuery = _context.Customers
@@ -280,11 +281,26 @@ namespace ERP.Web.Controllers
             await PopulateFilterViewBagsAsync(filter);
 
             bool isRequested = (Request.Query.ContainsKey("submitted") || filter.AccountId.HasValue) && filter.AccountId.HasValue && filter.AccountId.Value > 0;
+            bool isRange = isRequested && filter.AccountIdTo.HasValue && filter.AccountIdTo.Value > 0 && filter.AccountIdTo.Value != filter.AccountId!.Value;
             ViewBag.IsRequested = isRequested;
+            ViewBag.IsRange = isRange;
             ViewBag.Filter = filter;
 
             AccountStatementDto model;
-            if (isRequested)
+            if (isRange)
+            {
+                var rangeStatements = await _reportService.GetAccountStatementsRangeAsync(filter);
+                ViewBag.RangeStatements = rangeStatements;
+                model = new AccountStatementDto
+                {
+                    DateFrom = filter.DateFrom,
+                    DateTo = filter.DateTo,
+                    Mode = filter.Mode,
+                    BranchName = rangeStatements.FirstOrDefault()?.BranchName ?? (_currentUser.HasAllBranches ? "كافة الفروع" : _currentUser.BranchName),
+                    FiscalYearName = rangeStatements.FirstOrDefault()?.FiscalYearName ?? string.Empty
+                };
+            }
+            else if (isRequested)
             {
                 model = await _reportService.GetAccountStatementAsync(filter);
             }

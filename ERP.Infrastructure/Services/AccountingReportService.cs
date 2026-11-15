@@ -178,7 +178,9 @@ namespace ERP.Infrastructure.Services
                 {
                     l.Id,
                     l.JournalEntryHeaderId,
-                    EntryNumber = l.JournalEntryHeader!.EntryNumber,
+                    SourceDocumentType = l.JournalEntryHeader!.SourceDocumentType,
+                    SourceDocumentId = l.JournalEntryHeader.SourceDocumentId,
+                    EntryNumber = l.JournalEntryHeader.EntryNumber,
                     EntryDate = l.JournalEntryHeader.EntryDate,
                     Description = l.Description,
                     ReferenceNumber = l.JournalEntryHeader.ReferenceNumber,
@@ -205,6 +207,8 @@ namespace ERP.Infrastructure.Services
                 {
                     Id = item.Id,
                     JournalEntryHeaderId = item.JournalEntryHeaderId,
+                    SourceDocumentType = item.SourceDocumentType,
+                    SourceDocumentId = item.SourceDocumentId,
                     EntryNumber = item.EntryNumber,
                     EntryDate = item.EntryDate,
                     Description = item.Description,
@@ -231,6 +235,209 @@ namespace ERP.Infrastructure.Services
             result.ClosingBalanceForeign = runningForeign;
 
             return result;
+        }
+
+        public async Task<List<AccountStatementDto>> GetAccountStatementsRangeAsync(ReportFilterDto filter)
+        {
+            var statements = new List<AccountStatementDto>();
+            if (!filter.AccountId.HasValue || filter.AccountId.Value <= 0)
+            {
+                return statements;
+            }
+
+            if (!filter.AccountIdTo.HasValue || filter.AccountIdTo.Value <= 0 || filter.AccountIdTo.Value == filter.AccountId.Value)
+            {
+                statements.Add(await GetAccountStatementAsync(filter));
+                return statements;
+            }
+
+            var boundaryAccounts = await _context.GLAccounts
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(a => a.Id == filter.AccountId.Value || a.Id == filter.AccountIdTo.Value)
+                .Select(a => new { a.Id, a.Code })
+                .ToListAsync();
+
+            var fromAcc = boundaryAccounts.FirstOrDefault(a => a.Id == filter.AccountId.Value);
+            var toAcc = boundaryAccounts.FirstOrDefault(a => a.Id == filter.AccountIdTo.Value);
+            if (fromAcc == null || toAcc == null)
+            {
+                return statements;
+            }
+
+            string minCode = string.CompareOrdinal(fromAcc.Code, toAcc.Code) <= 0 ? fromAcc.Code : toAcc.Code;
+            string maxCode = string.CompareOrdinal(fromAcc.Code, toAcc.Code) <= 0 ? toAcc.Code : fromAcc.Code;
+
+            var accounts = await _context.GLAccounts
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(a => a.Currency)
+                .Where(a => a.IsActive && !a.IsGroup && string.Compare(a.Code, minCode) >= 0 && string.Compare(a.Code, maxCode) <= 0)
+                .OrderBy(a => a.Code)
+                .ToListAsync();
+
+            if (!accounts.Any())
+            {
+                return statements;
+            }
+
+            string branchName;
+            if (filter.BranchId.HasValue && filter.BranchId.Value > 0)
+            {
+                var branch = await _context.Branches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == filter.BranchId.Value);
+                branchName = branch?.NameAr ?? branch?.Name ?? string.Empty;
+            }
+            else
+            {
+                branchName = _currentUser.HasAllBranches ? "كافة الفروع" : _currentUser.BranchName;
+            }
+
+            string fiscalYearName = string.Empty;
+            if (filter.FiscalYearId.HasValue && filter.FiscalYearId.Value > 0)
+            {
+                var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == filter.FiscalYearId.Value);
+                fiscalYearName = fy?.LocalizedName ?? string.Empty;
+            }
+
+            var accountIds = accounts.Select(a => a.Id).ToList();
+            var baseLines = GetSecuredLinesQuery(filter).Where(l => accountIds.Contains(l.AccountId));
+            if (filter.CurrencyId.HasValue && filter.CurrencyId.Value > 0)
+            {
+                baseLines = baseLines.Where(l => l.CurrencyId == filter.CurrencyId.Value);
+            }
+
+            var openingByAccount = new Dictionary<int, (decimal DebitLocal, decimal CreditLocal, decimal DebitForeign, decimal CreditForeign)>();
+            if (filter.DateFrom.HasValue)
+            {
+                var openingAgg = await baseLines
+                    .Where(l => l.JournalEntryHeader!.EntryDate < filter.DateFrom.Value)
+                    .GroupBy(l => l.AccountId)
+                    .Select(g => new
+                    {
+                        AccountId = g.Key,
+                        DebitLocal = g.Sum(x => x.DebitLocal),
+                        CreditLocal = g.Sum(x => x.CreditLocal),
+                        DebitForeign = g.Sum(x => x.DebitForeign),
+                        CreditForeign = g.Sum(x => x.CreditForeign)
+                    })
+                    .ToListAsync();
+
+                foreach (var o in openingAgg)
+                {
+                    openingByAccount[o.AccountId] = (o.DebitLocal, o.CreditLocal, o.DebitForeign, o.CreditForeign);
+                }
+            }
+
+            var periodQuery = baseLines;
+            if (filter.DateFrom.HasValue)
+            {
+                periodQuery = periodQuery.Where(l => l.JournalEntryHeader!.EntryDate >= filter.DateFrom.Value);
+            }
+            if (filter.DateTo.HasValue)
+            {
+                periodQuery = periodQuery.Where(l => l.JournalEntryHeader!.EntryDate <= filter.DateTo.Value);
+            }
+
+            var rawLines = await periodQuery
+                .OrderBy(l => l.JournalEntryHeader!.EntryDate)
+                .ThenBy(l => l.JournalEntryHeader!.EntryNumber)
+                .ThenBy(l => l.LineNumber)
+                .Select(l => new
+                {
+                    l.AccountId,
+                    l.Id,
+                    l.JournalEntryHeaderId,
+                    SourceDocumentType = l.JournalEntryHeader!.SourceDocumentType,
+                    SourceDocumentId = l.JournalEntryHeader.SourceDocumentId,
+                    EntryNumber = l.JournalEntryHeader.EntryNumber,
+                    EntryDate = l.JournalEntryHeader.EntryDate,
+                    Description = l.Description,
+                    ReferenceNumber = l.JournalEntryHeader.ReferenceNumber,
+                    CurrencyCode = l.Currency != null ? l.Currency.Code : string.Empty,
+                    ExchangeRate = l.ExchangeRate,
+                    DebitForeign = l.DebitForeign,
+                    CreditForeign = l.CreditForeign,
+                    DebitLocal = l.DebitLocal,
+                    CreditLocal = l.CreditLocal
+                })
+                .ToListAsync();
+
+            var linesByAccount = rawLines.GroupBy(l => l.AccountId).ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var acc in accounts)
+            {
+                openingByAccount.TryGetValue(acc.Id, out var op);
+                var accLines = linesByAccount.TryGetValue(acc.Id, out var list) ? list : new();
+
+                decimal opBalLocal = op.DebitLocal - op.CreditLocal;
+                decimal opBalForeign = op.DebitForeign - op.CreditForeign;
+
+                if (filter.OnlyWithTransactions && accLines.Count == 0 && opBalLocal == 0 && opBalForeign == 0)
+                {
+                    continue;
+                }
+
+                var dto = new AccountStatementDto
+                {
+                    AccountId = acc.Id,
+                    AccountCode = acc.Code,
+                    AccountNameAr = acc.NameAr,
+                    AccountNameEn = acc.NameEn,
+                    CurrencyCode = acc.Currency?.Code ?? "متعدد",
+                    CurrencyName = acc.Currency?.LocalizedName ?? "متعدد العملات",
+                    BranchName = branchName,
+                    FiscalYearName = fiscalYearName,
+                    DateFrom = filter.DateFrom,
+                    DateTo = filter.DateTo,
+                    Mode = filter.Mode,
+                    OpeningDebitLocal = op.DebitLocal,
+                    OpeningCreditLocal = op.CreditLocal,
+                    OpeningBalanceLocal = opBalLocal,
+                    OpeningDebitForeign = op.DebitForeign,
+                    OpeningCreditForeign = op.CreditForeign,
+                    OpeningBalanceForeign = opBalForeign
+                };
+
+                decimal runningLocal = opBalLocal;
+                decimal runningForeign = opBalForeign;
+
+                foreach (var item in accLines)
+                {
+                    runningLocal += (item.DebitLocal - item.CreditLocal);
+                    runningForeign += (item.DebitForeign - item.CreditForeign);
+
+                    dto.Lines.Add(new AccountStatementLineDto
+                    {
+                        Id = item.Id,
+                        JournalEntryHeaderId = item.JournalEntryHeaderId,
+                        SourceDocumentType = item.SourceDocumentType,
+                        SourceDocumentId = item.SourceDocumentId,
+                        EntryNumber = item.EntryNumber,
+                        EntryDate = item.EntryDate,
+                        Description = item.Description,
+                        ReferenceNumber = item.ReferenceNumber,
+                        CurrencyCode = item.CurrencyCode,
+                        ExchangeRate = item.ExchangeRate,
+                        DebitForeign = item.DebitForeign,
+                        CreditForeign = item.CreditForeign,
+                        RunningBalanceForeign = runningForeign,
+                        DebitLocal = item.DebitLocal,
+                        CreditLocal = item.CreditLocal,
+                        RunningBalanceLocal = runningLocal
+                    });
+
+                    dto.TotalPeriodDebitLocal += item.DebitLocal;
+                    dto.TotalPeriodCreditLocal += item.CreditLocal;
+                    dto.TotalPeriodDebitForeign += item.DebitForeign;
+                    dto.TotalPeriodCreditForeign += item.CreditForeign;
+                }
+
+                dto.ClosingBalanceLocal = runningLocal;
+                dto.ClosingBalanceForeign = runningForeign;
+                statements.Add(dto);
+            }
+
+            return statements;
         }
         #endregion
 
@@ -707,7 +914,9 @@ namespace ERP.Infrastructure.Services
                 {
                     l.Id,
                     l.JournalEntryHeaderId,
-                    EntryNumber = l.JournalEntryHeader!.EntryNumber,
+                    SourceDocumentType = l.JournalEntryHeader!.SourceDocumentType,
+                    SourceDocumentId = l.JournalEntryHeader.SourceDocumentId,
+                    EntryNumber = l.JournalEntryHeader.EntryNumber,
                     EntryDate = l.JournalEntryHeader.EntryDate,
                     Description = l.Description,
                     ReferenceNumber = l.JournalEntryHeader.ReferenceNumber,
@@ -732,6 +941,8 @@ namespace ERP.Infrastructure.Services
                 {
                     Id = item.Id,
                     JournalEntryHeaderId = item.JournalEntryHeaderId,
+                    SourceDocumentType = item.SourceDocumentType,
+                    SourceDocumentId = item.SourceDocumentId,
                     EntryNumber = item.EntryNumber,
                     EntryDate = item.EntryDate,
                     Description = item.Description,
@@ -1080,6 +1291,8 @@ namespace ERP.Infrastructure.Services
                     l.AccountId,
                     l.Id,
                     l.JournalEntryHeaderId,
+                    SourceDocumentType = l.JournalEntryHeader!.SourceDocumentType,
+                    SourceDocumentId = l.JournalEntryHeader.SourceDocumentId,
                     EntryNumber = l.JournalEntryHeader!.EntryNumber,
                     EntryDate = l.JournalEntryHeader!.EntryDate,
                     l.Description,
@@ -1169,6 +1382,8 @@ namespace ERP.Infrastructure.Services
                     {
                         Id = line.Id,
                         JournalEntryHeaderId = line.JournalEntryHeaderId,
+                        SourceDocumentType = line.SourceDocumentType,
+                        SourceDocumentId = line.SourceDocumentId,
                         EntryNumber = line.EntryNumber,
                         EntryDate = line.EntryDate,
                         Description = line.Description,

@@ -42,6 +42,7 @@ namespace ERP.Application.DTOs.Reports
 
     public class StockCardMovementDto
     {
+        public int DocumentHeaderId { get; set; }
         public DateTime Date { get; set; }
         public string DocumentNumber { get; set; } = string.Empty;
         public string TransactionTypeName { get; set; } = string.Empty;
@@ -51,6 +52,9 @@ namespace ERP.Application.DTOs.Reports
         public decimal InQuantity { get; set; }
         public decimal OutQuantity { get; set; }
         public decimal BalanceAfter { get; set; }
+        public decimal AverageCost { get; set; }
+        public decimal UnitPrice { get; set; }
+        public string CurrencyCode { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
 

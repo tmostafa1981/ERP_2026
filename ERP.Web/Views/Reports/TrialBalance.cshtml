@@ -229,23 +229,30 @@
                     }
                     else
                     {
+                        bool canViewAccountStatement = CurrentUserContext.HasPermission("Reports.AccountStatement.View,Reports.GeneralReports.View");
                         foreach (var row in Model.Items)
                         {
                             string rowClass = row.IsGroup ? "table-secondary fw-bold" : "";
-                            <tr class="@rowClass">
+                            string? stmtUrl = (!row.IsGroup && canViewAccountStatement)
+                                ? Url.Action("AccountStatement", "Reports", new
+                                {
+                                    submitted = true,
+                                    AccountId = row.AccountId,
+                                    DateFrom = filter.DateFrom?.ToString("yyyy-MM-dd"),
+                                    DateTo = filter.DateTo?.ToString("yyyy-MM-dd"),
+                                    FiscalYearId = filter.FiscalYearId,
+                                    BranchId = filter.BranchId,
+                                    Mode = (int)filter.Mode
+                                })
+                                : null;
+
+                            bool isClickable = !string.IsNullOrEmpty(stmtUrl);
+                            <tr class="@rowClass" style="@(isClickable ? "cursor: pointer;" : "")" title="@(isClickable ? "اضغط لعرض كشف حساب التفصيلي" : "")" onclick="@(isClickable ? $"window.open('{stmtUrl}', '_blank')" : "")">
                                 <td class="text-center fw-bold">
-                                    @if (!row.IsGroup)
+                                    @if (isClickable)
                                     {
-                                        <a asp-action="AccountStatement" 
-                                           asp-route-submitted="true"
-                                           asp-route-AccountId="@row.AccountId"
-                                           asp-route-DateFrom="@(filter.DateFrom?.ToString("yyyy-MM-dd"))"
-                                           asp-route-DateTo="@(filter.DateTo?.ToString("yyyy-MM-dd"))"
-                                           asp-route-FiscalYearId="@filter.FiscalYearId"
-                                           asp-route-BranchId="@filter.BranchId"
-                                           asp-route-Mode="@((int)filter.Mode)"
-                                           target="_blank" class="text-decoration-none">
-                                            @row.AccountCode
+                                        <a href="@stmtUrl" target="_blank" onclick="event.stopPropagation();" class="text-decoration-none">
+                                            @row.AccountCode <i class="fa-solid fa-up-right-from-square small ms-1 opacity-75"></i>
                                         </a>
                                     }
                                     else

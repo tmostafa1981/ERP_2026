@@ -39,7 +39,7 @@ namespace ERP.Web.Controllers
 
         [HttpGet]
         [HasPermission("MasterData.Items.View")]
-        public async Task<IActionResult> Index(string? searchString, int? itemGroupId, bool? isService, int page = 1)
+        public async Task<IActionResult> Index(string? searchString, int? parentGroupId, int? itemGroupId, bool? isService, int page = 1)
         {
             int pageSize = 15;
 
@@ -59,9 +59,15 @@ namespace ERP.Web.Controllers
 
             var query = _context.Items
                 .Include(i => i.ItemGroup)
+                    .ThenInclude(g => g!.ParentGroup)
                 .Include(i => i.ItemUnits)
                     .ThenInclude(iu => iu.Unit)
                 .AsNoTracking();
+
+            if (parentGroupId.HasValue && parentGroupId.Value > 0)
+            {
+                query = query.Where(i => i.ItemGroupId == parentGroupId.Value || (i.ItemGroup != null && i.ItemGroup.ParentId == parentGroupId.Value));
+            }
 
             if (itemGroupId.HasValue && itemGroupId.Value > 0)
             {
@@ -94,6 +100,7 @@ namespace ERP.Web.Controllers
             var seqConfig = await _sequenceService.GetConfigAsync(EntityName);
 
             ViewBag.SearchString    = searchString;
+            ViewBag.ParentGroupId   = parentGroupId;
             ViewBag.ItemGroupId     = itemGroupId;
             ViewBag.IsService       = isService;
             ViewBag.CurrentPage     = page;

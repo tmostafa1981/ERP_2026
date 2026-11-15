@@ -6,6 +6,10 @@
 @{
     ViewData["Title"] = Localizer["Items"];
     var itemGroups = ViewBag.ItemGroups as IEnumerable<ERP.Domain.Entities.ItemGroup> ?? Enumerable.Empty<ERP.Domain.Entities.ItemGroup>();
+    var mainGroups = itemGroups.Where(g => !g.ParentId.HasValue).ToList();
+    var subGroups = itemGroups.Where(g => g.ParentId.HasValue).ToList();
+    int? selectedParentGroupId = ViewBag.ParentGroupId as int?;
+    int? selectedItemGroupId = ViewBag.ItemGroupId as int?;
     var units = ViewBag.Units as IEnumerable<ERP.Domain.Entities.Unit> ?? Enumerable.Empty<ERP.Domain.Entities.Unit>();
 }
 
@@ -50,23 +54,36 @@
 <div class="erp-card mb-3">
     <div class="erp-card-body p-2">
         <form method="get" asp-action="Index" class="row g-2 align-items-center">
-            <div class="col-md-4 col-lg-3">
+            <div class="col-md-3 col-lg-3">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
                     <input type="text" name="searchString" value="@ViewBag.SearchString" class="form-control erp-form-control" placeholder="@Localizer["Search"] (@Localizer["Code"], @Localizer["Barcode"], @Localizer["NameAr"])..." />
                 </div>
             </div>
-            <div class="col-md-3 col-lg-3">
-                <select name="itemGroupId" class="form-select form-select-sm erp-select2 erp-form-control" data-lookup-entity="itemGroup" data-placeholder="-- @Localizer["ItemGroup"] (@Localizer["All"]) --" data-allow-clear="true">
-                    <option value="">-- @Localizer["ItemGroup"] (@Localizer["All"]) --</option>
-                    @if (ViewBag.ItemGroupId != null && itemGroups.Any(g => g.Id == (int)ViewBag.ItemGroupId))
+            <div class="col-md-3 col-lg-2">
+                <select name="parentGroupId" id="filterParentGroup" class="form-select form-select-sm erp-form-control parent-group-select" data-sub-target="#filterSubGroup" data-include-all="true">
+                    <option value="">-- المجموعة الرئيسية (الكل) --</option>
+                    @foreach (var mg in mainGroups)
                     {
-                        var selG = itemGroups.First(g => g.Id == (int)ViewBag.ItemGroupId);
-                        <option value="@selG.Id" selected>@selG.LocalizedName (@selG.Code)</option>
+                        <option value="@mg.Id" selected="@(selectedParentGroupId == mg.Id)">@mg.Code - @mg.LocalizedName</option>
                     }
                 </select>
             </div>
             <div class="col-md-3 col-lg-2">
+                <select name="itemGroupId" id="filterSubGroup" class="form-select form-select-sm erp-form-control">
+                    <option value="">-- المجموعة الفرعية (الكل) --</option>
+                    @{
+                        var filterSubs = selectedParentGroupId.HasValue
+                            ? subGroups.Where(g => g.ParentId == selectedParentGroupId.Value)
+                            : subGroups;
+                    }
+                    @foreach (var sg in filterSubs)
+                    {
+                        <option value="@sg.Id" selected="@(selectedItemGroupId == sg.Id)">@sg.Code - @sg.LocalizedName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 col-lg-2">
                 <select name="isService" class="form-select form-select-sm erp-form-control">
                     <option value="">-- @Localizer["Type"] (@Localizer["All"]) --</option>
                     <option value="false" selected="@(ViewBag.IsService != null && (bool)ViewBag.IsService == false)">@Localizer["Goods"]</option>
@@ -75,7 +92,7 @@
             </div>
             <div class="col-auto">
                 <button type="submit" class="btn btn-erp-primary btn-sm px-3">@Localizer["Search"]</button>
-                @if (!string.IsNullOrEmpty(ViewBag.SearchString as string) || ViewBag.ItemGroupId != null || ViewBag.IsService != null)
+                @if (!string.IsNullOrEmpty(ViewBag.SearchString as string) || ViewBag.ParentGroupId != null || ViewBag.ItemGroupId != null || ViewBag.IsService != null)
                 {
                     <a asp-action="Index" class="btn btn-erp-outline btn-sm">@Localizer["Cancel"]</a>
                 }
@@ -119,6 +136,12 @@
                         <td>
                             @if (item.ItemGroup != null)
                             {
+                                @if (item.ItemGroup.ParentGroup != null)
+                                {
+                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle me-1">
+                                        @item.ItemGroup.ParentGroup.LocalizedName
+                                    </span>
+                                }
                                 <span class="badge bg-light text-dark border">
                                     <i class="fa-solid fa-folder me-1"></i>@item.ItemGroup.LocalizedName
                                 </span>
@@ -234,10 +257,32 @@
                                                         <label class="form-label small fw-bold">@Localizer["NameEn"] <span class="text-danger">*</span></label>
                                                         <input type="text" name="NameEn" value="@item.NameEn" class="form-control form-control-sm" required maxlength="200" dir="ltr" />
                                                     </div>
+                                                    @{
+                                                        int? editParentGroupId = item.ItemGroup?.ParentId ?? item.ItemGroupId;
+                                                        var editChildGroups = subGroups.Where(g => g.ParentId == editParentGroupId).ToList();
+                                                    }
                                                     <div class="col-md-6 mb-2">
-                                                        <label class="form-label small fw-bold">@Localizer["ItemGroup"] <span class="text-danger">*</span></label>
-                                                        <select name="ItemGroupId" class="form-select form-select-sm erp-select2" required data-lookup-entity="itemGroup">
-                                                            @if (item.ItemGroup != null)
+                                                        <label class="form-label small fw-bold">مجموعة الأصناف الرئيسية <span class="text-danger">*</span></label>
+                                                        <select class="form-select form-select-sm parent-group-select" data-sub-target="#editSubGroup_@item.Id" required>
+                                                            <option value="">-- اختر المجموعة الرئيسية --</option>
+                                                            @foreach (var mg in mainGroups)
+                                                            {
+                                                                <option value="@mg.Id" selected="@(editParentGroupId == mg.Id)">@mg.Code - @mg.LocalizedName</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-6 mb-2">
+                                                        <label class="form-label small fw-bold">مجموعة الأصناف الفرعية <span class="text-danger">*</span></label>
+                                                        <select name="ItemGroupId" id="editSubGroup_@item.Id" class="form-select form-select-sm" required>
+                                                            @if (editChildGroups.Any())
+                                                            {
+                                                                <option value="">-- اختر المجموعة الفرعية --</option>
+                                                                foreach (var sg in editChildGroups)
+                                                                {
+                                                                    <option value="@sg.Id" selected="@(item.ItemGroupId == sg.Id)">@sg.Code - @sg.LocalizedName</option>
+                                                                }
+                                                            }
+                                                            else if (item.ItemGroup != null)
                                                             {
                                                                 <option value="@item.ItemGroupId" selected>@item.ItemGroup.Code - @item.ItemGroup.LocalizedName</option>
                                                             }
@@ -377,7 +422,7 @@
             @for (int i = 1; i <= ViewBag.TotalPages; i++)
             {
                 <li class="page-item @(i == ViewBag.CurrentPage ? "active" : "")">
-                    <a class="page-link" asp-action="Index" asp-route-page="@i" asp-route-searchString="@ViewBag.SearchString" asp-route-itemGroupId="@ViewBag.ItemGroupId" asp-route-isService="@ViewBag.IsService">@i</a>
+                    <a class="page-link" asp-action="Index" asp-route-page="@i" asp-route-searchString="@ViewBag.SearchString" asp-route-parentGroupId="@ViewBag.ParentGroupId" asp-route-itemGroupId="@ViewBag.ItemGroupId" asp-route-isService="@ViewBag.IsService">@i</a>
                 </li>
             }
         </ul>
@@ -413,9 +458,19 @@
                             <span id="autoItemCodeBadge" class="text-muted small" style="font-size: 11px; @(ViewBag.IsAutoCode == true ? "" : "display:none;")">@Localizer["AutoGeneratedCode"]</span>
                         </div>
                         <div class="col-md-6 mb-2">
-                            <label class="form-label small fw-bold">@Localizer["ItemGroup"] <span class="text-danger">*</span></label>
-                            <select name="ItemGroupId" class="form-select form-select-sm erp-select2" required data-lookup-entity="itemGroup" data-placeholder="-- @Localizer["Select"] --">
-                                <option value="">-- @Localizer["Select"] --</option>
+                            <label class="form-label small fw-bold">مجموعة الأصناف الرئيسية <span class="text-danger">*</span></label>
+                            <select id="createParentGroup" class="form-select form-select-sm parent-group-select" data-sub-target="#createSubGroup" required>
+                                <option value="">-- اختر المجموعة الرئيسية --</option>
+                                @foreach (var mg in mainGroups)
+                                {
+                                    <option value="@mg.Id">@mg.Code - @mg.LocalizedName</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-2">
+                            <label class="form-label small fw-bold">مجموعة الأصناف الفرعية <span class="text-danger">*</span></label>
+                            <select name="ItemGroupId" id="createSubGroup" class="form-select form-select-sm" required>
+                                <option value="">-- اختر المجموعة الرئيسية أولاً --</option>
                             </select>
                         </div>
                         <div class="col-md-6 mb-2">
@@ -500,7 +555,53 @@
 
 @section Scripts {
     <script>
+        const allMainGroups = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(mainGroups.Select(g => new { id = g.Id, code = g.Code, name = g.LocalizedName })));
+        const allSubGroups = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(subGroups.Select(g => new { id = g.Id, parentId = g.ParentId, code = g.Code, name = g.LocalizedName })));
+
+        $(document).on('change', '.parent-group-select', function () {
+            const parentId = parseInt($(this).val() || '0');
+            const targetSelector = $(this).data('sub-target');
+            const includeAll = $(this).data('include-all') === true || $(this).data('include-all') === 'true';
+            const $subSelect = $(targetSelector);
+            if (!$subSelect.length) return;
+
+            $subSelect.empty();
+
+            if (!parentId) {
+                if (includeAll) {
+                    $subSelect.append($('<option>', { value: '', text: '-- المجموعة الفرعية (الكل) --' }));
+                    allSubGroups.forEach(sg => {
+                        $subSelect.append($('<option>', { value: sg.id, text: `${sg.code} - ${sg.name}` }));
+                    });
+                } else {
+                    $subSelect.append($('<option>', { value: '', text: '-- اختر المجموعة الرئيسية أولاً --' }));
+                }
+                return;
+            }
+
+            const children = allSubGroups.filter(sg => sg.parentId === parentId);
+            if (includeAll) {
+                $subSelect.append($('<option>', { value: '', text: '-- المجموعة الفرعية (الكل) --' }));
+                children.forEach(sg => {
+                    $subSelect.append($('<option>', { value: sg.id, text: `${sg.code} - ${sg.name}` }));
+                });
+            } else if (children.length > 0) {
+                $subSelect.append($('<option>', { value: '', text: '-- اختر المجموعة الفرعية --' }));
+                children.forEach(sg => {
+                    $subSelect.append($('<option>', { value: sg.id, text: `${sg.code} - ${sg.name}` }));
+                });
+            } else {
+                // If main group has no sub-groups, allow selecting the main group directly
+                const mainGroup = allMainGroups.find(mg => mg.id === parentId);
+                if (mainGroup) {
+                    $subSelect.append($('<option>', { value: mainGroup.id, text: `${mainGroup.code} - ${mainGroup.name} (رئيسية بدون فرعي)` }));
+                }
+            }
+        });
+
         function prepareCreateItemModal() {
+            $('#createParentGroup').val('');
+            $('#createSubGroup').empty().append($('<option>', { value: '', text: '-- اختر المجموعة الرئيسية أولاً --' }));
             $('#createItemIsManualCode').val('false');
             $('#createItemCode').prop('readonly', true);
             $('#btnToggleManualItemCode').show();

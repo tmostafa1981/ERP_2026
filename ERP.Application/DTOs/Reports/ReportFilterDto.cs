@@ -15,6 +15,7 @@ namespace ERP.Application.DTOs.Reports
         public int? BranchId { get; set; }
         public int? CurrencyId { get; set; }
         public int? AccountId { get; set; }
+        public int? AccountIdTo { get; set; }
         public int? CustomerId { get; set; }
         public int? VendorId { get; set; }
         public DateTime? DateFrom { get; set; }

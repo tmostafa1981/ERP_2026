@@ -302,17 +302,54 @@
                     else
                     {
                         int index = 1;
+                        bool canViewJV = CurrentUserContext.HasPermission("Accounting.JournalVoucher.View");
+                        bool canViewReceipt = CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View");
+                        bool canViewPayment = CurrentUserContext.HasPermission("Cash.PaymentVoucher.View");
+                        bool canViewReval = CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View");
                         foreach (var line in Model.Lines)
                         {
-                            <tr>
+                            string? targetUrl = (line.SourceDocumentId.HasValue && line.SourceDocumentId.Value > 0)
+                                ? line.SourceDocumentType switch
+                                {
+                                    ERP.Domain.Enums.SourceDocumentType.SalesInvoice or ERP.Domain.Enums.SourceDocumentType.PurchaseInvoice
+                                        => Url.Action("Details", "Documents", new { id = line.SourceDocumentId.Value }),
+                                    ERP.Domain.Enums.SourceDocumentType.ReceiptVoucher
+                                        => canViewReceipt ? Url.Action("Details", "CashBankVouchers", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                    ERP.Domain.Enums.SourceDocumentType.PaymentVoucher
+                                        => canViewPayment ? Url.Action("Details", "CashBankVouchers", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                    ERP.Domain.Enums.SourceDocumentType.CurrencyRevaluation
+                                        => canViewReval ? Url.Action("Details", "CurrencyRevaluations", new { id = line.SourceDocumentId.Value }) : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null),
+                                    ERP.Domain.Enums.SourceDocumentType.AssetDepreciation
+                                        => Url.Action("Details", "AssetDepreciation", new { id = line.SourceDocumentId.Value }),
+                                    ERP.Domain.Enums.SourceDocumentType.AssetDisposal or ERP.Domain.Enums.SourceDocumentType.AssetTransaction
+                                        => Url.Action("Details", "FixedAssets", new { id = line.SourceDocumentId.Value }),
+                                    _ => canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null
+                                }
+                                : (canViewJV ? Url.Action("Details", "JournalEntries", new { id = line.JournalEntryHeaderId }) : null);
+
+                            bool isClickable = !string.IsNullOrEmpty(targetUrl);
+                            <tr style="@(isClickable ? "cursor: pointer;" : "")" title="@(isClickable ? "اضغط لعرض شاشة / تفاصيل الحركة" : "")" onclick="@(isClickable ? $"window.open('{targetUrl}', '_blank')" : "")">
                                 <td class="text-center text-muted">@index</td>
                                 <td class="text-center">@line.EntryDate.ToString("yyyy-MM-dd")</td>
                                 <td class="text-center">
-                                    <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@line.JournalEntryHeaderId" target="_blank" class="fw-bold text-decoration-none">
-                                        @line.EntryNumber
-                                    </a>
+                                    @if (canViewJV)
+                                    {
+                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@line.JournalEntryHeaderId" target="_blank" onclick="event.stopPropagation();" class="fw-bold text-decoration-none" title="عرض القيد المحاسبي">
+                                            @line.EntryNumber
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-bold text-dark">@line.EntryNumber</span>
+                                    }
                                 </td>
-                                <td>@line.Description</td>
+                                <td>
+                                    @line.Description
+                                    @if (isClickable)
+                                    {
+                                        <i class="fa-solid fa-up-right-from-square text-primary small ms-1 opacity-75"></i>
+                                    }
+                                </td>
                                 @if (showForeign)
                                 {
                                     <td class="text-center fw-bold">@line.CurrencyCode</td>

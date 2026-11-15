@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using ERP.Application.DTOs.Reports;
 
@@ -6,6 +7,7 @@ namespace ERP.Application.Interfaces
     public interface IAccountingReportService
     {
         Task<AccountStatementDto> GetAccountStatementAsync(ReportFilterDto filter);
+        Task<List<AccountStatementDto>> GetAccountStatementsRangeAsync(ReportFilterDto filter);
         Task<SubLedgerStatementDto> GetCustomerStatementAsync(ReportFilterDto filter);
         Task<SubLedgerStatementDto> GetVendorStatementAsync(ReportFilterDto filter);
         Task<SubLedgerSummaryDto> GetSubLedgerSummaryAsync(SubLedgerSummaryFilterDto filter);

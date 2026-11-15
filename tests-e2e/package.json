@@ -12,5 +12,8 @@
   "type": "commonjs",
   "dependencies": {
     "playwright": "^1.63.0"
+  },
+  "devDependencies": {
+    "docx": "^9.15.3"
   }
 }

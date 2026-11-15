@@ -142,6 +142,9 @@
                                 <th class="text-success">وارد (+)</th>
                                 <th class="text-danger">منصرف (-)</th>
                                 <th class="table-primary text-primary-emphasis fw-bold">الرصيد الناتج</th>
+                                <th>متوسط التكلفة</th>
+                                <th>سعر البيع / الشراء</th>
+                                <th>العملة</th>
                                 <th class="text-start">ملاحظات</th>
                             </tr>
                         </thead>
@@ -157,12 +160,15 @@
                                 <td>-</td>
                                 <td class="font-monospace text-primary fs-6">@Model.OpeningBalance.ToString("G29")</td>
                                 <td>-</td>
+                                <td>-</td>
+                                <td>-</td>
+                                <td>-</td>
                             </tr>
 
                             @if (!Model.Movements.Any())
                             {
                                 <tr>
-                                    <td colspan="11" class="py-4 text-muted">لا توجد حركات مخزنية مسجلة لهذا الصنف خلال الفترة المحددة.</td>
+                                    <td colspan="14" class="py-4 text-muted">لا توجد حركات مخزنية مسجلة لهذا الصنف خلال الفترة المحددة.</td>
                                 </tr>
                             }
                             else
@@ -170,10 +176,15 @@
                                 @for (int i = 0; i < Model.Movements.Count; i++)
                                 {
                                     var m = Model.Movements[i];
-                                    <tr>
+                                    var docUrl = Url.Action("Details", "Documents", new { id = m.DocumentHeaderId }) ?? "#";
+                                    <tr style="cursor: pointer;" title="اضغط لعرض تفاصيل المستند" onclick="window.open('@docUrl', '_blank')">
                                         <td>@(i + 1)</td>
                                         <td class="font-monospace">@m.Date.ToString("yyyy/MM/dd")</td>
-                                        <td class="font-monospace fw-bold text-primary">@m.DocumentNumber</td>
+                                        <td class="font-monospace fw-bold text-primary">
+                                            <a asp-controller="Documents" asp-action="Details" asp-route-id="@m.DocumentHeaderId" target="_blank" onclick="event.stopPropagation();" class="text-decoration-none text-primary">
+                                                @m.DocumentNumber <i class="fa-solid fa-up-right-from-square small ms-1 opacity-75"></i>
+                                            </a>
+                                        </td>
                                         <td><span class="badge bg-light text-dark border">@m.TransactionTypeName</span></td>
                                         <td>@m.BranchName</td>
                                         <td>@m.WarehouseName</td>
@@ -187,6 +198,9 @@
                                         <td class="font-monospace fw-bold table-primary text-primary fs-6">
                                             @m.BalanceAfter.ToString("G29")
                                         </td>
+                                        <td class="font-monospace text-dark">@m.AverageCost.ToString("N2")</td>
+                                        <td class="font-monospace text-info-emphasis fw-bold">@m.UnitPrice.ToString("N2")</td>
+                                        <td class="text-center fw-bold">@(string.IsNullOrEmpty(m.CurrencyCode) ? "-" : m.CurrencyCode)</td>
                                         <td class="text-start small text-muted">@m.Notes</td>
                                     </tr>
                                 }
@@ -198,6 +212,9 @@
                                 <td class="font-monospace text-success fs-6">+@Model.TotalIn.ToString("G29")</td>
                                 <td class="font-monospace text-danger fs-6">-@Model.TotalOut.ToString("G29")</td>
                                 <td class="font-monospace table-primary text-primary fs-5">@Model.CurrentBalance.ToString("G29")</td>
+                                <td>-</td>
+                                <td>-</td>
+                                <td>-</td>
                                 <td>-</td>
                             </tr>
                         </tfoot>

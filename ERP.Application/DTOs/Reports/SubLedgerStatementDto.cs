@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ERP.Domain.Enums;
 
 namespace ERP.Application.DTOs.Reports
 {
@@ -49,6 +50,8 @@ namespace ERP.Application.DTOs.Reports
     {
         public int Id { get; set; }
         public int JournalEntryHeaderId { get; set; }
+        public SourceDocumentType SourceDocumentType { get; set; } = SourceDocumentType.ManualJV;
+        public int? SourceDocumentId { get; set; }
         public string EntryNumber { get; set; } = string.Empty;
         public DateTime EntryDate { get; set; }
         public string Description { get; set; } = string.Empty;
