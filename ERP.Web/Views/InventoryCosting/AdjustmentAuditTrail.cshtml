@@ -1,4 +1,4 @@
-@model IEnumerable<ERP.Application.DTOs.InventoryCosting.CostAdjustmentRecordDto>
+﻿@model IEnumerable<ERP.Application.DTOs.InventoryCosting.CostAdjustmentRecordDto>
 @{
     ViewData["Title"] = "سجل تدقيق تسويات إعادة احتساب التكلفة";
     Layout = "_Layout";
@@ -130,7 +130,7 @@
                             {
                                 <tr>
                                     <td class="font-monospace small"><span class="badge bg-secondary">@r.BatchNumber</span></td>
-                                    <td>@r.MovementDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@SystemFormat.FormatDate(r.MovementDate)</td>
                                     <td class="fw-bold font-monospace">
                                         <a asp-controller="Documents" asp-action="Details" asp-route-id="@r.SourceDocumentHeaderId" class="text-decoration-none">
                                             @r.SourceDocumentNumber
@@ -153,8 +153,8 @@
                                         <small class="text-muted font-monospace">@r.ItemCode</small>
                                     </td>
                                     <td>@r.WarehouseName</td>
-                                    <td>@r.OriginalUnitCost.ToString("N4")</td>
-                                    <td class="fw-bold text-primary">@r.RecalculatedUnitCost.ToString("N4")</td>
+                                    <td>@SystemFormat.FormatCost(r.OriginalUnitCost)</td>
+                                    <td class="fw-bold text-primary">@SystemFormat.FormatCost(r.RecalculatedUnitCost)</td>
                                     <td class="fw-bold @(r.CostDifference > 0 ? "text-danger" : "text-success")">
                                         @(r.CostDifference > 0 ? $"+{r.CostDifference:N2}" : r.CostDifference.ToString("N2"))
                                     </td>

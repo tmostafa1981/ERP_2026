@@ -16,5 +16,7 @@ namespace ERP.Application.Interfaces
         Task<DeadStockReportDto> GetDeadStockReportAsync(InventoryReportFilterDto filter, CancellationToken cancellationToken = default);
         Task<SerialNumbersReportDto> GetSerialNumbersReportAsync(InventoryReportFilterDto filter, CancellationToken cancellationToken = default);
         Task<StockDiscrepancyReportDto> GetStockDiscrepancyReportAsync(InventoryReportFilterDto filter, CancellationToken cancellationToken = default);
+        Task<ItemAvailabilityReportDto> GetItemAvailabilityReportAsync(InventoryReportFilterDto filter, CancellationToken cancellationToken = default);
+        Task<ItemAvailabilityDetailsDto?> GetItemAvailabilityDetailsAsync(int itemId, int? branchId, int? warehouseId, CancellationToken cancellationToken = default);
     }
 }

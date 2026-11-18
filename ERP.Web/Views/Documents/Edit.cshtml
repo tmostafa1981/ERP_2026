@@ -992,11 +992,13 @@
                 function createDefaultLine() {
                     return {
                         id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                        dbId: 0,
                         itemId: 0,
                         itemQuery: '',
                         itemName: '',
                         isSerial: false,
                         unitId: 1,
+                        conversionRate: 1,
                         quantity: 1,
                         unitPrice: 0,
                         discountAmount: 0,
@@ -1026,11 +1028,13 @@
 
                         return {
                             id: 'line_' + l.id + '_' + Math.random().toString(36).substr(2, 4),
+                            dbId: l.id || 0,
                             itemId: l.itemId,
                             itemQuery: `${l.itemCode || ''} - ${l.itemName || ''}`.trim(),
                             itemName: l.itemName || '',
                             isSerial: l.trackingType === 1 || rawSerials.length > 0,
                             unitId: l.unitId || 1,
+                            conversionRate: l.conversionRate || 1,
                             quantity: l.quantity || 1,
                             unitPrice: l.unitPrice || 0,
                             discountAmount: l.discountAmount || 0,
@@ -1815,7 +1819,7 @@
                 }
 
                 function formatNumber(val) {
-                    return (val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    return window.ErpFormat ? window.ErpFormat.formatAmount(val) : (val || 0).toLocaleString('en-US', { minimumFractionDigits: 5, maximumFractionDigits: 5 });
                 }
 
                 function saveDocument() {
@@ -1893,9 +1897,11 @@
                             notes: a.notes
                         })),
                         lines: lines.value.map((l, idx) => ({
+                            id: l.dbId || 0,
                             lineNumber: idx + 1,
                             itemId: l.itemId,
                             unitId: l.unitId,
+                            conversionRate: l.conversionRate || 1,
                             quantity: l.quantity,
                             unitPrice: l.unitPrice,
                             discountAmount: l.discountAmount,

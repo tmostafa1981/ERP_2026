@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Revaluation.PagedResult<ERP.Application.DTOs.Revaluation.RevaluationHeaderListDto>
+﻿@model ERP.Application.DTOs.Revaluation.PagedResult<ERP.Application.DTOs.Revaluation.RevaluationHeaderListDto>
 @using ERP.Domain.Enums
 @{
     ViewData["Title"] = "إعادة تقييم أرصدة العملات الأجنبية";
@@ -106,20 +106,20 @@
                                         @item.RevaluationNumber
                                     </a>
                                 </td>
-                                <td>@item.RevaluationDate.ToString("yyyy/MM/dd")</td>
+                                <td>@SystemFormat.FormatDate(item.RevaluationDate)</td>
                                 <td>@item.BranchName</td>
                                 <td>@item.FiscalYearName</td>
                                 <td>
                                     <span class="badge bg-light text-dark border">@item.ScopeName</span>
                                 </td>
                                 <td class="text-end text-success fw-bold">
-                                    +@item.TotalGain.ToString("N2")
+                                    +@SystemFormat.FormatAmount(item.TotalGain)
                                 </td>
                                 <td class="text-end text-danger fw-bold">
-                                    -@item.TotalLoss.ToString("N2")
+                                    -@SystemFormat.FormatAmount(item.TotalLoss)
                                 </td>
                                 <td class="text-end fw-bold @(item.NetDifference >= 0 ? "text-success" : "text-danger")">
-                                    @(item.NetDifference >= 0 ? "+" : "")@item.NetDifference.ToString("N2")
+                                    @(item.NetDifference >= 0 ? "+" : "")@SystemFormat.FormatAmount(item.NetDifference)
                                 </td>
                                 <td class="text-center">
                                     @if (item.Status == RevaluationStatus.Approved)

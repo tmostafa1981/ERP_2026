@@ -1,4 +1,4 @@
-@model IEnumerable<ERP.Application.DTOs.AvailableForConversionDocumentDto>
+﻿@model IEnumerable<ERP.Application.DTOs.AvailableForConversionDocumentDto>
 @using ERP.Domain.Enums
 @{
     var targetType = ViewBag.TargetType as ERP.Application.DTOs.TransactionTypeDto;
@@ -11,6 +11,7 @@
 }
 
 <div class="container-fluid px-4 py-3" id="convApp" v-cloak>
+    @Html.AntiForgeryToken()
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h4 class="fw-bold mb-0 text-dark">
@@ -110,10 +111,10 @@
                                     <input class="form-check-input" type="checkbox" :value="@doc.DocumentId" v-model="selectedDocIds" @@change="toggleDocAllLines(@doc.DocumentId)" />
                                 </td>
                                 <td class="font-monospace fw-bold text-primary">@doc.DocumentNumber</td>
-                                <td>@doc.DocumentDate.ToString("yyyy-MM-dd")</td>
+                                <td>@SystemFormat.FormatDate(doc.DocumentDate)</td>
                                 <td>@doc.TransactionTypeName</td>
                                 <td>@(string.IsNullOrWhiteSpace(doc.PartyName) ? "-" : doc.PartyName)</td>
-                                <td class="text-end font-monospace fw-bold">@doc.TotalAmountNet.ToString("N2")</td>
+                                <td class="text-end font-monospace fw-bold">@SystemFormat.FormatAmount(doc.TotalAmountNet)</td>
                             </tr>
                             <tr v-if="selectedDocIds.includes(@doc.DocumentId)">
                                 <td colspan="6" class="p-0 bg-white">
@@ -154,12 +155,12 @@
                                                     <td class="text-end font-monospace text-muted">@line.ConvertedQuantity</td>
                                                     <td class="text-end font-monospace fw-bold text-success">@line.RemainingQuantity</td>
                                                     <td class="text-end">
-                                                        <input type="number" step="1" min="1" max="@line.RemainingQuantity"
+                                                        <input type="number" step="any" min="0.0001" max="@line.RemainingQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                                                class="form-control form-control-sm text-end font-monospace py-0"
                                                                v-model.number="lineQuantities[@line.LineId]"
                                                                @@change="onQuantityChange(@line.LineId)" />
                                                     </td>
-                                                    <td class="text-end font-monospace">@line.UnitPrice.ToString("N2")</td>
+                                                    <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.UnitPrice)</td>
                                                     @if (requiresSerials)
                                                     {
                                                         <td class="text-center">
@@ -167,7 +168,7 @@
                                                             {
                                                                 <button type="button"
                                                                         :class="['btn btn-sm py-0 px-2 fw-bold', (selectedSerials[@line.LineId] || []).length === (lineQuantities[@line.LineId] || 1) ? 'btn-success' : 'btn-outline-warning text-dark']"
-                                                                        @@click="openSerialPicker(@line.LineId, @line.ItemId, '@line.ItemName', lineQuantities[@line.LineId] || 1)"
+                                                                        @@click="openSerialPicker(@line.LineId)"
                                                                         :disabled="requiresWarehouse && !targetWarehouseId">
                                                                     <i :class="isReceiveMode ? 'fa-solid fa-keyboard' : 'fa-solid fa-barcode'" class="me-1"></i>
                                                                     <span v-if="isReceiveMode">إدخال السيريالات</span>
@@ -396,8 +397,8 @@
                     </text>
                     foreach (var line in doc.AvailableLines)
                     {
-                        @:lineQuantities[@line.LineId] = @line.RemainingQuantity;
-                        @:lineItemMap[@line.LineId] = { isSerial: @(line.IsSerial ? "true" : "false"), itemId: @line.ItemId, itemName: '@line.ItemName' };
+                        @:lineQuantities[@line.LineId] = @line.RemainingQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        @:lineItemMap[@line.LineId] = { isSerial: @(line.IsSerial ? "true" : "false"), itemId: @line.ItemId, itemName: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(line.ItemName)) };
                     }
                 }
 
@@ -447,7 +448,13 @@
                     }
                 }
 
-                async function openSerialPicker(lineId, itemId, itemName, requiredCount) {
+                async function openSerialPicker(lineId) {
+                    const meta = lineItemMap[lineId];
+                    if (!meta) return;
+                    const itemId = meta.itemId;
+                    const itemName = meta.itemName;
+                    const requiredCount = lineQuantities[lineId] || 1;
+
                     if (requiresWarehouse && !targetWarehouseId.value) {
                         Swal.fire('تنبيه', 'يرجى اختيار المستودع المستهدف أولاً.', 'warning');
                         return;
@@ -612,12 +619,12 @@
                         type: 'POST',
                         contentType: 'application/json',
                         headers: {
-                            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                            'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || ''
                         },
                         data: JSON.stringify(payload),
                         success: function(res) {
                             isConverting.value = false;
-                            if (res.success) {
+                            if (res && res.success) {
                                 Swal.fire({
                                     icon: 'success',
                                     title: 'تم إنشاء المستند بنجاح!',
@@ -631,13 +638,16 @@
                                     }
                                 });
                             } else {
-                                Swal.fire('خطأ', res.message, 'error');
+                                Swal.fire('خطأ', (res && res.message) ? res.message : 'فشل تحويل المستندات.', 'error');
                             }
                         },
                         error: function(xhr) {
                             isConverting.value = false;
-                            const msg = xhr.responseJSON?.message || 'فشل تحويل المستندات.';
+                            const msg = xhr.responseJSON?.message || (xhr.status === 400 ? 'انتهت صلاحية الجلسة أو رمز التحقق، يرجى تحديث الصفحة والمحاولة مرة أخرى.' : 'فشل تحويل المستندات.');
                             Swal.fire('خطأ', msg, 'error');
+                        },
+                        complete: function() {
+                            isConverting.value = false;
                         }
                     });
                 }

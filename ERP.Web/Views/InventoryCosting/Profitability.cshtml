@@ -1,4 +1,4 @@
-@model IEnumerable<ERP.Web.Controllers.SalesProfitabilityLineDto>
+﻿@model IEnumerable<ERP.Web.Controllers.SalesProfitabilityLineDto>
 @{
     ViewData["Title"] = "تقرير ربحية المبيعات وتكلفة البضاعة المباعة (COGS)";
     Layout = "_Layout";
@@ -138,7 +138,7 @@
                             foreach (var line in Model)
                             {
                                 <tr>
-                                    <td>@line.DocumentDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@SystemFormat.FormatDate(line.DocumentDate)</td>
                                     <td class="fw-bold font-monospace">
                                         <a asp-controller="Documents" asp-action="Details" asp-route-id="@line.DocumentId" class="text-decoration-none">
                                             @line.DocumentNumber
@@ -147,16 +147,16 @@
                                     <td><span class="badge bg-secondary">@line.BranchName</span></td>
                                     <td class="font-monospace">@line.ItemCode</td>
                                     <td class="text-start fw-bold">@line.ItemName</td>
-                                    <td class="fw-bold">@line.Quantity.ToString("N2")</td>
-                                    <td class="fw-bold text-primary">@line.SalesRevenue.ToString("N2")</td>
-                                    <td>@line.UnitCost.ToString("N4")</td>
-                                    <td class="fw-bold text-danger">@line.CostOfGoodsSold.ToString("N2")</td>
+                                    <td class="fw-bold">@SystemFormat.FormatAmount(line.Quantity)</td>
+                                    <td class="fw-bold text-primary">@SystemFormat.FormatAmount(line.SalesRevenue)</td>
+                                    <td>@SystemFormat.FormatCost(line.UnitCost)</td>
+                                    <td class="fw-bold text-danger">@SystemFormat.FormatAmount(line.CostOfGoodsSold)</td>
                                     <td class="fw-bold @(line.GrossProfit >= 0 ? "text-success" : "text-danger")">
-                                        @line.GrossProfit.ToString("N2")
+                                        @SystemFormat.FormatAmount(line.GrossProfit)
                                     </td>
                                     <td>
                                         <span class="badge @(line.ProfitMarginPercentage >= 20 ? "bg-success" : (line.ProfitMarginPercentage >= 0 ? "bg-warning text-dark" : "bg-danger"))">
-                                            @line.ProfitMarginPercentage.ToString("N2")%
+                                            @SystemFormat.FormatAmount(line.ProfitMarginPercentage)%
                                         </span>
                                     </td>
                                 </tr>

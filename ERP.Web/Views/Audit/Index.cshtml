@@ -1,4 +1,4 @@
-@model ERP.Web.Models.AuditListViewModel
+﻿@model ERP.Web.Models.AuditListViewModel
 @using Microsoft.Extensions.Localization
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
 @{
@@ -278,7 +278,7 @@
                         {
                             <tr>
                                 <td class="text-nowrap" style="font-size:11px;">
-                                    @item.TimestampUtc.ToString("yyyy-MM-dd")<br />
+                                    @SystemFormat.FormatDate(item.TimestampUtc)<br />
                                     <span class="text-muted">@item.TimestampUtc.ToString("HH:mm:ss") UTC</span>
                                 </td>
                                 <td><span class="badge bg-secondary-subtle text-dark">@item.EmployeeCode</span></td>

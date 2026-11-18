@@ -17,5 +17,6 @@ namespace ERP.Application.Interfaces
         Task<DocumentHeaderDto?> GetDocumentByIdAsync(int documentId);
         Task<List<DocumentHeaderDto>> GetDocumentsListAsync(int branchId, TransactionModule? module = null, int? transactionTypeId = null, DocumentStatus? status = null);
         Task<string> GenerateNextDocumentNumberAsync(int transactionTypeId, int branchId, int fiscalYearId);
+        Task<(bool Success, string Message, string? EntryNumber, decimal DebitTotal)> RebuildDocumentJournalEntryAsync(int documentId, string userId, bool allowClosedPeriod = false);
     }
 }

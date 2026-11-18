@@ -57,6 +57,9 @@ namespace ERP.Infrastructure.Services
             if (filter.DateTo.HasValue)
                 query = query.Where(h => h.DocumentDate <= filter.DateTo.Value);
 
+            if (filter.ConversionStatus.HasValue)
+                query = query.Where(h => h.ConversionStatus == filter.ConversionStatus.Value);
+
             if (filter.TransactionTypeId.HasValue && filter.TransactionTypeId > 0)
                 query = query.Where(h => h.TransactionTypeId == filter.TransactionTypeId.Value);
 
@@ -484,6 +487,9 @@ namespace ERP.Infrastructure.Services
 
             if (filter.DateTo.HasValue)
                 query = query.Where(h => h.DocumentDate <= filter.DateTo.Value);
+
+            if (filter.ConversionStatus.HasValue)
+                query = query.Where(h => h.ConversionStatus == filter.ConversionStatus.Value);
 
             var list = await query.OrderByDescending(h => h.DocumentDate).Take(100).ToListAsync(cancellationToken);
 

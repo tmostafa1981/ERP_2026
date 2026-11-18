@@ -239,7 +239,12 @@
                             }
                         }
                     },
-                    { data: 'voucherDate' },
+                    {
+                        data: 'voucherDate',
+                        render: function(data) {
+                            return window.ErpFormat ? window.ErpFormat.formatDate(data) : data;
+                        }
+                    },
                     { 
                         data: 'cashBankAccountName',
                         render: function(data) {
@@ -262,7 +267,7 @@
                         data: 'totalAmountLocal',
                         className: 'fw-bold text-end',
                         render: function (data, type, row) {
-                            return Number(data).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            return window.ErpFormat ? window.ErpFormat.formatAmount(data) : Number(data).toLocaleString(undefined, { minimumFractionDigits: 5, maximumFractionDigits: 5 });
                         }
                     },
                     {

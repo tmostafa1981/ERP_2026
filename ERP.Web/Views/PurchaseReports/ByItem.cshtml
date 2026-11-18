@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.PurchaseByItemReportDto
+﻿@model ERP.Application.DTOs.Reports.PurchaseByItemReportDto
 @{
     ViewData["Title"] = "المشتريات حسب الصنف";
     Layout = "_Layout";
@@ -140,10 +140,10 @@
                                         <td class="font-monospace">@row.PurchasedQuantity.ToString("G29")</td>
                                         <td class="font-monospace text-danger">@row.ReturnedQuantity.ToString("G29")</td>
                                         <td class="font-monospace fw-bold table-primary">@row.NetQuantity.ToString("G29")</td>
-                                        <td class="font-monospace text-end">@row.TotalPurchasesValue.ToString("N2")</td>
-                                        <td class="font-monospace text-end text-danger">@row.TotalReturnsValue.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold text-success table-success">@row.NetPurchasesValue.ToString("N2")</td>
-                                        <td class="font-monospace text-end text-muted">@row.AveragePrice.ToString("N2")</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.TotalPurchasesValue)</td>
+                                        <td class="font-monospace text-end text-danger">@SystemFormat.FormatAmount(row.TotalReturnsValue)</td>
+                                        <td class="font-monospace text-end fw-bold text-success table-success">@SystemFormat.FormatAmount(row.NetPurchasesValue)</td>
+                                        <td class="font-monospace text-end text-muted">@SystemFormat.FormatAmount(row.AveragePrice)</td>
                                     </tr>
                                 }
                             }
@@ -156,7 +156,7 @@
                                 <td class="font-monospace table-primary">@Model.TotalQuantityPurchased.ToString("G29")</td>
                                 <td class="font-monospace text-end">@Model.Items.Sum(x => x.TotalPurchasesValue).ToString("N2")</td>
                                 <td class="font-monospace text-end text-danger">@Model.Items.Sum(x => x.TotalReturnsValue).ToString("N2")</td>
-                                <td class="font-monospace text-end text-success table-success fs-6">@Model.TotalValuePurchased.ToString("N2")</td>
+                                <td class="font-monospace text-end text-success table-success fs-6">@SystemFormat.FormatAmount(Model.TotalValuePurchased)</td>
                                 <td>-</td>
                             </tr>
                         </tfoot>

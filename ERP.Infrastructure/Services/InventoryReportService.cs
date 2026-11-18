@@ -16,11 +16,16 @@ namespace ERP.Infrastructure.Services
     {
         private readonly ErpDbContext _context;
         private readonly ICurrentUserContext _currentUser;
+        private readonly ITransactionTypeService? _ttService;
 
-        public InventoryReportService(ErpDbContext context, ICurrentUserContext currentUser)
+        public InventoryReportService(
+            ErpDbContext context,
+            ICurrentUserContext currentUser,
+            ITransactionTypeService? ttService = null)
         {
             _context = context;
             _currentUser = currentUser;
+            _ttService = ttService;
         }
 
         public async Task<StockBalanceReportDto> GetStockBalancesReportAsync(InventoryReportFilterDto filter, CancellationToken cancellationToken = default)
@@ -690,6 +695,369 @@ namespace ERP.Infrastructure.Services
             {
                 Filter = filter,
                 Items = items
+            };
+        }
+
+        private async Task<List<int>?> ResolveAllowedBranchIdsAsync(int? requestedBranchId, CancellationToken cancellationToken)
+        {
+            if (_currentUser.HasAllBranches)
+            {
+                return requestedBranchId.HasValue && requestedBranchId.Value > 0
+                    ? new List<int> { requestedBranchId.Value }
+                    : null;
+            }
+
+            var allowed = await _context.UserBranches
+                .AsNoTracking()
+                .Where(ub => ub.UserId == _currentUser.UserId && ub.Branch.IsActive)
+                .Select(ub => ub.BranchId)
+                .ToListAsync(cancellationToken);
+
+            if (!allowed.Any() && _currentUser.BranchId > 0)
+            {
+                allowed.Add(_currentUser.BranchId);
+            }
+
+            if (requestedBranchId.HasValue && requestedBranchId.Value > 0)
+            {
+                return allowed.Contains(requestedBranchId.Value)
+                    ? new List<int> { requestedBranchId.Value }
+                    : new List<int>();
+            }
+
+            return allowed;
+        }
+
+        public async Task<ItemAvailabilityReportDto> GetItemAvailabilityReportAsync(InventoryReportFilterDto filter, CancellationToken cancellationToken = default)
+        {
+            var allowedBranchIds = await ResolveAllowedBranchIdsAsync(filter.BranchId, cancellationToken);
+            if (allowedBranchIds != null && !allowedBranchIds.Any())
+            {
+                return new ItemAvailabilityReportDto { Filter = filter };
+            }
+
+            var baseLines = _context.DocumentLines
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
+                .Include(l => l.Item)
+                .Where(l => l.DocumentHeader!.Status == DocumentStatus.Posted);
+
+            if (allowedBranchIds != null)
+            {
+                baseLines = baseLines.Where(l => allowedBranchIds.Contains(l.DocumentHeader!.BranchId));
+            }
+
+            if (filter.WarehouseId.HasValue && filter.WarehouseId.Value > 0)
+            {
+                baseLines = baseLines.Where(l => (l.WarehouseId ?? l.DocumentHeader!.WarehouseId) == filter.WarehouseId.Value);
+            }
+
+            if (filter.ItemId.HasValue && filter.ItemId.Value > 0)
+            {
+                baseLines = baseLines.Where(l => l.ItemId == filter.ItemId.Value);
+            }
+
+            if (filter.ItemGroupId.HasValue && filter.ItemGroupId.Value > 0)
+            {
+                baseLines = baseLines.Where(l => l.Item != null && l.Item.ItemGroupId == filter.ItemGroupId.Value);
+            }
+
+            var rawLines = await baseLines.Select(l => new
+            {
+                l.ItemId,
+                BranchId = l.DocumentHeader!.BranchId,
+                WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0,
+                HeaderEffect = l.DocumentHeader!.InventoryEffect,
+                TypeEffect = l.DocumentHeader!.TransactionType != null ? l.DocumentHeader!.TransactionType.InventoryEffect : InventoryEffect.None,
+                Module = l.DocumentHeader!.TransactionType != null ? l.DocumentHeader!.TransactionType.Module : TransactionModule.Sales,
+                BaseNature = l.DocumentHeader!.TransactionType != null ? l.DocumentHeader!.TransactionType.BaseNature : DocumentBaseNature.Invoice,
+                ConversionStatus = l.DocumentHeader!.ConversionStatus,
+                Qty = l.Quantity,
+                ConvertedQty = l.ConvertedQuantity,
+                ConvRate = l.ConversionRate > 0 ? l.ConversionRate : 1.0m
+            }).ToListAsync(cancellationToken);
+
+            var stockDict = new Dictionary<(int ItemId, int BranchId, int WarehouseId), decimal>();
+            var committedDict = new Dictionary<(int ItemId, int BranchId, int WarehouseId), decimal>();
+            var orderedDict = new Dictionary<(int ItemId, int BranchId, int WarehouseId), decimal>();
+            var allKeys = new HashSet<(int ItemId, int BranchId, int WarehouseId)>();
+
+            foreach (var r in rawLines)
+            {
+                var eff = r.HeaderEffect != InventoryEffect.None ? r.HeaderEffect : r.TypeEffect;
+                var key = (r.ItemId, r.BranchId, r.WarehouseId);
+                var baseQty = r.Qty * r.ConvRate;
+
+                if (eff == InventoryEffect.ReceiveStock)
+                {
+                    allKeys.Add(key);
+                    stockDict[key] = stockDict.GetValueOrDefault(key) + baseQty;
+                }
+                else if (eff == InventoryEffect.IssueStock)
+                {
+                    allKeys.Add(key);
+                    stockDict[key] = stockDict.GetValueOrDefault(key) - baseQty;
+                }
+                else if (r.ConversionStatus != DocumentConversionStatus.FullyConverted)
+                {
+                    var remBaseQty = Math.Max(0m, r.Qty - r.ConvertedQty) * r.ConvRate;
+                    if (remBaseQty > 0)
+                    {
+                        bool isCommitted = eff == InventoryEffect.ReserveStock ||
+                            (r.Module == TransactionModule.Sales && r.BaseNature == DocumentBaseNature.Order && eff == InventoryEffect.None);
+                        bool isIncomingPo = r.Module == TransactionModule.Purchase && r.BaseNature == DocumentBaseNature.Order;
+
+                        if (isCommitted)
+                        {
+                            allKeys.Add(key);
+                            committedDict[key] = committedDict.GetValueOrDefault(key) + remBaseQty;
+                        }
+                        else if (isIncomingPo)
+                        {
+                            allKeys.Add(key);
+                            orderedDict[key] = orderedDict.GetValueOrDefault(key) + remBaseQty;
+                        }
+                    }
+                }
+            }
+
+            if (filter.ItemId.HasValue && filter.ItemId.Value > 0 && !allKeys.Any())
+            {
+                int bId = allowedBranchIds?.FirstOrDefault() ?? _currentUser.BranchId;
+                int wId = filter.WarehouseId ?? 0;
+                allKeys.Add((filter.ItemId.Value, bId, wId));
+            }
+
+            var itemIds = allKeys.Select(k => k.ItemId).Distinct().ToList();
+            var branchIds = allKeys.Select(k => k.BranchId).Where(id => id > 0).Distinct().ToList();
+            var warehouseIds = allKeys.Select(k => k.WarehouseId).Where(id => id > 0).Distinct().ToList();
+
+            var itemsMap = await _context.Items.IgnoreQueryFilters().AsNoTracking()
+                .Include(i => i.ItemUnits).ThenInclude(iu => iu.Unit)
+                .Where(i => itemIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+            var branchesMap = await _context.Branches.IgnoreQueryFilters().AsNoTracking()
+                .Where(b => branchIds.Contains(b.Id))
+                .ToDictionaryAsync(b => b.Id, b => b.LocalizedName, cancellationToken);
+
+            var warehousesMap = await _context.Warehouses.IgnoreQueryFilters().AsNoTracking()
+                .Where(w => warehouseIds.Contains(w.Id))
+                .ToDictionaryAsync(w => w.Id, w => w.LocalizedName, cancellationToken);
+
+            var resultItems = new List<ItemAvailabilityItemDto>();
+            foreach (var key in allKeys)
+            {
+                if (!itemsMap.TryGetValue(key.ItemId, out var item)) continue;
+                decimal inStock = stockDict.GetValueOrDefault(key);
+                decimal committed = committedDict.GetValueOrDefault(key);
+                decimal ordered = orderedDict.GetValueOrDefault(key);
+
+                if (!filter.ItemId.HasValue && inStock == 0 && committed == 0 && ordered == 0)
+                    continue;
+
+                var defaultUnit = item.ItemUnits.FirstOrDefault(u => u.IsDefaultPurchase) ?? item.ItemUnits.FirstOrDefault();
+
+                resultItems.Add(new ItemAvailabilityItemDto
+                {
+                    ItemId = key.ItemId,
+                    ItemCode = item.Code,
+                    ItemName = item.LocalizedName,
+                    BranchId = key.BranchId,
+                    BranchName = branchesMap.GetValueOrDefault(key.BranchId, "-"),
+                    WarehouseId = key.WarehouseId,
+                    WarehouseName = key.WarehouseId > 0 ? warehousesMap.GetValueOrDefault(key.WarehouseId, "-") : "غير محدد",
+                    UnitName = defaultUnit?.Unit?.LocalizedName ?? "",
+                    InStock = inStock,
+                    Committed = committed,
+                    Ordered = ordered
+                });
+            }
+
+            return new ItemAvailabilityReportDto
+            {
+                Filter = filter,
+                Items = resultItems.OrderBy(x => x.ItemCode).ThenBy(x => x.BranchName).ThenBy(x => x.WarehouseName).ToList()
+            };
+        }
+
+        public async Task<ItemAvailabilityDetailsDto?> GetItemAvailabilityDetailsAsync(int itemId, int? branchId, int? warehouseId, CancellationToken cancellationToken = default)
+        {
+            var item = await _context.Items.IgnoreQueryFilters().AsNoTracking()
+                .Include(i => i.ItemUnits).ThenInclude(iu => iu.Unit)
+                .FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
+            if (item == null) return null;
+
+            var unitName = (item.ItemUnits.FirstOrDefault(u => u.IsDefaultPurchase) ?? item.ItemUnits.FirstOrDefault())?.Unit?.LocalizedName ?? "";
+
+            var allowedBranchIds = await ResolveAllowedBranchIdsAsync(branchId, cancellationToken);
+            if (allowedBranchIds != null && !allowedBranchIds.Any())
+            {
+                return new ItemAvailabilityDetailsDto
+                {
+                    ItemId = item.Id,
+                    ItemCode = item.Code,
+                    ItemName = item.LocalizedName,
+                    UnitName = unitName
+                };
+            }
+
+            var linesQuery = _context.DocumentLines
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
+                .Include(l => l.DocumentHeader).ThenInclude(h => h!.Branch)
+                .Include(l => l.Warehouse)
+                .Include(l => l.DocumentHeader).ThenInclude(h => h!.Warehouse)
+                .Where(l => l.ItemId == itemId && l.DocumentHeader!.Status == DocumentStatus.Posted);
+
+            if (allowedBranchIds != null)
+            {
+                linesQuery = linesQuery.Where(l => allowedBranchIds.Contains(l.DocumentHeader!.BranchId));
+            }
+
+            if (warehouseId.HasValue && warehouseId.Value > 0)
+            {
+                linesQuery = linesQuery.Where(l => (l.WarehouseId ?? l.DocumentHeader!.WarehouseId) == warehouseId.Value);
+            }
+
+            var lines = await linesQuery.ToListAsync(cancellationToken);
+
+            decimal inStock = 0m;
+            decimal committed = 0m;
+            decimal ordered = 0m;
+            var commitmentLines = new List<DocumentLine>();
+            var incomingLines = new List<DocumentLine>();
+
+            foreach (var l in lines)
+            {
+                var h = l.DocumentHeader!;
+                var eff = h.InventoryEffect != InventoryEffect.None
+                    ? h.InventoryEffect
+                    : (h.TransactionType?.InventoryEffect ?? InventoryEffect.None);
+                var rate = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+
+                if (eff == InventoryEffect.ReceiveStock)
+                {
+                    inStock += l.Quantity * rate;
+                }
+                else if (eff == InventoryEffect.IssueStock)
+                {
+                    inStock -= l.Quantity * rate;
+                }
+                else if (h.ConversionStatus != DocumentConversionStatus.FullyConverted)
+                {
+                    var remBase = Math.Max(0m, l.Quantity - l.ConvertedQuantity) * rate;
+                    if (remBase > 0)
+                    {
+                        var mod = h.TransactionType?.Module ?? TransactionModule.Sales;
+                        var nature = h.TransactionType?.BaseNature ?? DocumentBaseNature.Invoice;
+                        bool isCommitted = eff == InventoryEffect.ReserveStock ||
+                            (mod == TransactionModule.Sales && nature == DocumentBaseNature.Order && eff == InventoryEffect.None);
+                        bool isIncomingPo = mod == TransactionModule.Purchase && nature == DocumentBaseNature.Order;
+
+                        if (isCommitted)
+                        {
+                            committed += remBase;
+                            commitmentLines.Add(l);
+                        }
+                        else if (isIncomingPo)
+                        {
+                            ordered += remBase;
+                            incomingLines.Add(l);
+                        }
+                    }
+                }
+            }
+
+            var allDetailLines = commitmentLines.Concat(incomingLines).ToList();
+            var customerIds = allDetailLines
+                .Where(l => l.DocumentHeader!.PartyType == DocumentPartyType.Customer && l.DocumentHeader.PartyId.HasValue)
+                .Select(l => l.DocumentHeader!.PartyId!.Value).Distinct().ToList();
+            var vendorIds = allDetailLines
+                .Where(l => l.DocumentHeader!.PartyType == DocumentPartyType.Vendor && l.DocumentHeader.PartyId.HasValue)
+                .Select(l => l.DocumentHeader!.PartyId!.Value).Distinct().ToList();
+
+            var customersMap = await _context.Customers.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => customerIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
+            var vendorsMap = await _context.Vendors.IgnoreQueryFilters().AsNoTracking()
+                .Where(v => vendorIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
+
+            var ttPermissionCache = new Dictionary<int, bool>();
+            async Task<bool> CanViewTypeAsync(int ttId)
+            {
+                if (ttPermissionCache.TryGetValue(ttId, out var cached)) return cached;
+                bool allowed = _ttService == null || await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", ttId, "view");
+                ttPermissionCache[ttId] = allowed;
+                return allowed;
+            }
+
+            string ResolvePartyName(DocumentHeader h)
+            {
+                if (!h.PartyId.HasValue) return "-";
+                if (h.PartyType == DocumentPartyType.Customer) return customersMap.GetValueOrDefault(h.PartyId.Value, "-");
+                if (h.PartyType == DocumentPartyType.Vendor) return vendorsMap.GetValueOrDefault(h.PartyId.Value, "-");
+                return "-";
+            }
+
+            var commitmentsDto = new List<ItemAvailabilityDocLineDto>();
+            foreach (var l in commitmentLines.OrderBy(x => x.DocumentHeader!.DocumentDate))
+            {
+                var h = l.DocumentHeader!;
+                var rate = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                commitmentsDto.Add(new ItemAvailabilityDocLineDto
+                {
+                    DocumentId = h.Id,
+                    DocumentNumber = h.DocumentNumber,
+                    DocumentDate = h.DocumentDate,
+                    DueDate = h.DueDate,
+                    TransactionTypeName = h.TransactionType?.LocalizedName ?? "",
+                    BranchName = h.Branch?.LocalizedName ?? "-",
+                    WarehouseName = (l.Warehouse ?? h.Warehouse)?.LocalizedName ?? "-",
+                    PartyName = ResolvePartyName(h),
+                    OriginalQuantity = l.Quantity * rate,
+                    ConvertedQuantity = l.ConvertedQuantity * rate,
+                    RemainingQuantity = Math.Max(0m, l.Quantity - l.ConvertedQuantity) * rate,
+                    CanViewDocument = await CanViewTypeAsync(h.TransactionTypeId)
+                });
+            }
+
+            var incomingDto = new List<ItemAvailabilityDocLineDto>();
+            foreach (var l in incomingLines.OrderBy(x => x.DocumentHeader!.DocumentDate))
+            {
+                var h = l.DocumentHeader!;
+                var rate = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                incomingDto.Add(new ItemAvailabilityDocLineDto
+                {
+                    DocumentId = h.Id,
+                    DocumentNumber = h.DocumentNumber,
+                    DocumentDate = h.DocumentDate,
+                    DueDate = h.DueDate,
+                    TransactionTypeName = h.TransactionType?.LocalizedName ?? "",
+                    BranchName = h.Branch?.LocalizedName ?? "-",
+                    WarehouseName = (l.Warehouse ?? h.Warehouse)?.LocalizedName ?? "-",
+                    PartyName = ResolvePartyName(h),
+                    OriginalQuantity = l.Quantity * rate,
+                    ConvertedQuantity = l.ConvertedQuantity * rate,
+                    RemainingQuantity = Math.Max(0m, l.Quantity - l.ConvertedQuantity) * rate,
+                    CanViewDocument = await CanViewTypeAsync(h.TransactionTypeId)
+                });
+            }
+
+            return new ItemAvailabilityDetailsDto
+            {
+                ItemId = item.Id,
+                ItemCode = item.Code,
+                ItemName = item.LocalizedName,
+                UnitName = unitName,
+                InStock = inStock,
+                Committed = committed,
+                Ordered = ordered,
+                Commitments = commitmentsDto,
+                IncomingOrders = incomingDto
             };
         }
     }

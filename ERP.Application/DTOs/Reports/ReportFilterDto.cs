@@ -24,5 +24,6 @@ namespace ERP.Application.DTOs.Reports
         public bool IncludeDrafts { get; set; } = true;
         public int? AccountLevel { get; set; }
         public bool OnlyWithTransactions { get; set; } = false;
+        public bool HideGroupAccounts { get; set; } = false;
     }
 }

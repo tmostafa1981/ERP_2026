@@ -1,4 +1,4 @@
-@model List<ERP.Application.DTOs.FixedAssets.AssetRegisterReportItemDto>
+﻿@model List<ERP.Application.DTOs.FixedAssets.AssetRegisterReportItemDto>
 @{
     string reportType = ViewBag.ReportType ?? "Register";
     string reportTitle = reportType switch
@@ -117,10 +117,10 @@
                                     <td>@a.BranchName</td>
                                     <td class="small text-muted">@(a.CostCenterName ?? "—")</td>
                                     <td class="small">@(a.Custodian ?? "—")</td>
-                                    <td>@a.PurchaseDate.ToString("yyyy-MM-dd")</td>
-                                    <td class="fw-bold">@a.CurrentCost.ToString("N2")</td>
-                                    <td class="text-warning">@a.AccumulatedDepreciation.ToString("N2")</td>
-                                    <td class="fw-bold text-primary">@a.BookValue.ToString("N2")</td>
+                                    <td>@SystemFormat.FormatDate(a.PurchaseDate)</td>
+                                    <td class="fw-bold">@SystemFormat.FormatAmount(a.CurrentCost)</td>
+                                    <td class="text-warning">@SystemFormat.FormatAmount(a.AccumulatedDepreciation)</td>
+                                    <td class="fw-bold text-primary">@SystemFormat.FormatAmount(a.BookValue)</td>
                                     <td class="small">@a.DepreciationMethod</td>
                                     <td>@a.UsefulLifeMonths</td>
                                 </tr>

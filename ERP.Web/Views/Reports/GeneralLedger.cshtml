@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.GeneralLedgerDto
+﻿@model ERP.Application.DTOs.Reports.GeneralLedgerDto
 @using ERP.Application.DTOs.Reports
 @{
     ViewData["Title"] = "دفتر الأستاذ العام";
@@ -161,14 +161,14 @@
                 <div class="small text-muted">
                     <span>الفرع: <strong>@Model.BranchName</strong></span> | 
                     <span>السنة المالية: <strong>@Model.FiscalYearName</strong></span> |
-                    <span>الفترة من: <strong>@(Model.DateFrom?.ToString("yyyy-MM-dd") ?? "البداية")</strong> إلى: <strong>@(Model.DateTo?.ToString("yyyy-MM-dd") ?? "الآن")</strong></span>
+                    <span>الفترة من: <strong>@SystemFormat.FormatDate(Model.DateFrom, "البداية")</strong> إلى: <strong>@SystemFormat.FormatDate(Model.DateTo, "الآن")</strong></span>
                 </div>
             </div>
             <div class="text-end">
                 <span class="badge bg-secondary">
                     عدد الحسابات: @Model.Accounts.Count
                 </span>
-                <div class="small text-muted mt-1">تاريخ الاستخراج: @DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
+                <div class="small text-muted mt-1">تاريخ الاستخراج: @SystemFormat.FormatDateTime(DateTime.Now)</div>
             </div>
         </div>
     </div>
@@ -201,11 +201,11 @@
                             <span class="text-muted me-2">رصيد أول المدة:</span>
                             @if (showLocal)
                             {
-                                <strong class="dir-ltr text-dark">@acc.OpeningBalanceLocal.ToString("N2") <small>محلي</small></strong>
+                                <strong class="dir-ltr text-dark">@SystemFormat.FormatAmount(acc.OpeningBalanceLocal) <small>محلي</small></strong>
                             }
                             @if (showForeign && acc.OpeningBalanceForeign != 0)
                             {
-                                <span class="ms-2 dir-ltr text-secondary">(@acc.OpeningBalanceForeign.ToString("N2") <small>أجنبي</small>)</span>
+                                <span class="ms-2 dir-ltr text-secondary">(@SystemFormat.FormatAmount(acc.OpeningBalanceForeign) <small>أجنبي</small>)</span>
                             }
                         </div>
                     </div>
@@ -273,7 +273,7 @@
                                         bool isClickable = !string.IsNullOrEmpty(targetUrl);
                                         <tr style="@(isClickable ? "cursor: pointer;" : "")" title="@(isClickable ? "اضغط لعرض شاشة / تفاصيل الحركة" : "")" onclick="@(isClickable ? $"window.open('{targetUrl}', '_blank')" : "")">
                                             <td class="text-center text-muted">@lineIdx</td>
-                                            <td class="text-center">@line.EntryDate.ToString("yyyy-MM-dd")</td>
+                                            <td class="text-center">@SystemFormat.FormatDate(line.EntryDate)</td>
                                             <td class="text-center">
                                                 @if (canViewJV)
                                                 {
@@ -299,14 +299,14 @@
                                                 <td class="text-center text-muted">@line.ExchangeRate.ToString("0.00##")</td>
                                                 <td class="text-end dir-ltr">@(line.DebitForeign > 0 ? line.DebitForeign.ToString("N2") : "-")</td>
                                                 <td class="text-end dir-ltr">@(line.CreditForeign > 0 ? line.CreditForeign.ToString("N2") : "-")</td>
-                                                <td class="text-end dir-ltr fw-bold">@line.RunningBalanceForeign.ToString("N2")</td>
+                                                <td class="text-end dir-ltr fw-bold">@SystemFormat.FormatAmount(line.RunningBalanceForeign)</td>
                                             }
                                             @if (showLocal)
                                             {
                                                 <td class="text-end dir-ltr text-success fw-bold">@(line.DebitLocal > 0 ? line.DebitLocal.ToString("N2") : "-")</td>
                                                 <td class="text-end dir-ltr text-danger fw-bold">@(line.CreditLocal > 0 ? line.CreditLocal.ToString("N2") : "-")</td>
                                                 <td class="text-end dir-ltr fw-bold @(line.RunningBalanceLocal >= 0 ? "text-primary" : "text-danger")">
-                                                    @line.RunningBalanceLocal.ToString("N2")
+                                                    @SystemFormat.FormatAmount(line.RunningBalanceLocal)
                                                 </td>
                                             }
                                         </tr>
@@ -320,15 +320,15 @@
                                     @if (showForeign)
                                     {
                                         <td colspan="2" class="text-center">-</td>
-                                        <td class="text-end dir-ltr">@acc.TotalDebitForeign.ToString("N2")</td>
-                                        <td class="text-end dir-ltr">@acc.TotalCreditForeign.ToString("N2")</td>
-                                        <td class="text-end dir-ltr text-warning">@acc.ClosingBalanceForeign.ToString("N2")</td>
+                                        <td class="text-end dir-ltr">@SystemFormat.FormatAmount(acc.TotalDebitForeign)</td>
+                                        <td class="text-end dir-ltr">@SystemFormat.FormatAmount(acc.TotalCreditForeign)</td>
+                                        <td class="text-end dir-ltr text-warning">@SystemFormat.FormatAmount(acc.ClosingBalanceForeign)</td>
                                     }
                                     @if (showLocal)
                                     {
-                                        <td class="text-end dir-ltr text-success">@acc.TotalDebitLocal.ToString("N2")</td>
-                                        <td class="text-end dir-ltr text-danger">@acc.TotalCreditLocal.ToString("N2")</td>
-                                        <td class="text-end dir-ltr text-info">@acc.ClosingBalanceLocal.ToString("N2")</td>
+                                        <td class="text-end dir-ltr text-success">@SystemFormat.FormatAmount(acc.TotalDebitLocal)</td>
+                                        <td class="text-end dir-ltr text-danger">@SystemFormat.FormatAmount(acc.TotalCreditLocal)</td>
+                                        <td class="text-end dir-ltr text-info">@SystemFormat.FormatAmount(acc.ClosingBalanceLocal)</td>
                                     }
                                 </tr>
                             </tfoot>

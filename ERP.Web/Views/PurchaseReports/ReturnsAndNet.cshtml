@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.PurchaseReturnsAndNetReportDto
+﻿@model ERP.Application.DTOs.Reports.PurchaseReturnsAndNetReportDto
 @{
     ViewData["Title"] = "مرتجعات المشتريات وصافي المشتريات";
     Layout = "_Layout";
@@ -83,19 +83,19 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm bg-primary bg-opacity-10 text-primary p-3">
                     <span class="small fw-bold">إجمالي المشتريات</span>
-                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.TotalPurchases.ToString("N2")</h4>
+                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.TotalPurchases)</h4>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm bg-danger bg-opacity-10 text-danger p-3">
                     <span class="small fw-bold">إجمالي المرتجعات</span>
-                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.TotalReturns.ToString("N2")</h4>
+                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.TotalReturns)</h4>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm bg-success bg-opacity-10 text-success p-3">
                     <span class="small fw-bold">صافي تكلفة المشتريات</span>
-                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.NetPurchases.ToString("N2")</h4>
+                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.NetPurchases)</h4>
                 </div>
             </div>
             <div class="col-md-3">
@@ -134,7 +134,7 @@
                                 @foreach (var row in Model.Items)
                                 {
                                     <tr>
-                                        <td class="font-monospace">@row.Date.ToString("yyyy/MM/dd")</td>
+                                        <td class="font-monospace">@SystemFormat.FormatDate(row.Date)</td>
                                         <td class="font-monospace fw-bold text-primary">@row.DocumentNumber</td>
                                         <td><span class="badge @(row.ReturnAmount > 0 ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary") border">@row.DocumentType</span></td>
                                         <td class="text-start fw-bold">@row.VendorName</td>

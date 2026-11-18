@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.PurchasesPendingStockMovementReportDto
+﻿@model ERP.Application.DTOs.Reports.PurchasesPendingStockMovementReportDto
 @{
     ViewData["Title"] = "فواتير لم تُنشئ حركة مخزنية";
     Layout = "_Layout";
@@ -118,11 +118,11 @@
                                 {
                                     <tr>
                                         <td class="font-monospace text-primary fw-bold">@row.DocumentNumber</td>
-                                        <td class="font-monospace">@row.DocumentDate.ToString("yyyy/MM/dd")</td>
+                                        <td class="font-monospace">@SystemFormat.FormatDate(row.DocumentDate)</td>
                                         <td><span class="badge bg-light text-dark border">@row.TransactionTypeName</span></td>
                                         <td class="text-start fw-bold">@row.VendorName</td>
                                         <td>@row.BranchName</td>
-                                        <td class="font-monospace text-end fw-bold">@row.TotalAmount.ToString("N2")</td>
+                                        <td class="font-monospace text-end fw-bold">@SystemFormat.FormatAmount(row.TotalAmount)</td>
                                         <td class="text-start text-warning-emphasis">
                                             <i class="fa-solid fa-circle-exclamation text-warning me-1"></i> @row.Reason
                                         </td>

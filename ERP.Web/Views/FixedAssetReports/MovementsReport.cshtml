@@ -1,4 +1,4 @@
-@model List<ERP.Application.DTOs.FixedAssets.AssetTransactionItemDto>
+﻿@model List<ERP.Application.DTOs.FixedAssets.AssetTransactionItemDto>
 @{
     ViewData["Title"] = "تقرير حركات وتنقلات الأصول الثابتة";
     var filter = ViewBag.Filter as ERP.Application.DTOs.FixedAssets.AssetReportFilterDto ?? new();
@@ -59,7 +59,7 @@
                             @foreach (var t in Model)
                             {
                                 <tr>
-                                    <td>@t.TransactionDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@SystemFormat.FormatDate(t.TransactionDate)</td>
                                     <td><span class="badge bg-info text-dark">@t.TransactionTypeName</span></td>
                                     <td>@(t.FromBranchName ?? "—")</td>
                                     <td>@(t.ToBranchName ?? "—")</td>

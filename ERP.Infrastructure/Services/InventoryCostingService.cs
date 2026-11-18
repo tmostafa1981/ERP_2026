@@ -294,8 +294,8 @@ namespace ERP.Infrastructure.Services
 
                 decimal unitCost = costRecord?.MovingAverageCost ?? 0m;
 
-                // For serialized items: check if specific serial unit costs are tracked
-                if (line.Serials != null && line.Serials.Any())
+                // Fallback to specific serial unit costs only when warehouse moving average cost is not yet established
+                if (unitCost <= 0 && line.Serials != null && line.Serials.Any())
                 {
                     var serialStrings = line.Serials.Select(s => s.SerialNumber.Trim()).ToList();
                     var serialCosts = await _context.ItemSerialNumbers
@@ -329,7 +329,7 @@ namespace ERP.Infrastructure.Services
 
                     decimal postQty = Math.Max(0m, preQty - baseQty);
                     decimal postTotal = Math.Max(0m, preTotal - lineTotalCost);
-                    decimal postAvg = postQty > 0 ? Math.Round(postTotal / postQty, 4) : preAvg;
+                    decimal postAvg = preAvg > 0 ? preAvg : (postQty > 0 ? Math.Round(postTotal / postQty, 4) : unitCost);
 
                     costRecord.CurrentQuantity = postQty;
                     costRecord.TotalCost = postTotal;
@@ -850,6 +850,632 @@ namespace ERP.Infrastructure.Services
             );
 
             return (true, "تمت إعادة احتساب التكلفة بنجاح وتوليد قيود التسوية المطلوبة.", summary);
+        }
+
+        public async Task<(bool Success, string Message, CostRecalculationSummaryDto? Summary)> RecalculateItemMovingAverageAsync(
+            int itemId,
+            int warehouseId,
+            int branchId,
+            string userId,
+            CancellationToken cancellationToken = default)
+        {
+            if (itemId <= 0 || warehouseId <= 0 || branchId <= 0)
+                return (false, "يرجى تحديد الصنف والمخزن والفرع بشكل صحيح.", null);
+
+            var item = await _context.Items.AsNoTracking().FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
+            if (item == null || item.IsService)
+                return (false, "الصنف غير موجود أو صنف خدمي لا يخضع لتكلفة المخزون.", null);
+
+            var docs = await _context.DocumentHeaders
+                .IgnoreQueryFilters()
+                .Include(d => d.TransactionType)
+                .Include(d => d.Lines)
+                .Where(d => d.BranchId == branchId &&
+                            d.Status == DocumentStatus.Posted &&
+                            d.Lines.Any(l => l.ItemId == itemId && (l.WarehouseId ?? d.WarehouseId ?? (d.TransactionType != null ? d.TransactionType.DefaultWarehouseId : null)) == warehouseId))
+                .OrderBy(d => d.DocumentDate)
+                .ThenBy(d => d.Id)
+                .ToListAsync(cancellationToken);
+
+            if (!docs.Any())
+                return (false, "لا توجد حركات مرحلة لهذا الصنف في المخزن المحدد.", null);
+
+            var histories = await _context.ItemCostHistories
+                .IgnoreQueryFilters()
+                .Where(h => h.ItemId == itemId && h.WarehouseId == warehouseId && h.BranchId == branchId)
+                .OrderBy(h => h.MovementDate)
+                .ThenBy(h => h.Id)
+                .ToListAsync(cancellationToken);
+
+            string batchNumber = $"RECALC-ITEM-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpper()}";
+            var summary = new CostRecalculationSummaryDto
+            {
+                BatchNumber = batchNumber,
+                AffectedItemsCount = 1
+            };
+
+            decimal runningQty = 0m;
+            decimal runningTotalCost = 0m;
+            decimal runningAvgCost = 0m;
+            decimal totalOpenCogsDiff = 0m;
+            decimal totalClosedCogsDiff = 0m;
+            int affectedSalesCount = 0;
+            int affectedTransfersCount = 0;
+            int? lastFiscalYearId = docs.Last().FiscalYearId;
+
+            foreach (var doc in docs)
+            {
+                var linesForItem = doc.Lines
+                    .Where(l => l.ItemId == itemId && (l.WarehouseId ?? doc.WarehouseId ?? doc.TransactionType?.DefaultWarehouseId) == warehouseId)
+                    .ToList();
+
+                var eff = doc.InventoryEffect != InventoryEffect.None
+                    ? doc.InventoryEffect
+                    : (doc.TransactionType?.InventoryEffect ?? InventoryEffect.None);
+                bool isSalesReturn = doc.TransactionType?.Module == TransactionModule.Sales && doc.TransactionType.BaseNature == DocumentBaseNature.Return;
+                bool isTransfer = doc.TransactionType?.BaseNature == DocumentBaseNature.Transfer;
+
+                if (eff == InventoryEffect.ReceiveStock || isSalesReturn)
+                {
+                    foreach (var l in linesForItem)
+                    {
+                        decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                        decimal qtyBase = l.Quantity * conv;
+                        if (qtyBase <= 0) continue;
+
+                        decimal lineCost = l.TotalCost > 0
+                            ? l.TotalCost
+                            : Math.Round(((l.Quantity * l.UnitPrice) - l.DiscountAmount) * (doc.ExchangeRate > 0 ? doc.ExchangeRate : 1.0m), 4);
+                        decimal unitCost = qtyBase > 0 ? Math.Round(lineCost / qtyBase, 4) : 0m;
+
+                        decimal preQty = runningQty;
+                        decimal preTotal = runningTotalCost;
+                        decimal preAvg = runningAvgCost;
+
+                        runningQty += qtyBase;
+                        runningTotalCost += lineCost;
+                        runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : unitCost;
+
+                        var hist = histories.FirstOrDefault(h => h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
+                        if (hist != null)
+                        {
+                            hist.UnitCost = unitCost;
+                            hist.TotalCost = lineCost;
+                            hist.PreQuantity = preQty;
+                            hist.PreTotalCost = preTotal;
+                            hist.PreAverageCost = preAvg;
+                            hist.PostQuantity = runningQty;
+                            hist.PostTotalCost = runningTotalCost;
+                            hist.PostAverageCost = runningAvgCost;
+                        }
+                    }
+                }
+                else if (eff == InventoryEffect.IssueStock)
+                {
+                    bool isSales = doc.TransactionType?.Module == TransactionModule.Sales;
+                    if (isSales) affectedSalesCount++;
+                    if (isTransfer) affectedTransfersCount++;
+
+                    bool isDocClosedPeriod = !(await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate)).IsAllowed;
+
+                    foreach (var l in linesForItem)
+                    {
+                        decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                        decimal qtyBase = l.Quantity * conv;
+                        if (qtyBase <= 0) continue;
+
+                        decimal origUnitCost = l.UnitCost;
+                        decimal origTotalCost = l.TotalCost;
+
+                        decimal newUnitCost = runningAvgCost;
+                        decimal newTotalCost = Math.Round(qtyBase * newUnitCost, 4);
+                        decimal diff = newTotalCost - origTotalCost;
+
+                        decimal preQty = runningQty;
+                        decimal preTotal = runningTotalCost;
+                        decimal preAvg = runningAvgCost;
+
+                        l.UnitCost = newUnitCost;
+                        l.TotalCost = newTotalCost;
+
+                        runningQty = Math.Max(0m, runningQty - qtyBase);
+                        runningTotalCost = Math.Max(0m, runningTotalCost - newTotalCost);
+
+                        var hist = histories.FirstOrDefault(h => h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
+                        if (hist != null)
+                        {
+                            hist.UnitCost = newUnitCost;
+                            hist.TotalCost = newTotalCost;
+                            hist.PreQuantity = preQty;
+                            hist.PreTotalCost = preTotal;
+                            hist.PreAverageCost = preAvg;
+                            hist.PostQuantity = runningQty;
+                            hist.PostTotalCost = runningTotalCost;
+                            hist.PostAverageCost = runningAvgCost;
+                        }
+
+                        if (!isTransfer && Math.Abs(diff) > 0.0001m)
+                        {
+                            var adjRecord = new CostAdjustmentRecord
+                            {
+                                BatchNumber = batchNumber,
+                                BranchId = doc.BranchId,
+                                WarehouseId = warehouseId,
+                                ItemId = itemId,
+                                SourceDocumentHeaderId = doc.Id,
+                                AffectedDocumentHeaderId = doc.Id,
+                                AffectedDocumentLineId = l.Id,
+                                AffectedMovementType = isSales ? CostMovementType.SalesIssue : CostMovementType.PurchaseReturn,
+                                MovementDate = doc.DocumentDate,
+                                OriginalUnitCost = origUnitCost,
+                                RecalculatedUnitCost = newUnitCost,
+                                OriginalTotalCost = origTotalCost,
+                                RecalculatedTotalCost = newTotalCost,
+                                CostDifference = diff,
+                                EffectiveDate = DateTime.Today,
+                                IsClosedPeriod = isDocClosedPeriod,
+                                Reason = $"إعادة احتساب متوسط التكلفة للصنف ({item.Code}) في المستند {doc.DocumentNumber}",
+                                CreatedByUserId = userId,
+                                CreatedAt = DateTime.UtcNow
+                            };
+                            _context.CostAdjustmentRecords.Add(adjRecord);
+
+                            if (isDocClosedPeriod)
+                                totalClosedCogsDiff += diff;
+                            else
+                                totalOpenCogsDiff += diff;
+
+                            summary.Records.Add(new CostAdjustmentRecordDto
+                            {
+                                BatchNumber = batchNumber,
+                                BranchId = doc.BranchId,
+                                WarehouseId = warehouseId,
+                                ItemId = itemId,
+                                SourceDocumentHeaderId = doc.Id,
+                                SourceDocumentNumber = doc.DocumentNumber,
+                                AffectedDocumentHeaderId = doc.Id,
+                                AffectedDocumentNumber = doc.DocumentNumber,
+                                AffectedMovementType = adjRecord.AffectedMovementType,
+                                MovementDate = doc.DocumentDate,
+                                OriginalUnitCost = origUnitCost,
+                                RecalculatedUnitCost = newUnitCost,
+                                OriginalTotalCost = origTotalCost,
+                                RecalculatedTotalCost = newTotalCost,
+                                CostDifference = diff,
+                                EffectiveDate = DateTime.Today,
+                                IsClosedPeriod = isDocClosedPeriod,
+                                Reason = adjRecord.Reason,
+                                CreatedAt = DateTime.UtcNow
+                            });
+                        }
+                    }
+                }
+            }
+
+            var costRecord = await _context.ItemWarehouseCosts
+                .FirstOrDefaultAsync(c => c.ItemId == itemId && c.WarehouseId == warehouseId && c.BranchId == branchId, cancellationToken);
+            if (costRecord != null)
+            {
+                costRecord.CurrentQuantity = runningQty;
+                costRecord.TotalCost = runningTotalCost;
+                costRecord.MovingAverageCost = runningAvgCost;
+                costRecord.LastUpdatedDate = DateTime.UtcNow;
+                costRecord.UpdatedAt = DateTime.UtcNow;
+            }
+
+            int fyId = lastFiscalYearId ?? await _context.FiscalYears.Where(f => f.IsActive && !f.IsClosed).Select(f => f.Id).FirstOrDefaultAsync(cancellationToken);
+
+            int? openJeId = null;
+            string? openJeNum = null;
+            if (Math.Abs(totalOpenCogsDiff) > 0.0001m && fyId > 0)
+            {
+                var jeRes = await CreateCostAdjustmentJournalEntryAsync(
+                    branchId, fyId, DateTime.Today,
+                    totalOpenCogsDiff, $"قيد تسوية فروق تكلفة بضاعة مباعة بعد إعادة احتساب متوسط تكلفة الصنف ({item.Code})",
+                    userId, cancellationToken);
+                if (jeRes.Success)
+                {
+                    openJeId = jeRes.JournalEntryId;
+                    openJeNum = jeRes.JournalEntryNumber;
+                }
+            }
+
+            int? closedJeId = null;
+            string? closedJeNum = null;
+            if (Math.Abs(totalClosedCogsDiff) > 0.0001m && fyId > 0)
+            {
+                DateTime adjustmentDate = DateTime.Today;
+                var (isTodayAllowed, _) = await _fiscalPeriodService.ValidateDatePeriodAsync(adjustmentDate);
+                if (!isTodayAllowed)
+                {
+                    var firstOpenPeriod = await _context.FiscalPeriods
+                        .Where(p => p.FiscalYearId == fyId && !p.IsClosed)
+                        .OrderBy(p => p.StartDate)
+                        .FirstOrDefaultAsync(cancellationToken);
+                    if (firstOpenPeriod != null)
+                        adjustmentDate = firstOpenPeriod.StartDate;
+                }
+
+                var jeRes = await CreateCostAdjustmentJournalEntryAsync(
+                    branchId, fyId, adjustmentDate,
+                    totalClosedCogsDiff, $"قيد تسوية فروق تكلفة فترات سابقة بعد إعادة احتساب متوسط تكلفة الصنف ({item.Code})",
+                    userId, cancellationToken);
+                if (jeRes.Success)
+                {
+                    closedJeId = jeRes.JournalEntryId;
+                    closedJeNum = jeRes.JournalEntryNumber;
+                }
+            }
+
+            foreach (var rec in _context.CostAdjustmentRecords.Local.Where(r => r.BatchNumber == batchNumber))
+            {
+                rec.AdjustmentJournalEntryId = rec.IsClosedPeriod ? closedJeId : openJeId;
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            summary.AffectedSalesInvoicesCount = affectedSalesCount;
+            summary.AffectedTransfersCount = affectedTransfersCount;
+            summary.TotalCogsDifference = totalOpenCogsDiff + totalClosedCogsDiff;
+            summary.OpenPeriodJournalEntryId = openJeId;
+            summary.OpenPeriodJournalEntryNumber = openJeNum;
+            summary.ClosedPeriodAdjustmentJournalEntryId = closedJeId;
+            summary.ClosedPeriodAdjustmentJournalEntryNumber = closedJeNum;
+
+            await _audit.LogCreateAsync(
+                screenCode: "COST_RECALC",
+                screenName: "إعادة احتساب متوسط التكلفة للصنف",
+                moduleName: "المخازن",
+                entityName: "CostAdjustmentRecord",
+                entityId: batchNumber,
+                newValues: new
+                {
+                    batchNumber,
+                    ItemCode = item.Code,
+                    summary.AffectedSalesInvoicesCount,
+                    summary.TotalCogsDifference,
+                    openJeNum,
+                    closedJeNum
+                },
+                description: $"إعادة احتساب متوسط التكلفة للصنف ({item.Code})، فارق التكلفة: {summary.TotalCogsDifference:N2}");
+
+            string jeInfo = !string.IsNullOrEmpty(openJeNum) ? $" — قيد تسوية: {openJeNum}" : "";
+            if (!string.IsNullOrEmpty(closedJeNum)) jeInfo += $" — قيد فترة سابقة: {closedJeNum}";
+
+            return (true, $"تمت إعادة احتساب متوسط التكلفة للصنف ({item.Code}) بنجاح. المتوسط الجديد: {runningAvgCost:N4}، فارق التكلفة: {summary.TotalCogsDifference:N2}{jeInfo}", summary);
+        }
+
+        public async Task<(bool Success, string Message, CostRecalculationSummaryDto? Summary)> RecalculateCompanyMovingAverageAsync(
+            int? fiscalYearId,
+            int? branchId,
+            string userId,
+            CancellationToken cancellationToken = default)
+        {
+            var fy = fiscalYearId.HasValue && fiscalYearId.Value > 0
+                ? await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fiscalYearId.Value, cancellationToken)
+                : await _context.FiscalYears.AsNoTracking().Where(f => f.IsActive && !f.IsClosed).OrderByDescending(f => f.StartDate).FirstOrDefaultAsync(cancellationToken);
+
+            if (fy == null)
+                return (false, "لم يتم العثور على سنة مالية صالحة.", null);
+
+            if (fy.IsClosed)
+                return (false, $"السنة المالية ({fy.Name}) مغلقة ولا يمكن تعديل تكلفتها.", null);
+
+            var branchQuery = _context.Branches.AsNoTracking().Where(b => b.IsActive);
+            if (branchId.HasValue && branchId.Value > 0)
+            {
+                branchQuery = branchQuery.Where(b => b.Id == branchId.Value);
+            }
+            var targetBranchIds = await branchQuery.Select(b => b.Id).ToListAsync(cancellationToken);
+            if (!targetBranchIds.Any())
+                return (false, "لا توجد فروع نشطة مطابقة.", null);
+
+            var docs = await _context.DocumentHeaders
+                .IgnoreQueryFilters()
+                .Include(d => d.TransactionType)
+                .Include(d => d.Lines)
+                .Where(d => d.FiscalYearId == fy.Id &&
+                            targetBranchIds.Contains(d.BranchId) &&
+                            d.Status == DocumentStatus.Posted)
+                .OrderBy(d => d.DocumentDate)
+                .ThenBy(d => d.Id)
+                .ToListAsync(cancellationToken);
+
+            if (!docs.Any())
+                return (false, $"لا توجد مستندات مرحلة في السنة المالية ({fy.Name}).", null);
+
+            var itemIds = docs.SelectMany(d => d.Lines).Select(l => l.ItemId).Distinct().ToList();
+            var itemsMap = await _context.Items.AsNoTracking()
+                .Where(i => itemIds.Contains(i.Id) && !i.IsService)
+                .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+            var histories = await _context.ItemCostHistories
+                .IgnoreQueryFilters()
+                .Where(h => targetBranchIds.Contains(h.BranchId) && itemsMap.Keys.Contains(h.ItemId))
+                .OrderBy(h => h.MovementDate)
+                .ThenBy(h => h.Id)
+                .ToListAsync(cancellationToken);
+
+            var costRecords = await _context.ItemWarehouseCosts
+                .Where(c => targetBranchIds.Contains(c.BranchId) && itemsMap.Keys.Contains(c.ItemId))
+                .ToListAsync(cancellationToken);
+
+            // Build distinct (ItemId, WarehouseId, BranchId) pairs from documents in this FY
+            var pairs = new HashSet<(int ItemId, int WarehouseId, int BranchId)>();
+            foreach (var doc in docs)
+            {
+                foreach (var l in doc.Lines)
+                {
+                    if (!itemsMap.ContainsKey(l.ItemId)) continue;
+                    int whId = l.WarehouseId ?? doc.WarehouseId ?? doc.TransactionType?.DefaultWarehouseId ?? 0;
+                    if (whId > 0)
+                    {
+                        pairs.Add((l.ItemId, whId, doc.BranchId));
+                    }
+                }
+            }
+
+            string batchNumber = $"RECALC-ALL-{fy.Year}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            var summary = new CostRecalculationSummaryDto
+            {
+                BatchNumber = batchNumber,
+                AffectedItemsCount = pairs.Count
+            };
+
+            var branchOpenDiff = new Dictionary<int, decimal>();
+            var branchClosedDiff = new Dictionary<int, decimal>();
+            int affectedSalesCount = 0;
+            int affectedTransfersCount = 0;
+            var periodCache = new Dictionary<DateTime, bool>();
+
+            async Task<bool> IsClosedPeriodDateAsync(DateTime dt)
+            {
+                var dateOnly = dt.Date;
+                if (periodCache.TryGetValue(dateOnly, out var closed)) return closed;
+                var (allowed, _) = await _fiscalPeriodService.ValidateDatePeriodAsync(dateOnly);
+                periodCache[dateOnly] = !allowed;
+                return !allowed;
+            }
+
+            foreach (var pair in pairs)
+            {
+                var item = itemsMap[pair.ItemId];
+
+                // Starting balance from the end of prior fiscal years (before fy.StartDate)
+                var priorHist = histories
+                    .Where(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.MovementDate < fy.StartDate)
+                    .LastOrDefault();
+
+                decimal runningQty = priorHist?.PostQuantity ?? 0m;
+                decimal runningTotalCost = priorHist?.PostTotalCost ?? 0m;
+                decimal runningAvgCost = priorHist?.PostAverageCost ?? 0m;
+
+                var pairDocs = docs
+                    .Where(d => d.BranchId == pair.BranchId &&
+                                d.Lines.Any(l => l.ItemId == pair.ItemId && (l.WarehouseId ?? d.WarehouseId ?? d.TransactionType?.DefaultWarehouseId ?? 0) == pair.WarehouseId))
+                    .ToList();
+
+                foreach (var doc in pairDocs)
+                {
+                    var linesForItem = doc.Lines
+                        .Where(l => l.ItemId == pair.ItemId && (l.WarehouseId ?? doc.WarehouseId ?? doc.TransactionType?.DefaultWarehouseId ?? 0) == pair.WarehouseId)
+                        .ToList();
+
+                    var eff = doc.InventoryEffect != InventoryEffect.None
+                        ? doc.InventoryEffect
+                        : (doc.TransactionType?.InventoryEffect ?? InventoryEffect.None);
+                    bool isSalesReturn = doc.TransactionType?.Module == TransactionModule.Sales && doc.TransactionType.BaseNature == DocumentBaseNature.Return;
+                    bool isTransfer = doc.TransactionType?.BaseNature == DocumentBaseNature.Transfer;
+
+                    if (eff == InventoryEffect.ReceiveStock || isSalesReturn)
+                    {
+                        foreach (var l in linesForItem)
+                        {
+                            decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                            decimal qtyBase = l.Quantity * conv;
+                            if (qtyBase <= 0) continue;
+
+                            decimal lineCost = l.TotalCost > 0
+                                ? l.TotalCost
+                                : Math.Round(((l.Quantity * l.UnitPrice) - l.DiscountAmount) * (doc.ExchangeRate > 0 ? doc.ExchangeRate : 1.0m), 4);
+                            decimal unitCost = qtyBase > 0 ? Math.Round(lineCost / qtyBase, 4) : 0m;
+
+                            decimal preQty = runningQty;
+                            decimal preTotal = runningTotalCost;
+                            decimal preAvg = runningAvgCost;
+
+                            runningQty += qtyBase;
+                            runningTotalCost += lineCost;
+                            runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : unitCost;
+
+                            var hist = histories.FirstOrDefault(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
+                            if (hist != null)
+                            {
+                                hist.UnitCost = unitCost;
+                                hist.TotalCost = lineCost;
+                                hist.PreQuantity = preQty;
+                                hist.PreTotalCost = preTotal;
+                                hist.PreAverageCost = preAvg;
+                                hist.PostQuantity = runningQty;
+                                hist.PostTotalCost = runningTotalCost;
+                                hist.PostAverageCost = runningAvgCost;
+                            }
+                        }
+                    }
+                    else if (eff == InventoryEffect.IssueStock)
+                    {
+                        bool isSales = doc.TransactionType?.Module == TransactionModule.Sales;
+                        if (isSales) affectedSalesCount++;
+                        if (isTransfer) affectedTransfersCount++;
+
+                        bool isDocClosedPeriod = await IsClosedPeriodDateAsync(doc.DocumentDate);
+
+                        foreach (var l in linesForItem)
+                        {
+                            decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                            decimal qtyBase = l.Quantity * conv;
+                            if (qtyBase <= 0) continue;
+
+                            decimal origUnitCost = l.UnitCost;
+                            decimal origTotalCost = l.TotalCost;
+
+                            decimal newUnitCost = runningAvgCost;
+                            decimal newTotalCost = Math.Round(qtyBase * newUnitCost, 4);
+                            decimal diff = newTotalCost - origTotalCost;
+
+                            decimal preQty = runningQty;
+                            decimal preTotal = runningTotalCost;
+                            decimal preAvg = runningAvgCost;
+
+                            l.UnitCost = newUnitCost;
+                            l.TotalCost = newTotalCost;
+
+                            runningQty = Math.Max(0m, runningQty - qtyBase);
+                            runningTotalCost = Math.Max(0m, runningTotalCost - newTotalCost);
+
+                            var hist = histories.FirstOrDefault(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
+                            if (hist != null)
+                            {
+                                hist.UnitCost = newUnitCost;
+                                hist.TotalCost = newTotalCost;
+                                hist.PreQuantity = preQty;
+                                hist.PreTotalCost = preTotal;
+                                hist.PreAverageCost = preAvg;
+                                hist.PostQuantity = runningQty;
+                                hist.PostTotalCost = runningTotalCost;
+                                hist.PostAverageCost = runningAvgCost;
+                            }
+
+                            if (!isTransfer && Math.Abs(diff) > 0.0001m)
+                            {
+                                var adjRecord = new CostAdjustmentRecord
+                                {
+                                    BatchNumber = batchNumber,
+                                    BranchId = doc.BranchId,
+                                    WarehouseId = pair.WarehouseId,
+                                    ItemId = pair.ItemId,
+                                    SourceDocumentHeaderId = doc.Id,
+                                    AffectedDocumentHeaderId = doc.Id,
+                                    AffectedDocumentLineId = l.Id,
+                                    AffectedMovementType = isSales ? CostMovementType.SalesIssue : CostMovementType.PurchaseReturn,
+                                    MovementDate = doc.DocumentDate,
+                                    OriginalUnitCost = origUnitCost,
+                                    RecalculatedUnitCost = newUnitCost,
+                                    OriginalTotalCost = origTotalCost,
+                                    RecalculatedTotalCost = newTotalCost,
+                                    CostDifference = diff,
+                                    EffectiveDate = DateTime.Today,
+                                    IsClosedPeriod = isDocClosedPeriod,
+                                    Reason = $"إعادة احتساب متوسط التكلفة للشركة - السنة المالية {fy.Name} ({item.Code} / {doc.DocumentNumber})",
+                                    CreatedByUserId = userId,
+                                    CreatedAt = DateTime.UtcNow
+                                };
+                                _context.CostAdjustmentRecords.Add(adjRecord);
+
+                                if (isDocClosedPeriod)
+                                    branchClosedDiff[doc.BranchId] = branchClosedDiff.GetValueOrDefault(doc.BranchId) + diff;
+                                else
+                                    branchOpenDiff[doc.BranchId] = branchOpenDiff.GetValueOrDefault(doc.BranchId) + diff;
+                            }
+                        }
+                    }
+                }
+
+                var costRecord = costRecords.FirstOrDefault(c => c.ItemId == pair.ItemId && c.WarehouseId == pair.WarehouseId && c.BranchId == pair.BranchId);
+                if (costRecord != null)
+                {
+                    costRecord.CurrentQuantity = runningQty;
+                    costRecord.TotalCost = runningTotalCost;
+                    costRecord.MovingAverageCost = runningAvgCost;
+                    costRecord.LastUpdatedDate = DateTime.UtcNow;
+                    costRecord.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+
+            var createdJeNumbers = new List<string>();
+            var branchOpenJe = new Dictionary<int, int>();
+            var branchClosedJe = new Dictionary<int, int>();
+
+            foreach (var bId in targetBranchIds)
+            {
+                decimal openDiff = branchOpenDiff.GetValueOrDefault(bId);
+                if (Math.Abs(openDiff) > 0.0001m)
+                {
+                    var jeRes = await CreateCostAdjustmentJournalEntryAsync(
+                        bId, fy.Id, DateTime.Today,
+                        openDiff, $"قيد تسوية فروق تكلفة بضاعة مباعة (إعادة احتساب شاملة للسنة المالية {fy.Name})",
+                        userId, cancellationToken);
+                    if (jeRes.Success && jeRes.JournalEntryId.HasValue)
+                    {
+                        branchOpenJe[bId] = jeRes.JournalEntryId.Value;
+                        if (!string.IsNullOrEmpty(jeRes.JournalEntryNumber)) createdJeNumbers.Add(jeRes.JournalEntryNumber);
+                        summary.OpenPeriodJournalEntryId ??= jeRes.JournalEntryId;
+                        summary.OpenPeriodJournalEntryNumber ??= jeRes.JournalEntryNumber;
+                    }
+                }
+
+                decimal closedDiff = branchClosedDiff.GetValueOrDefault(bId);
+                if (Math.Abs(closedDiff) > 0.0001m)
+                {
+                    DateTime adjustmentDate = DateTime.Today;
+                    if (await IsClosedPeriodDateAsync(adjustmentDate))
+                    {
+                        var firstOpenPeriod = await _context.FiscalPeriods
+                            .Where(p => p.FiscalYearId == fy.Id && !p.IsClosed)
+                            .OrderBy(p => p.StartDate)
+                            .FirstOrDefaultAsync(cancellationToken);
+                        if (firstOpenPeriod != null)
+                            adjustmentDate = firstOpenPeriod.StartDate;
+                    }
+
+                    var jeRes = await CreateCostAdjustmentJournalEntryAsync(
+                        bId, fy.Id, adjustmentDate,
+                        closedDiff, $"قيد تسوية فروق تكلفة فترات سابقة (إعادة احتساب شاملة للسنة المالية {fy.Name})",
+                        userId, cancellationToken);
+                    if (jeRes.Success && jeRes.JournalEntryId.HasValue)
+                    {
+                        branchClosedJe[bId] = jeRes.JournalEntryId.Value;
+                        if (!string.IsNullOrEmpty(jeRes.JournalEntryNumber)) createdJeNumbers.Add(jeRes.JournalEntryNumber);
+                        summary.ClosedPeriodAdjustmentJournalEntryId ??= jeRes.JournalEntryId;
+                        summary.ClosedPeriodAdjustmentJournalEntryNumber ??= jeRes.JournalEntryNumber;
+                    }
+                }
+            }
+
+            foreach (var rec in _context.CostAdjustmentRecords.Local.Where(r => r.BatchNumber == batchNumber))
+            {
+                if (rec.IsClosedPeriod && branchClosedJe.TryGetValue(rec.BranchId, out var cJe))
+                    rec.AdjustmentJournalEntryId = cJe;
+                else if (!rec.IsClosedPeriod && branchOpenJe.TryGetValue(rec.BranchId, out var oJe))
+                    rec.AdjustmentJournalEntryId = oJe;
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            decimal totalDiff = branchOpenDiff.Values.Sum() + branchClosedDiff.Values.Sum();
+            summary.AffectedSalesInvoicesCount = affectedSalesCount;
+            summary.AffectedTransfersCount = affectedTransfersCount;
+            summary.TotalCogsDifference = totalDiff;
+
+            await _audit.LogCreateAsync(
+                screenCode: "COST_RECALC_ALL",
+                screenName: "إعادة احتساب متوسط التكلفة لكل الشركة",
+                moduleName: "المخازن",
+                entityName: "CostAdjustmentRecord",
+                entityId: batchNumber,
+                newValues: new
+                {
+                    batchNumber,
+                    FiscalYear = fy.Name,
+                    summary.AffectedItemsCount,
+                    summary.AffectedSalesInvoicesCount,
+                    summary.TotalCogsDifference,
+                    JournalEntries = createdJeNumbers
+                },
+                description: $"إعادة احتساب شاملة لمتوسط التكلفة للسنة المالية ({fy.Name}) - عدد الأصناف/المخازن: {summary.AffectedItemsCount}، فارق التكلفة: {totalDiff:N2}");
+
+            string jeMsg = createdJeNumbers.Any() ? $" — قيود التسوية: {string.Join("، ", createdJeNumbers)}" : "";
+            return (true, $"تمت إعادة احتساب متوسط التكلفة للسنة المالية ({fy.Name}) لعدد ({summary.AffectedItemsCount}) صنف/مخزن بنجاح. إجمالي فارق التكلفة: {totalDiff:N2}{jeMsg}", summary);
         }
 
         private async Task<(bool Success, string Message, int? JournalEntryId, string? JournalEntryNumber)> CreateCostAdjustmentJournalEntryAsync(

@@ -1,0 +1,320 @@
+@model ERP.Application.DTOs.SystemSettings.SystemFormatSettingsDto
+@using ERP.Application.DTOs.SystemSettings
+@{
+    ViewData["Title"] = "إعدادات دقة الأرقام وتنسيق التاريخ والوقت | Number & Date Format Settings";
+    bool canEdit = CurrentUserContext.HasPermission("SystemSettings.Format.Edit");
+    bool canReset = CurrentUserContext.HasPermission("SystemSettings.Format.Reset");
+}
+
+<div class="container-fluid px-4 py-3">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <div>
+            <h4 class="fw-bold mb-1 text-primary">
+                <i class="fa-solid fa-sliders me-2"></i> إعدادات دقة الأرقام وتنسيق التاريخ والوقت
+                <span class="text-muted fs-6 fw-normal ms-2">(Number &amp; Date Format Settings)</span>
+            </h4>
+            <span class="text-muted small">تحكم مركزي في دقة العرض للمبالغ والكميات والأسعار والتكلفة والنسب وتنسيق التاريخ والوقت على مستوى النظام أو الشركة بدون إعادة تشغيل</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <label class="small fw-bold mb-0">نطاق الإعدادات:</label>
+            <select id="companyScopeSelect" class="form-select form-select-sm" style="min-width: 220px;" asp-items="ViewBag.Companies">
+                <option value="">-- الإعدادات العامة للنظام (Global) --</option>
+            </select>
+        </div>
+    </div>
+
+    @if (Model.CompanyId.HasValue)
+    {
+        <div class="alert @(Model.IsCompanyOverride ? "alert-info" : "alert-secondary") py-2 small mb-3">
+            <i class="fa-solid fa-building me-1"></i>
+            @if (Model.IsCompanyOverride)
+            {
+                <span>هذه الشركة تستخدم <strong>إعدادات مخصصة</strong> لها الأولوية على الإعدادات العامة للنظام.</span>
+            }
+            else
+            {
+                <span>هذه الشركة ترث حالياً <strong>الإعدادات العامة للنظام</strong>؛ عند الحفظ سيتم إنشاء تخصيص خاص بها.</span>
+            }
+        </div>
+    }
+
+    <div class="row g-3">
+        <!-- Form Column -->
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-header bg-white py-2 fw-bold text-dark">
+                    <i class="fa-solid fa-hashtag text-primary me-1"></i> دقة المنازل العشرية (Decimal Precision: 0 – 8)
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">المبالغ المالية (Amounts)</label>
+                            <input type="number" min="0" max="8" class="form-control form-control-sm fmt-input" id="AmountDecimals" value="@Model.AmountDecimals" />
+                            <div class="form-text small">الفواتير، القيود، الأرصدة، الضرائب، COGS</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">الكميات (Quantities)</label>
+                            <input type="number" min="0" max="8" class="form-control form-control-sm fmt-input" id="QuantityDecimals" value="@Model.QuantityDecimals" />
+                            <div class="form-text small">أرصدة المخزون، الحركات، التحويلات، المحجوز</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">أسعار الوحدات (Unit Prices)</label>
+                            <input type="number" min="0" max="8" class="form-control form-control-sm fmt-input" id="UnitPriceDecimals" value="@Model.UnitPriceDecimals" />
+                            <div class="form-text small">سعر الشراء، سعر البيع، سعر الوحدة</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">متوسط التكلفة (Average Cost)</label>
+                            <input type="number" min="0" max="8" class="form-control form-control-sm fmt-input" id="CostDecimals" value="@Model.CostDecimals" />
+                            <div class="form-text small">متوسط تكلفة الصنف، تكلفة الصرف</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">نسب الخصم والضرائب (%)</label>
+                            <input type="number" min="0" max="8" class="form-control form-control-sm fmt-input" id="PercentageDecimals" value="@Model.PercentageDecimals" />
+                            <div class="form-text small">نسب الضرائب والخصومات والنسب المئوية</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">أسعار الصرف (Exchange Rates)</label>
+                            <input type="number" min="0" max="8" class="form-control form-control-sm fmt-input" id="ExchangeRateDecimals" value="@Model.ExchangeRateDecimals" />
+                            <div class="form-text small">أسعار العملات ومعاملات التحويل</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-header bg-white py-2 fw-bold text-dark">
+                    <i class="fa-solid fa-calendar-days text-primary me-1"></i> تنسيق التاريخ والوقت والفواصل والثقافة
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">تنسيق التاريخ (Date Format)</label>
+                            <select class="form-select form-select-sm fmt-input" id="DateFormat">
+                                @foreach (var df in SystemFormatSettingsDto.AllowedDateFormats)
+                                {
+                                    <option value="@df" selected="@(Model.DateFormat == df)">@df</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">تنسيق الوقت (Time Format)</label>
+                            <select class="form-select form-select-sm fmt-input" id="TimeFormat">
+                                <option value="24" selected="@(Model.TimeFormat == "24")">24 ساعة (24 Hour Format)</option>
+                                <option value="12" selected="@(Model.TimeFormat == "12")">12 ساعة (12 Hour Format)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">اللغة والثقافة الافتراضية (Culture)</label>
+                            <select class="form-select form-select-sm fmt-input" id="DefaultCulture">
+                                <option value="ar-EG" selected="@(Model.DefaultCulture == "ar-EG")">العربية (ar-EG)</option>
+                                <option value="ar" selected="@(Model.DefaultCulture == "ar")">العربية العامة (ar)</option>
+                                <option value="en-US" selected="@(Model.DefaultCulture == "en-US")">English (en-US)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">الفاصل العشري (Decimal Separator)</label>
+                            <select class="form-select form-select-sm fmt-input" id="DecimalSeparator">
+                                <option value="." selected="@(Model.DecimalSeparator == ".")">نقطة (.) — مثال: 1,234.56789</option>
+                                <option value="," selected="@(Model.DecimalSeparator == ",")">فاصلة (,) — مثال: 1.234,56789</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">فاصل الآلاف (Thousands Separator)</label>
+                            <select class="form-select form-select-sm fmt-input" id="ThousandsSeparator">
+                                <option value="," selected="@(Model.ThousandsSeparator == ",")">فاصلة (,)</option>
+                                <option value="." selected="@(Model.ThousandsSeparator == ".")">نقطة (.)</option>
+                                <option value=" " selected="@(Model.ThousandsSeparator == " ")">مسافة ( )</option>
+                                <option value="" selected="@(Model.ThousandsSeparator == "")">بدون فاصل</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">سياسة المنازل الزائدة عند الإدخال</label>
+                            <select class="form-select form-select-sm fmt-input" id="ExcessDecimalsPolicy">
+                                <option value="Round" selected="@(Model.ExcessDecimalsPolicy == "Round")">تقريب معتمد (Round)</option>
+                                <option value="Reject" selected="@(Model.ExcessDecimalsPolicy == "Reject")">رفض الإدخال برسالة (Reject)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="d-flex flex-wrap gap-2">
+                @if (canEdit)
+                {
+                    <button type="button" id="btnSaveSettings" class="btn btn-primary fw-bold px-4">
+                        <i class="fa-solid fa-floppy-disk me-1"></i> حفظ الإعدادات
+                    </button>
+                }
+                @if (canReset)
+                {
+                    <button type="button" id="btnResetDefaults" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> استعادة الإعدادات الافتراضية
+                    </button>
+                }
+                <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary fw-bold">
+                    <i class="fa-solid fa-xmark me-1"></i> إلغاء
+                </a>
+            </div>
+        </div>
+
+        <!-- Live Preview Column -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 border-top border-4 border-primary sticky-top" style="top: 15px;">
+                <div class="card-header bg-white py-2 fw-bold text-primary">
+                    <i class="fa-solid fa-eye me-1"></i> المعاينة الحية للتنسيقات (Live Preview)
+                </div>
+                <div class="card-body">
+                    <div class="mb-3 pb-2 border-bottom">
+                        <div class="small text-muted">معاينة المبلغ المالي (Amount):</div>
+                        <div class="fs-5 fw-bold font-monospace text-dark dir-ltr" id="prevAmount">-</div>
+                    </div>
+                    <div class="mb-3 pb-2 border-bottom">
+                        <div class="small text-muted">معاينة الكمية (Quantity):</div>
+                        <div class="fs-5 fw-bold font-monospace text-dark dir-ltr" id="prevQty">-</div>
+                    </div>
+                    <div class="mb-3 pb-2 border-bottom">
+                        <div class="small text-muted">معاينة سعر الوحدة / التكلفة:</div>
+                        <div class="fs-6 fw-bold font-monospace text-dark dir-ltr" id="prevPriceCost">-</div>
+                    </div>
+                    <div class="mb-3 pb-2 border-bottom">
+                        <div class="small text-muted">معاينة النسبة / سعر الصرف:</div>
+                        <div class="fs-6 fw-bold font-monospace text-dark dir-ltr" id="prevPctRate">-</div>
+                    </div>
+                    <div class="mb-3 pb-2 border-bottom">
+                        <div class="small text-muted">معاينة التاريخ (Date):</div>
+                        <div class="fs-5 fw-bold font-monospace text-primary dir-ltr" id="prevDate">-</div>
+                    </div>
+                    <div>
+                        <div class="small text-muted">معاينة الوقت (Time):</div>
+                        <div class="fs-5 fw-bold font-monospace text-success dir-ltr" id="prevTime">-</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+@section Scripts {
+    <script>
+        function getFormPayload() {
+            const compVal = document.getElementById('companyScopeSelect')?.value;
+            return {
+                companyId: compVal ? parseInt(compVal, 10) : null,
+                amountDecimals: parseInt(document.getElementById('AmountDecimals').value, 10),
+                quantityDecimals: parseInt(document.getElementById('QuantityDecimals').value, 10),
+                unitPriceDecimals: parseInt(document.getElementById('UnitPriceDecimals').value, 10),
+                costDecimals: parseInt(document.getElementById('CostDecimals').value, 10),
+                percentageDecimals: parseInt(document.getElementById('PercentageDecimals').value, 10),
+                exchangeRateDecimals: parseInt(document.getElementById('ExchangeRateDecimals').value, 10),
+                dateFormat: document.getElementById('DateFormat').value,
+                timeFormat: document.getElementById('TimeFormat').value,
+                decimalSeparator: document.getElementById('DecimalSeparator').value,
+                thousandsSeparator: document.getElementById('ThousandsSeparator').value,
+                defaultCulture: document.getElementById('DefaultCulture').value,
+                excessDecimalsPolicy: document.getElementById('ExcessDecimalsPolicy').value
+            };
+        }
+
+        function formatPreviewNum(val, dec, decSep, thSep) {
+            const d = Math.max(0, Math.min(8, isNaN(dec) ? 5 : dec));
+            const fixed = Number(val).toFixed(d);
+            const parts = fixed.split('.');
+            let intPart = parts[0];
+            if (thSep) intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thSep);
+            return d > 0 ? intPart + decSep + parts[1] : intPart;
+        }
+
+        function updateLivePreview() {
+            const p = getFormPayload();
+            document.getElementById('prevAmount').textContent = formatPreviewNum(1234.56789123, p.amountDecimals, p.decimalSeparator, p.thousandsSeparator);
+            document.getElementById('prevQty').textContent = formatPreviewNum(125.75, p.quantityDecimals, p.decimalSeparator, p.thousandsSeparator);
+            document.getElementById('prevPriceCost').textContent =
+                formatPreviewNum(250.125, p.unitPriceDecimals, p.decimalSeparator, p.thousandsSeparator) +
+                '  /  ' +
+                formatPreviewNum(12545.4567, p.costDecimals, p.decimalSeparator, p.thousandsSeparator);
+            document.getElementById('prevPctRate').textContent =
+                formatPreviewNum(14.5, p.percentageDecimals, p.decimalSeparator, p.thousandsSeparator) + '%  |  ' +
+                formatPreviewNum(50.123456, p.exchangeRateDecimals, p.decimalSeparator, p.thousandsSeparator);
+
+            const sampleDate = new Date(2026, 10, 17, 14, 30, 45);
+            const prevSettings = window.__erpFormatSettings;
+            window.__erpFormatSettings = p;
+            document.getElementById('prevDate').textContent = window.ErpFormat.formatDate(sampleDate);
+            document.getElementById('prevTime').textContent = window.ErpFormat.formatTime(sampleDate);
+            window.__erpFormatSettings = prevSettings;
+        }
+
+        document.querySelectorAll('.fmt-input').forEach(el => {
+            el.addEventListener('input', updateLivePreview);
+            el.addEventListener('change', updateLivePreview);
+        });
+        updateLivePreview();
+
+        document.getElementById('companyScopeSelect')?.addEventListener('change', function () {
+            const cid = this.value;
+            window.location.href = '@Url.Action("FormatSettings", "SystemSettings")' + (cid ? `?companyId=${cid}` : '');
+        });
+
+        document.getElementById('btnSaveSettings')?.addEventListener('click', async function () {
+            const p = getFormPayload();
+            const fields = [p.amountDecimals, p.quantityDecimals, p.unitPriceDecimals, p.costDecimals, p.percentageDecimals, p.exchangeRateDecimals];
+            if (fields.some(v => isNaN(v) || v < 0 || v > 8)) {
+                alert('جميع قيم المنازل العشرية يجب أن تكون بين 0 و 8.');
+                return;
+            }
+            if (p.decimalSeparator === p.thousandsSeparator) {
+                alert('لا يمكن أن يكون الفاصل العشري وفاصل الآلاف متطابقين.');
+                return;
+            }
+
+            this.disabled = true;
+            try {
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const res = await fetch('@Url.Action("SaveFormatSettings", "SystemSettings")', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify(p)
+                });
+                const data = await res.json();
+                alert(data.message || 'تم الحفظ.');
+                if (data.success) {
+                    window.location.reload();
+                }
+            } catch (e) {
+                alert('حدث خطأ أثناء حفظ الإعدادات.');
+            } finally {
+                this.disabled = false;
+            }
+        });
+
+        document.getElementById('btnResetDefaults')?.addEventListener('click', async function () {
+            if (!confirm('هل تريد استعادة الإعدادات الافتراضية (5 منازل عشرية، dd/MM/yyyy، 24 ساعة)؟')) return;
+            const compVal = document.getElementById('companyScopeSelect')?.value;
+            this.disabled = true;
+            try {
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const url = '@Url.Action("ResetFormatSettings", "SystemSettings")' + (compVal ? `?companyId=${compVal}` : '');
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                });
+                const data = await res.json();
+                alert(data.message || 'تمت الاستعادة.');
+                if (data.success) {
+                    window.location.reload();
+                }
+            } catch (e) {
+                alert('حدث خطأ أثناء استعادة الإعدادات.');
+            } finally {
+                this.disabled = false;
+            }
+        });
+    </script>
+}

@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.StockBalanceReportDto
+﻿@model ERP.Application.DTOs.Reports.StockBalanceReportDto
 @{
     ViewData["Title"] = "أرصدة الأصناف بالمخازن";
     Layout = "_Layout";
@@ -111,7 +111,7 @@
             <div class="col-md-4">
                 <div class="card border-0 shadow-sm bg-info bg-opacity-10 text-info p-3">
                     <span class="small fw-bold">القيمة التقديرية للمخزون (EGP)</span>
-                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.TotalEstimatedValue.ToString("N2")</h4>
+                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.TotalEstimatedValue)</h4>
                 </div>
             </div>
         </div>
@@ -157,8 +157,8 @@
                                         <td class="font-monospace fw-bold">@row.OnHandQuantity.ToString("G29")</td>
                                         <td class="font-monospace text-warning fw-bold">@row.ReservedQuantity.ToString("G29")</td>
                                         <td class="font-monospace fw-bold text-success table-success">@row.AvailableQuantity.ToString("G29")</td>
-                                        <td class="font-monospace text-end">@row.PurchasePrice.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold text-info table-info">@row.EstimatedValue.ToString("N2")</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.PurchasePrice)</td>
+                                        <td class="font-monospace text-end fw-bold text-info table-info">@SystemFormat.FormatAmount(row.EstimatedValue)</td>
                                     </tr>
                                 }
                             }
@@ -170,7 +170,7 @@
                                 <td class="font-monospace text-warning">@Model.Items.Sum(x => x.ReservedQuantity).ToString("G29")</td>
                                 <td class="font-monospace text-success table-success">@Model.TotalAvailableQuantity.ToString("G29")</td>
                                 <td>-</td>
-                                <td class="font-monospace text-end text-info table-info fs-6">@Model.TotalEstimatedValue.ToString("N2")</td>
+                                <td class="font-monospace text-end text-info table-info fs-6">@SystemFormat.FormatAmount(Model.TotalEstimatedValue)</td>
                             </tr>
                         </tfoot>
                     </table>

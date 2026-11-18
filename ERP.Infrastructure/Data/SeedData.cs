@@ -897,6 +897,11 @@ namespace ERP.Infrastructure.Data
                 ("Administration.AuditHistory.View",   "Administration", "AuditHistory", "View",   "عرض سجل المراجعة",   "View Audit History",   95),
                 ("Administration.AuditHistory.Export", "Administration", "AuditHistory", "Export", "تصدير سجل المراجعة", "Export Audit History", 96),
 
+                // System Number & Date Format Settings
+                ("SystemSettings.Format.View",  "Administration", "SystemFormat", "View",  "عرض إعدادات الأرقام والتاريخ",     "View Format Settings",  97),
+                ("SystemSettings.Format.Edit",  "Administration", "SystemFormat", "Edit",  "تعديل إعدادات الأرقام والتاريخ",   "Edit Format Settings",  98),
+                ("SystemSettings.Format.Reset", "Administration", "SystemFormat", "Reset", "استعادة إعدادات التنسيق الافتراضية", "Reset Format Settings", 99),
+
                 // ─── Phase 3 – Master Data Permissions ──────────────────────────────
                 // Governorates
                 ("MasterData.Governorates.View", "MasterData", "Governorates", "View", "عرض المحافظات", "View Governorates", 100),

@@ -1,4 +1,4 @@
-@model IEnumerable<ERP.Application.DTOs.InventoryCosting.ItemCostHistoryDto>
+﻿@model IEnumerable<ERP.Application.DTOs.InventoryCosting.ItemCostHistoryDto>
 @using ERP.Domain.Enums
 @{
     ViewData["Title"] = "سجل تطور وتاريخ تكلفة الصنف";
@@ -128,7 +128,7 @@
                                 };
 
                                 <tr>
-                                    <td>@h.MovementDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@SystemFormat.FormatDate(h.MovementDate)</td>
                                     <td class="fw-bold font-monospace">
                                         @if (h.DocumentHeaderId > 0)
                                         {
@@ -147,15 +147,15 @@
                                         <small class="text-muted font-monospace">@h.ItemCode</small>
                                     </td>
                                     <td>@h.WarehouseName</td>
-                                    <td>@h.PreQuantity.ToString("N2")</td>
+                                    <td>@SystemFormat.FormatAmount(h.PreQuantity)</td>
                                     <td class="fw-bold @(h.Quantity > 0 ? "text-success" : "text-danger")">
                                         @(h.Quantity > 0 ? $"+{h.Quantity:N2}" : h.Quantity.ToString("N2"))
                                     </td>
-                                    <td class="fw-bold bg-light">@h.PostQuantity.ToString("N2")</td>
-                                    <td class="fw-bold">@h.UnitCost.ToString("N4")</td>
-                                    <td class="fw-bold">@h.TotalCost.ToString("N2")</td>
-                                    <td class="text-muted">@h.PreAverageCost.ToString("N4")</td>
-                                    <td class="fw-bold text-success bg-light">@h.PostAverageCost.ToString("N4")</td>
+                                    <td class="fw-bold bg-light">@SystemFormat.FormatAmount(h.PostQuantity)</td>
+                                    <td class="fw-bold">@SystemFormat.FormatCost(h.UnitCost)</td>
+                                    <td class="fw-bold">@SystemFormat.FormatAmount(h.TotalCost)</td>
+                                    <td class="text-muted">@SystemFormat.FormatCost(h.PreAverageCost)</td>
+                                    <td class="fw-bold text-success bg-light">@SystemFormat.FormatCost(h.PostAverageCost)</td>
                                     <td class="text-muted text-start small">@h.Notes</td>
                                 </tr>
                             }

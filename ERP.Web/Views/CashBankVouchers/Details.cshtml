@@ -1,4 +1,4 @@
-@model ERP.Domain.Entities.VoucherHeader
+﻿@model ERP.Domain.Entities.VoucherHeader
 @using ERP.Domain.Enums
 @{
     bool isReceipt = Model.VoucherType == VoucherType.Receipt;
@@ -83,7 +83,7 @@
                 </div>
                 <div class="col-md-3">
                     <div class="small text-muted">تاريخ السند</div>
-                    <div class="fw-bold">@Model.VoucherDate.ToString("yyyy-MM-dd")</div>
+                    <div class="fw-bold">@SystemFormat.FormatDate(Model.VoucherDate)</div>
                 </div>
                 <div class="col-md-3">
                     <div class="small text-muted">الفرع</div>
@@ -122,7 +122,7 @@
                 </div>
                 <div class="col-md-3">
                     <div class="small text-muted">العملة وسعر الصرف</div>
-                    <div class="fw-bold">@(Model.Currency?.Code ?? "EGP") (سعر الصرف: @Model.ExchangeRate.ToString("N4"))</div>
+                    <div class="fw-bold">@(Model.Currency?.Code ?? "EGP") (سعر الصرف: @SystemFormat.FormatCost(Model.ExchangeRate))</div>
                 </div>
                 <div class="col-md-3">
                     <div class="small text-muted">رقم المرجع</div>
@@ -154,7 +154,7 @@
                 <i class="fa-solid fa-link me-2 fs-5"></i>
                 <span>تم ترحيل هذا السند آلياً بالقيد المحاسبي العام: </span>
                 <strong class="fs-6">@Model.JournalEntryHeader.EntryNumber</strong>
-                <span class="ms-2 text-muted">بتاريخ: @Model.JournalEntryHeader.EntryDate.ToString("yyyy-MM-dd")</span>
+                <span class="ms-2 text-muted">بتاريخ: @SystemFormat.FormatDate(Model.JournalEntryHeader.EntryDate)</span>
             </div>
             <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@Model.JournalEntryHeader.Id" class="btn btn-sm btn-info text-white">
                 <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> فتح القيد المحاسبي
@@ -232,7 +232,7 @@
                                                 }
                                                 @if (line.DueDate.HasValue)
                                                 {
-                                                    <div><i class="fa-regular fa-calendar-check me-1"></i>استحقاق: @line.DueDate.Value.ToString("yyyy-MM-dd")</div>
+                                                    <div><i class="fa-regular fa-calendar-check me-1"></i>استحقاق: @SystemFormat.FormatDate(line.DueDate.Value)</div>
                                                 }
                                                 @if (!string.IsNullOrWhiteSpace(line.DrawerName))
                                                 {
@@ -254,8 +254,8 @@
                                         <span class="badge bg-secondary-subtle text-secondary border">أخرى</span>
                                     }
                                 </td>
-                                <td class="text-end fw-bold text-primary">@line.AmountForeign.ToString("N2")</td>
-                                <td class="text-end fw-bold text-success">@line.AmountLocal.ToString("N2")</td>
+                                <td class="text-end fw-bold text-primary">@SystemFormat.FormatAmount(line.AmountForeign)</td>
+                                <td class="text-end fw-bold text-success">@SystemFormat.FormatAmount(line.AmountLocal)</td>
                                 <td>@(line.CostCenter?.LocalizedName ?? "-")</td>
                                 <td class="text-muted small">@(line.Description ?? "-")</td>
                             </tr>
@@ -264,8 +264,8 @@
                     <tfoot class="table-light fw-bold">
                         <tr>
                             <td colspan="5" class="text-end">الإجمالي:</td>
-                            <td class="text-end text-primary">@Model.TotalAmountForeign.ToString("N2")</td>
-                            <td class="text-end text-success">@Model.TotalAmountLocal.ToString("N2")</td>
+                            <td class="text-end text-primary">@SystemFormat.FormatAmount(Model.TotalAmountForeign)</td>
+                            <td class="text-end text-success">@SystemFormat.FormatAmount(Model.TotalAmountLocal)</td>
                             <td colspan="2"></td>
                         </tr>
                     </tfoot>

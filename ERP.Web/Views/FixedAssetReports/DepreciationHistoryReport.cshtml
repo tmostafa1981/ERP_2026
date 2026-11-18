@@ -1,4 +1,4 @@
-@model List<ERP.Application.DTOs.FixedAssets.AssetDepreciationHistoryItemDto>
+﻿@model List<ERP.Application.DTOs.FixedAssets.AssetDepreciationHistoryItemDto>
 @{
     ViewData["Title"] = "تقرير سجل الإهلاكات الدورية";
     var filter = ViewBag.Filter as ERP.Application.DTOs.FixedAssets.AssetReportFilterDto ?? new();
@@ -86,17 +86,17 @@
                             @foreach (var h in Model)
                             {
                                 <tr>
-                                    <td>@h.DepreciationDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@SystemFormat.FormatDate(h.DepreciationDate)</td>
                                     <td><span class="badge bg-secondary">@h.RunNumber</span></td>
                                     <td class="fw-bold">@h.AssetCode</td>
                                     <td class="text-start">@h.AssetName</td>
                                     <td>@h.BranchName</td>
                                     <td class="small text-muted">@(h.CostCenterName ?? "—")</td>
-                                    <td>@h.AssetCostAtRun.ToString("N2")</td>
-                                    <td class="text-muted">@h.PriorAccumulatedDepreciation.ToString("N2")</td>
-                                    <td class="table-success fw-bold text-success">@h.DepreciationAmount.ToString("N2")</td>
-                                    <td class="text-warning">@h.PostAccumulatedDepreciation.ToString("N2")</td>
-                                    <td class="fw-bold text-primary">@h.BookValueAfter.ToString("N2")</td>
+                                    <td>@SystemFormat.FormatAmount(h.AssetCostAtRun)</td>
+                                    <td class="text-muted">@SystemFormat.FormatAmount(h.PriorAccumulatedDepreciation)</td>
+                                    <td class="table-success fw-bold text-success">@SystemFormat.FormatAmount(h.DepreciationAmount)</td>
+                                    <td class="text-warning">@SystemFormat.FormatAmount(h.PostAccumulatedDepreciation)</td>
+                                    <td class="fw-bold text-primary">@SystemFormat.FormatAmount(h.BookValueAfter)</td>
                                 </tr>
                             }
                         }

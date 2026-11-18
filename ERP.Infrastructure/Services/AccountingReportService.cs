@@ -1182,9 +1182,14 @@ namespace ERP.Infrastructure.Services
                 }
             }
 
-            // 8. Populate result items based on the requested display filters (Level, OnlyWithTransactions)
+            // 8. Populate result items based on the requested display filters (Level, OnlyWithTransactions, HideGroupAccounts)
             foreach (var acc in allAccounts)
             {
+                if (filter.HideGroupAccounts && acc.IsGroup)
+                {
+                    continue;
+                }
+
                 if (filter.AccountLevel.HasValue && filter.AccountLevel.Value > 0 && acc.Level > filter.AccountLevel.Value)
                 {
                     continue;

@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.SubLedgerSummaryDto
+﻿@model ERP.Application.DTOs.Reports.SubLedgerSummaryDto
 @using ERP.Application.DTOs.Reports
 @{
     ViewData["Title"] = "تقرير إجمالي وأرصدة حسابات العملاء والموردين";
@@ -182,7 +182,7 @@
                         <div class="d-flex align-items-center justify-content-between">
                             <div>
                                 <span class="text-muted small fw-bold d-block">مديونيات العملاء (لنا)</span>
-                                <span class="h5 fw-bold mb-0 text-primary dir-ltr">@Model.TotalCustomerReceivablesLocal.ToString("N2") <small class="text-muted fs-6">EGP</small></span>
+                                <span class="h5 fw-bold mb-0 text-primary dir-ltr">@SystemFormat.FormatAmount(Model.TotalCustomerReceivablesLocal) <small class="text-muted fs-6">EGP</small></span>
                             </div>
                             <div class="rounded-circle bg-primary bg-opacity-10 p-2 text-primary">
                                 <i class="fa-solid fa-hand-holding-dollar fa-lg"></i>
@@ -199,7 +199,7 @@
                         <div class="d-flex align-items-center justify-content-between">
                             <div>
                                 <span class="text-muted small fw-bold d-block">مستحقات الموردين (علينا)</span>
-                                <span class="h5 fw-bold mb-0 text-danger dir-ltr">@Model.TotalVendorPayablesLocal.ToString("N2") <small class="text-muted fs-6">EGP</small></span>
+                                <span class="h5 fw-bold mb-0 text-danger dir-ltr">@SystemFormat.FormatAmount(Model.TotalVendorPayablesLocal) <small class="text-muted fs-6">EGP</small></span>
                             </div>
                             <div class="rounded-circle bg-danger bg-opacity-10 p-2 text-danger">
                                 <i class="fa-solid fa-file-invoice-dollar fa-lg"></i>
@@ -217,7 +217,7 @@
                             <div>
                                 <span class="text-muted small fw-bold d-block">صافي الموقف العام</span>
                                 <span class="h5 fw-bold mb-0 @(Model.NetOverallBalanceLocal >= 0 ? "text-success" : "text-danger") dir-ltr">
-                                    @Model.NetOverallBalanceLocal.ToString("N2") <small class="text-muted fs-6">EGP</small>
+                                    @SystemFormat.FormatAmount(Model.NetOverallBalanceLocal) <small class="text-muted fs-6">EGP</small>
                                 </span>
                             </div>
                             <div class="rounded-circle @(Model.NetOverallBalanceLocal >= 0 ? "bg-success" : "bg-danger") bg-opacity-10 p-2 @(Model.NetOverallBalanceLocal >= 0 ? "text-success" : "text-danger")">
@@ -234,8 +234,8 @@
             <h3 class="fw-bold mb-1">تقرير إجمالي وأرصدة حسابات العملاء والموردين</h3>
             <div class="small text-muted d-flex justify-content-center gap-4">
                 <span><strong>الفرع:</strong> @(string.IsNullOrWhiteSpace(Model.BranchName) ? "كافة الفروع" : Model.BranchName)</span>
-                <span><strong>الفترة من:</strong> @(Model.DateFrom?.ToString("yyyy/MM/dd") ?? "-") <strong>إلى:</strong> @(Model.DateTo?.ToString("yyyy/MM/dd") ?? "-")</span>
-                <span><strong>تاريخ الطباعة:</strong> @DateTime.Now.ToString("yyyy/MM/dd HH:mm")</span>
+                <span><strong>الفترة من:</strong> @SystemFormat.FormatDate(Model.DateFrom, "-") <strong>إلى:</strong> @SystemFormat.FormatDate(Model.DateTo, "-")</span>
+                <span><strong>تاريخ الطباعة:</strong> @SystemFormat.FormatDateTime(DateTime.Now)</span>
             </div>
         </div>
 
@@ -344,7 +344,7 @@
 
                                     <!-- Net Balance -->
                                     <td class="text-end dir-ltr fw-bold bg-light @(item.ClosingBalanceLocal > 0 ? "text-primary" : (item.ClosingBalanceLocal < 0 ? "text-danger" : "text-muted"))">
-                                        @item.ClosingBalanceLocal.ToString("N2")
+                                        @SystemFormat.FormatAmount(item.ClosingBalanceLocal)
                                     </td>
 
                                     <!-- Status -->
@@ -400,14 +400,14 @@
                     <tfoot class="table-light fw-bold">
                         <tr class="align-middle">
                             <td colspan="6" class="text-center">الإجمالي العام (Total Local Currency EGP)</td>
-                            <td class="text-end dir-ltr">@Model.TotalOpeningDebitLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalOpeningCreditLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-success">@Model.TotalPeriodDebitLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-danger">@Model.TotalPeriodCreditLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalClosingDebitLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalClosingCreditLocal.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalOpeningDebitLocal)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalOpeningCreditLocal)</td>
+                            <td class="text-end dir-ltr text-success">@SystemFormat.FormatAmount(Model.TotalPeriodDebitLocal)</td>
+                            <td class="text-end dir-ltr text-danger">@SystemFormat.FormatAmount(Model.TotalPeriodCreditLocal)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalClosingDebitLocal)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalClosingCreditLocal)</td>
                             <td class="text-end dir-ltr @(Model.TotalClosingBalanceLocal >= 0 ? "text-primary" : "text-danger")">
-                                @Model.TotalClosingBalanceLocal.ToString("N2")
+                                @SystemFormat.FormatAmount(Model.TotalClosingBalanceLocal)
                             </td>
                             <td class="text-center">-</td>
                             <td class="d-print-none"></td>

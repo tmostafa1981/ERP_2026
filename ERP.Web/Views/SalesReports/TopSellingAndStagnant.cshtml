@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.TopSellingAndStagnantItemsReportDto
+﻿@model ERP.Application.DTOs.Reports.TopSellingAndStagnantItemsReportDto
 @{
     ViewData["Title"] = "الأصناف الأكثر مبيعًا والأصناف الراكدة";
     Layout = "_Layout";
@@ -115,7 +115,7 @@
                                                 <td class="font-monospace text-primary">@itm.ItemCode</td>
                                                 <td class="text-start fw-bold">@itm.ItemName</td>
                                                 <td class="font-monospace fw-bold text-success">@itm.SoldQuantity.ToString("G29")</td>
-                                                <td class="font-monospace text-end fw-bold">@itm.NetSalesValue.ToString("N2")</td>
+                                                <td class="font-monospace text-end fw-bold">@SystemFormat.FormatAmount(itm.NetSalesValue)</td>
                                             </tr>
                                         }
                                     }

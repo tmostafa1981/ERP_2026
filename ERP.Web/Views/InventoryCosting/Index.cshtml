@@ -13,7 +13,14 @@
             </h4>
             <span class="text-muted small">تقييم المخزون الفعلي، متوسط التكلفة المرجح على مستوى الصنف والمخزن والفرع</span>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="input-group input-group-sm" style="width: auto;">
+                <span class="input-group-text bg-light fw-bold">السنة المالية</span>
+                <select id="recalcFiscalYearSelect" class="form-select form-select-sm" asp-items="ViewBag.FiscalYears" style="min-width: 150px;"></select>
+                <button type="button" id="btnRecalcAllCompany" class="btn btn-warning btn-sm fw-bold text-dark">
+                    <i class="fa-solid fa-arrows-rotate me-1"></i> إعادة احتساب لكل الشركة
+                </button>
+            </div>
             <button onclick="window.print()" class="btn btn-outline-secondary btn-sm fw-bold">
                 <i class="fa-solid fa-print me-1"></i> طباعة
             </button>
@@ -149,19 +156,30 @@
                                     <td>@item.WarehouseName</td>
                                     <td class="fw-bold font-monospace">@item.ItemCode</td>
                                     <td class="text-start fw-bold">@item.ItemName</td>
-                                    <td class="fw-bold">@item.CurrentQuantity.ToString("N2")</td>
-                                    <td class="fw-bold text-success">@item.MovingAverageCost.ToString("N4")</td>
-                                    <td class="fw-bold text-primary">@item.TotalCost.ToString("N2")</td>
-                                    <td class="text-muted">@item.LastUpdatedDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="fw-bold">@SystemFormat.FormatQuantity(item.CurrentQuantity)</td>
+                                    <td class="fw-bold text-success">@SystemFormat.FormatCost(item.MovingAverageCost)</td>
+                                    <td class="fw-bold text-primary">@SystemFormat.FormatAmount(item.TotalCost)</td>
+                                    <td class="text-muted">@SystemFormat.FormatDate(item.LastUpdatedDate)</td>
                                     <td class="d-print-none">
-                                        <a asp-action="CostHistory" 
-                                           asp-route-itemId="@item.ItemId" 
-                                           asp-route-warehouseId="@item.WarehouseId" 
-                                           asp-route-branchId="@item.BranchId"
-                                           class="btn btn-sm btn-outline-info py-0 px-2 fw-bold"
-                                           title="عرض تاريخ وتطور التكلفة">
-                                            <i class="fa-solid fa-timeline me-1"></i> التاريخ
-                                        </a>
+                                        <div class="d-flex justify-content-center gap-1">
+                                            <a asp-action="CostHistory" 
+                                               asp-route-itemId="@item.ItemId" 
+                                               asp-route-warehouseId="@item.WarehouseId" 
+                                               asp-route-branchId="@item.BranchId"
+                                               class="btn btn-sm btn-outline-info py-0 px-2 fw-bold"
+                                               title="عرض تاريخ وتطور التكلفة">
+                                                <i class="fa-solid fa-timeline me-1"></i> التاريخ
+                                            </a>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-warning text-dark py-0 px-2 fw-bold btn-recalc-item"
+                                                    data-item-id="@item.ItemId"
+                                                    data-warehouse-id="@item.WarehouseId"
+                                                    data-branch-id="@item.BranchId"
+                                                    data-item-name="@item.ItemCode - @item.ItemName"
+                                                    title="إعادة احتساب متوسط التكلفة وتوليد قيد التسوية">
+                                                <i class="fa-solid fa-calculator me-1"></i> إعادة احتساب
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                                 index++;
@@ -173,9 +191,9 @@
                         <tfoot class="table-light fw-bold">
                             <tr>
                                 <td colspan="5" class="text-end">الإجمــــــــــاليات:</td>
-                                <td>@(((decimal)(ViewBag.TotalQuantity ?? 0m)).ToString("N2"))</td>
+                                <td>@SystemFormat.FormatQuantity((decimal)(ViewBag.TotalQuantity ?? 0m))</td>
                                 <td>-</td>
-                                <td class="text-primary fs-6">@(((decimal)(ViewBag.TotalValuation ?? 0m)).ToString("N2"))</td>
+                                <td class="text-primary fs-6">@SystemFormat.FormatAmount((decimal)(ViewBag.TotalValuation ?? 0m))</td>
                                 <td colspan="2"></td>
                             </tr>
                         </tfoot>
@@ -185,3 +203,82 @@
         </div>
     </div>
 </div>
+
+@Html.AntiForgeryToken()
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('.btn-recalc-item').forEach(btn => {
+            btn.addEventListener('click', async function () {
+                const itemId = this.dataset.itemId;
+                const warehouseId = this.dataset.warehouseId;
+                const branchId = this.dataset.branchId;
+                const itemName = this.dataset.itemName;
+
+                if (!confirm(`هل تريد إعادة احتساب متوسط التكلفة للصنف (${itemName}) من أول حركة وتوليد قيد تسوية لفروق التكلفة إن وجدت؟`)) {
+                    return;
+                }
+
+                const origHtml = this.innerHTML;
+                this.disabled = true;
+                this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+                try {
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const params = new URLSearchParams({ itemId, warehouseId, branchId });
+                    const res = await fetch(`@Url.Action("RecalculateItem", "InventoryCosting")?${params.toString()}`, {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': token }
+                    });
+                    const data = await res.json();
+                    alert(data.message || (data.success ? 'تمت إعادة الاحتساب بنجاح.' : 'فشلت العملية.'));
+                    if (data.success) {
+                        window.location.reload();
+                    }
+                } catch (err) {
+                    alert('حدث خطأ أثناء الاتصال بالسيرفر.');
+                } finally {
+                    this.disabled = false;
+                    this.innerHTML = origHtml;
+                }
+            });
+        });
+
+        document.getElementById('btnRecalcAllCompany')?.addEventListener('click', async function () {
+            const fySelect = document.getElementById('recalcFiscalYearSelect');
+            const fiscalYearId = fySelect?.value || '';
+            const fyName = fySelect?.options[fySelect.selectedIndex]?.text || '';
+            const branchId = document.querySelector('select[name="branchId"]')?.value || '';
+
+            if (!confirm(`هل أنت متأكد من إعادة احتساب متوسط التكلفة لجميع أصناف الشركة في السنة المالية (${fyName}) وتوليد قيود تسوية فروق التكلفة؟`)) {
+                return;
+            }
+
+            const origHtml = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> جاري الاحتساب...';
+
+            try {
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const params = new URLSearchParams();
+                if (fiscalYearId) params.set('fiscalYearId', fiscalYearId);
+                if (branchId) params.set('branchId', branchId);
+
+                const res = await fetch(`@Url.Action("RecalculateAll", "InventoryCosting")?${params.toString()}`, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                });
+                const data = await res.json();
+                alert(data.message || (data.success ? 'تمت إعادة الاحتساب بنجاح.' : 'فشلت العملية.'));
+                if (data.success) {
+                    window.location.reload();
+                }
+            } catch (err) {
+                alert('حدث خطأ أثناء الاتصال بالسيرفر.');
+            } finally {
+                this.disabled = false;
+                this.innerHTML = origHtml;
+            }
+        });
+    </script>
+}

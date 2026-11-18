@@ -149,7 +149,7 @@ namespace ERP.Infrastructure.Services
             var (isCurrValid, currError, resolvedRate) = await _currencyRateService.ValidateAndResolveDocumentCurrencyAsync(
                 partyTypeStr,
                 dto.PartyId,
-                dto.CashBankAccountId,
+                dto.PaymentMethod == VoucherPaymentMethod.Cash ? dto.CashBankAccountId : null,
                 dto.CurrencyId,
                 dto.DocumentDate,
                 dto.ExchangeRate);
@@ -575,7 +575,7 @@ namespace ERP.Infrastructure.Services
                 var (isUpdCurrValid, updCurrError, updResolvedRate) = await _currencyRateService.ValidateAndResolveDocumentCurrencyAsync(
                     updPartyTypeStr,
                     dto.PartyId,
-                    dto.CashBankAccountId,
+                    dto.PaymentMethod == VoucherPaymentMethod.Cash ? dto.CashBankAccountId : null,
                     targetCurrId,
                     dto.DocumentDate,
                     dto.ExchangeRate);
@@ -716,12 +716,13 @@ namespace ERP.Infrastructure.Services
                             }
                         }
 
-                        // 2. Remove old lines and adjustments (DocumentLineSerials cascade delete, keeping ItemSerialNumbers intact)
+                        // 2. Remove old adjustments and reconcile lines in-place so existing DocumentLine IDs
+                        // (and their DocumentLineLinks / ItemCostHistories / CostAdjustmentRecords FKs) are preserved.
                         _context.DocumentAdjustmentLines.RemoveRange(header.Adjustments);
-                        _context.DocumentLines.RemoveRange(header.Lines);
-                        await _context.SaveChangesAsync();
-                        header.Lines.Clear();
                         header.Adjustments.Clear();
+
+                        var existingLinesById = header.Lines.Where(l => l.Id > 0).ToDictionary(l => l.Id);
+                        var matchedExistingIds = new HashSet<int>();
 
                         decimal totalBeforeTax = 0;
                         decimal totalDiscount = 0;
@@ -790,26 +791,51 @@ namespace ERP.Infrastructure.Services
                             decimal tax = effectiveTaxRate > 0 ? Math.Round(afterDisc * (effectiveTaxRate / 100m), 4) : 0m;
                             decimal lineTotal = afterDisc + tax;
 
-                            var line = new DocumentLine
+                            DocumentLine? line = null;
+                            if (l.Id > 0 && existingLinesById.TryGetValue(l.Id, out var matchedById) && !matchedExistingIds.Contains(matchedById.Id))
                             {
-                                DocumentHeaderId = header.Id,
-                                LineNumber = lineNum++,
-                                ItemId = l.ItemId,
-                                Item = item,
-                                UnitId = l.UnitId,
-                                ConversionRate = l.ConversionRate > 0 ? l.ConversionRate : 1.0m,
-                                Quantity = l.Quantity,
-                                ConvertedQuantity = 0m,
-                                UnitPrice = l.UnitPrice,
-                                DiscountAmount = disc,
-                                TaxRate = effectiveTaxRate,
-                                TaxAmount = tax,
-                                LineTotal = lineTotal,
-                                WarehouseId = lineWarehouseId > 0 ? lineWarehouseId : null,
-                                CostCenterId = l.CostCenterId,
-                                Notes = l.Notes?.Trim(),
-                                CreatedAt = DateTime.UtcNow
-                            };
+                                line = matchedById;
+                            }
+                            else if (l.Id == 0)
+                            {
+                                int expectedLineNum = l.LineNumber > 0 ? l.LineNumber : lineNum;
+                                line = header.Lines.FirstOrDefault(el => el.Id > 0 && !matchedExistingIds.Contains(el.Id) && el.LineNumber == expectedLineNum && el.ItemId == l.ItemId)
+                                    ?? header.Lines.FirstOrDefault(el => el.Id > 0 && !matchedExistingIds.Contains(el.Id) && el.ItemId == l.ItemId);
+                            }
+
+                            bool isNewLine = line == null;
+                            if (isNewLine)
+                            {
+                                line = new DocumentLine
+                                {
+                                    DocumentHeaderId = header.Id,
+                                    CreatedAt = DateTime.UtcNow
+                                };
+                            }
+                            else
+                            {
+                                matchedExistingIds.Add(line!.Id);
+                                if (line.Serials.Any())
+                                {
+                                    _context.DocumentLineSerials.RemoveRange(line.Serials);
+                                    line.Serials.Clear();
+                                }
+                            }
+
+                            line!.LineNumber = lineNum++;
+                            line.ItemId = l.ItemId;
+                            line.Item = item;
+                            line.UnitId = l.UnitId;
+                            line.ConversionRate = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
+                            line.Quantity = l.Quantity;
+                            line.UnitPrice = l.UnitPrice;
+                            line.DiscountAmount = disc;
+                            line.TaxRate = effectiveTaxRate;
+                            line.TaxAmount = tax;
+                            line.LineTotal = lineTotal;
+                            line.WarehouseId = lineWarehouseId > 0 ? lineWarehouseId : null;
+                            line.CostCenterId = l.CostCenterId;
+                            line.Notes = l.Notes?.Trim();
 
                             if (l.SerialNumbers != null && l.SerialNumbers.Any())
                             {
@@ -843,7 +869,56 @@ namespace ERP.Infrastructure.Services
                             totalTax += tax;
                             totalNet += lineTotal;
 
-                            header.Lines.Add(line);
+                            if (isNewLine)
+                            {
+                                header.Lines.Add(line);
+                            }
+                        }
+
+                        var removedLines = header.Lines.Where(el => el.Id > 0 && !matchedExistingIds.Contains(el.Id)).ToList();
+                        if (removedLines.Any())
+                        {
+                            var removedLineIds = removedLines.Select(rl => rl.Id).ToList();
+
+                            bool hasDownstreamLinks = await _context.DocumentLineLinks
+                                .AnyAsync(ll => removedLineIds.Contains(ll.SourceDocumentLineId));
+                            if (hasDownstreamLinks)
+                            {
+                                await transaction.RollbackAsync();
+                                return (false, "لا يمكن حذف سطر مرتبط بمستند آخر محوّل إليه.");
+                            }
+
+                            var incomingLinks = await _context.DocumentLineLinks
+                                .Include(ll => ll.SourceDocumentLine)
+                                .Where(ll => removedLineIds.Contains(ll.TargetDocumentLineId))
+                                .ToListAsync();
+                            if (incomingLinks.Any())
+                            {
+                                foreach (var link in incomingLinks)
+                                {
+                                    if (link.SourceDocumentLine != null)
+                                    {
+                                        link.SourceDocumentLine.ConvertedQuantity = Math.Max(0m, link.SourceDocumentLine.ConvertedQuantity - link.ConvertedQuantity);
+                                    }
+                                }
+                                _context.DocumentLineLinks.RemoveRange(incomingLinks);
+                            }
+
+                            var linkedHistories = await _context.ItemCostHistories
+                                .Where(h => h.DocumentLineId.HasValue && removedLineIds.Contains(h.DocumentLineId.Value))
+                                .ToListAsync();
+                            foreach (var h in linkedHistories)
+                                h.DocumentLineId = null;
+
+                            var linkedCostAdjustments = await _context.CostAdjustmentRecords
+                                .Where(r => r.AffectedDocumentLineId.HasValue && removedLineIds.Contains(r.AffectedDocumentLineId.Value))
+                                .ToListAsync();
+                            foreach (var r in linkedCostAdjustments)
+                                r.AffectedDocumentLineId = null;
+
+                            foreach (var rl in removedLines)
+                                header.Lines.Remove(rl);
+                            _context.DocumentLines.RemoveRange(removedLines);
                         }
 
                         // Adjustments
@@ -1574,6 +1649,7 @@ namespace ERP.Infrastructure.Services
                 .AsNoTracking()
                 .Include(h => h.TransactionType)
                 .Include(h => h.Branch)
+                .Include(h => h.Currency)
                 .Include(h => h.JournalEntryHeader)
                 .Where(h => h.BranchId == branchId);
 
@@ -1588,31 +1664,69 @@ namespace ERP.Infrastructure.Services
 
             var list = await query.OrderByDescending(h => h.DocumentDate).ThenByDescending(h => h.Id).ToListAsync();
 
-            return list.Select(h => new DocumentHeaderDto
+            var customerIds = list
+                .Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue)
+                .Select(h => h.PartyId!.Value)
+                .Distinct()
+                .ToList();
+            var vendorIds = list
+                .Where(h => h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue)
+                .Select(h => h.PartyId!.Value)
+                .Distinct()
+                .ToList();
+
+            var customersMap = customerIds.Any()
+                ? await _context.Customers.IgnoreQueryFilters().AsNoTracking()
+                    .Where(c => customerIds.Contains(c.Id))
+                    .ToDictionaryAsync(c => c.Id, c => c.LocalizedName)
+                : new Dictionary<int, string>();
+
+            var vendorsMap = vendorIds.Any()
+                ? await _context.Vendors.IgnoreQueryFilters().AsNoTracking()
+                    .Where(v => vendorIds.Contains(v.Id))
+                    .ToDictionaryAsync(v => v.Id, v => v.LocalizedName)
+                : new Dictionary<int, string>();
+
+            return list.Select(h =>
             {
-                Id = h.Id,
-                BranchId = h.BranchId,
-                BranchName = h.Branch?.LocalizedName,
-                FiscalYearId = h.FiscalYearId,
-                TransactionTypeId = h.TransactionTypeId,
-                TransactionTypeCode = h.TransactionType?.Code ?? "",
-                TransactionTypeName = h.TransactionType?.LocalizedName ?? "",
-                Module = h.TransactionType?.Module ?? TransactionModule.Sales,
-                BaseNature = h.TransactionType?.BaseNature ?? DocumentBaseNature.Invoice,
-                DocumentNumber = h.DocumentNumber,
-                DocumentDate = h.DocumentDate,
-                DueDate = h.DueDate,
-                PartyType = h.PartyType,
-                PartyId = h.PartyId,
-                PaymentMethod = h.PaymentMethod,
-                TotalAmountNet = h.TotalAmountNet,
-                Status = h.Status,
-                ConversionStatus = h.ConversionStatus,
-                InventoryEffect = h.InventoryEffect,
-                AccountingEffect = h.AccountingEffect,
-                JournalEntryHeaderId = h.JournalEntryHeaderId,
-                JournalEntryNumber = h.JournalEntryHeader?.EntryNumber,
-                ReferenceNumber = h.ReferenceNumber
+                string? partyName = null;
+                if (h.PartyId.HasValue)
+                {
+                    if (h.PartyType == DocumentPartyType.Customer && customersMap.TryGetValue(h.PartyId.Value, out var cn))
+                        partyName = cn;
+                    else if (h.PartyType == DocumentPartyType.Vendor && vendorsMap.TryGetValue(h.PartyId.Value, out var vn))
+                        partyName = vn;
+                }
+
+                return new DocumentHeaderDto
+                {
+                    Id = h.Id,
+                    BranchId = h.BranchId,
+                    BranchName = h.Branch?.LocalizedName,
+                    FiscalYearId = h.FiscalYearId,
+                    TransactionTypeId = h.TransactionTypeId,
+                    TransactionTypeCode = h.TransactionType?.Code ?? "",
+                    TransactionTypeName = h.TransactionType?.LocalizedName ?? "",
+                    Module = h.TransactionType?.Module ?? TransactionModule.Sales,
+                    BaseNature = h.TransactionType?.BaseNature ?? DocumentBaseNature.Invoice,
+                    DocumentNumber = h.DocumentNumber,
+                    DocumentDate = h.DocumentDate,
+                    DueDate = h.DueDate,
+                    PartyType = h.PartyType,
+                    PartyId = h.PartyId,
+                    PartyName = partyName,
+                    CurrencyId = h.CurrencyId,
+                    CurrencyCode = h.Currency?.Code,
+                    PaymentMethod = h.PaymentMethod,
+                    TotalAmountNet = h.TotalAmountNet,
+                    Status = h.Status,
+                    ConversionStatus = h.ConversionStatus,
+                    InventoryEffect = h.InventoryEffect,
+                    AccountingEffect = h.AccountingEffect,
+                    JournalEntryHeaderId = h.JournalEntryHeaderId,
+                    JournalEntryNumber = h.JournalEntryHeader?.EntryNumber,
+                    ReferenceNumber = h.ReferenceNumber
+                };
             }).ToList();
         }
 
@@ -2904,6 +3018,75 @@ namespace ERP.Infrastructure.Services
                 return !_availabilityService.PreventNegativeStock;
 
             return false;
+        }
+
+        public async Task<(bool Success, string Message, string? EntryNumber, decimal DebitTotal)> RebuildDocumentJournalEntryAsync(
+            int documentId, string userId, bool allowClosedPeriod = false)
+        {
+            var doc = await _context.DocumentHeaders
+                .IgnoreQueryFilters()
+                .Include(d => d.TransactionType)
+                .Include(d => d.Lines).ThenInclude(l => l.Item)
+                .Include(d => d.Adjustments)
+                .FirstOrDefaultAsync(d => d.Id == documentId);
+
+            if (doc == null)
+                return (false, "المستند غير موجود.", null, 0m);
+
+            if (doc.Status != DocumentStatus.Posted)
+                return (false, $"المستند ({doc.DocumentNumber}) غير مرحل.", null, 0m);
+
+            if (doc.TransactionType == null || doc.TransactionType.AccountingEffect == AccountingEffect.None)
+                return (false, $"نوع الحركة للمستند ({doc.DocumentNumber}) ليس له أثر محاسبي.", null, 0m);
+
+            var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == doc.FiscalYearId);
+            if (fy != null && fy.IsClosed && !allowClosedPeriod)
+                return (false, $"السنة المالية للمستند ({doc.DocumentNumber}) مغلقة.", null, 0m);
+
+            if (!allowClosedPeriod)
+            {
+                var (isPeriodAllowed, periodErr) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
+                if (!isPeriodAllowed)
+                    return (false, periodErr ?? "الفترة المحاسبية مغلقة.", null, 0m);
+            }
+
+            string? preservedEntryNumber = null;
+            if (doc.JournalEntryHeaderId.HasValue)
+            {
+                var oldJv = await _context.JournalEntryHeaders
+                    .IgnoreQueryFilters()
+                    .Include(j => j.Lines)
+                    .FirstOrDefaultAsync(j => j.Id == doc.JournalEntryHeaderId.Value);
+
+                if (oldJv != null)
+                {
+                    preservedEntryNumber = oldJv.EntryNumber;
+                    _context.JournalEntryLines.RemoveRange(oldJv.Lines);
+                    _context.JournalEntryHeaders.Remove(oldJv);
+                }
+
+                doc.JournalEntryHeaderId = null;
+                await _context.SaveChangesAsync();
+            }
+
+            var jvRes = await GenerateJournalEntryAsync(doc, doc.TransactionType, userId);
+            if (!jvRes.Success || !jvRes.JournalEntryId.HasValue)
+                return (false, jvRes.Message, null, 0m);
+
+            doc.JournalEntryHeaderId = jvRes.JournalEntryId.Value;
+
+            var newJv = await _context.JournalEntryHeaders
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(j => j.Id == jvRes.JournalEntryId.Value);
+
+            if (newJv != null && !string.IsNullOrEmpty(preservedEntryNumber))
+            {
+                newJv.EntryNumber = preservedEntryNumber;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return (true, $"تم تحديث القيد ({newJv?.EntryNumber}) للمستند ({doc.DocumentNumber}).", newJv?.EntryNumber, newJv?.TotalDebitLocal ?? 0m);
         }
     }
 }

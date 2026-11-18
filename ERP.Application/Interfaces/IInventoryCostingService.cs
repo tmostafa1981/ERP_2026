@@ -24,6 +24,19 @@ namespace ERP.Application.Interfaces
             string userId,
             CancellationToken cancellationToken = default);
 
+        Task<(bool Success, string Message, CostRecalculationSummaryDto? Summary)> RecalculateItemMovingAverageAsync(
+            int itemId,
+            int warehouseId,
+            int branchId,
+            string userId,
+            CancellationToken cancellationToken = default);
+
+        Task<(bool Success, string Message, CostRecalculationSummaryDto? Summary)> RecalculateCompanyMovingAverageAsync(
+            int? fiscalYearId,
+            int? branchId,
+            string userId,
+            CancellationToken cancellationToken = default);
+
         Task<(bool CanModify, string? ErrorMessage)> ValidatePurchaseQuantityReductionAsync(
             int purchaseInvoiceId,
             int itemId,

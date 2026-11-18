@@ -1,0 +1,233 @@
+﻿@model ERP.Web.Controllers.JournalMaintenanceViewModel
+@using ERP.Domain.Enums
+@{
+    ViewData["Title"] = "صيانة وإعادة توليد القيود المحاسبية";
+    bool isScanned = ViewBag.IsScanned ?? false;
+    string scope = ViewBag.Scope as string ?? "Documents";
+    var selectedModule = ViewBag.SelectedModule as TransactionModule?;
+    bool onlyIssues = ViewBag.OnlyIssues ?? false;
+}
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <div>
+            <h4 class="fw-bold mb-1 text-danger">
+                <i class="fa-solid fa-wrench me-2"></i> صيانة وإعادة توليد القيود المحاسبية (للمبرمج / مدير النظام)
+            </h4>
+            <span class="text-muted small">فحص المستندات والسندات التي بدون قيود أو غير المتزنة، وإعادة توليد قيود المستندات مع الحفاظ على أرقام القيود</span>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-controller="JournalEntries" asp-action="Index" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="fa-solid fa-book me-1"></i> سجل القيود اليومية
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter Card -->
+    <div class="card shadow-sm border-0 mb-3 bg-light">
+        <div class="card-body p-3">
+            <form method="get" asp-action="Index">
+                <input type="hidden" name="submitted" value="true" />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">نطاق الفحص</label>
+                        <select name="scope" class="form-select form-select-sm" id="scopeSelect">
+                            <option value="Documents" selected="@(scope == "Documents")">المستندات والحركات</option>
+                            <option value="Vouchers" selected="@(scope == "Vouchers")">سندات القبض والصرف</option>
+                            <option value="Unbalanced" selected="@(scope == "Unbalanced")">القيود غير المتزنة (كل النظام)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">السنة المالية</label>
+                        <select name="fiscalYearId" class="form-select form-select-sm" asp-items="ViewBag.FiscalYears">
+                            <option value="">-- الكل --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">الفرع</label>
+                        <select name="branchId" class="form-select form-select-sm" asp-items="ViewBag.Branches">
+                            <option value="">-- كل الفروع --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">القسم (للمستندات)</label>
+                        <select name="module" class="form-select form-select-sm">
+                            <option value="">-- الكل --</option>
+                            <option value="@((int)TransactionModule.Sales)" selected="@(selectedModule == TransactionModule.Sales)">المبيعات</option>
+                            <option value="@((int)TransactionModule.Purchase)" selected="@(selectedModule == TransactionModule.Purchase)">المشتريات</option>
+                            <option value="@((int)TransactionModule.Inventory)" selected="@(selectedModule == TransactionModule.Inventory)">المخازن</option>
+                            <option value="@((int)TransactionModule.Transfer)" selected="@(selectedModule == TransactionModule.Transfer)">التحويلات</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <div class="form-check mb-1">
+                            <input class="form-check-input" type="checkbox" name="onlyIssues" value="true" id="onlyIssuesCheck" @(onlyIssues ? "checked" : "") />
+                            <label class="form-check-label small fw-bold" for="onlyIssuesCheck">المشاكل فقط (بدون قيد/غير متزن)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
+                            <i class="fa-solid fa-magnifying-glass me-1"></i> فحص ومعاينة
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    @if (!isScanned)
+    {
+        <div class="alert alert-info text-center py-5 shadow-sm border-0">
+            <i class="fa-solid fa-screwdriver-wrench fa-3x text-primary mb-3 d-block"></i>
+            <h5 class="fw-bold">اختر نطاق الفحص والسنة المالية ثم اضغط "فحص ومعاينة"</h5>
+            <p class="text-muted small mb-0">لن يتم تعديل أي بيانات إلا بعد اختيار المستندات والضغط على زر إعادة التوليد.</p>
+        </div>
+    }
+    else if (!Model.Items.Any())
+    {
+        <div class="alert alert-success text-center py-4 shadow-sm border-0">
+            <i class="fa-solid fa-circle-check fa-2x mb-2 d-block"></i>
+            لا توجد سجلات مطابقة أو مشاكل مكتشفة في النطاق المحدد.
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="fw-bold small">
+                    <i class="fa-solid fa-list-check me-1 text-primary"></i>
+                    نتائج الفحص (@Model.Items.Count سجل — بها مشاكل: @Model.Items.Count(x => x.HasIssue))
+                </div>
+                @if (Model.Items.Any(x => x.CanRebuild))
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="allowClosedPeriodCheck" />
+                            <label class="form-check-label small fw-bold text-danger" for="allowClosedPeriodCheck">
+                                تجاوز حماية الفترات/السنوات المغلقة (للمبرمج فقط)
+                            </label>
+                        </div>
+                        <button type="button" id="btnRebuildSelected" class="btn btn-danger btn-sm fw-bold">
+                            <i class="fa-solid fa-rotate me-1"></i> إعادة توليد القيود للمحدد
+                        </button>
+                    </div>
+                }
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm align-middle mb-0 small">
+                    <thead class="table-dark text-center">
+                        <tr>
+                            <th style="width: 40px;">
+                                <input type="checkbox" class="form-check-input" id="selectAllRows" />
+                            </th>
+                            <th>المستند / السند</th>
+                            <th>التاريخ</th>
+                            <th>النوع</th>
+                            <th>الفرع</th>
+                            <th class="text-end">صافي المستند (محلي)</th>
+                            <th>رقم القيد</th>
+                            <th class="text-end">مدين القيد</th>
+                            <th class="text-end">دائن القيد</th>
+                            <th class="text-center">الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr class="@(item.HasIssue ? "table-danger" : "")">
+                                <td class="text-center">
+                                    @if (item.CanRebuild)
+                                    {
+                                        <input type="checkbox" class="form-check-input row-check" value="@item.SourceId" />
+                                    }
+                                </td>
+                                <td class="font-monospace fw-bold">
+                                    @if (item.SourceType == "Document")
+                                    {
+                                        <a asp-controller="Documents" asp-action="Details" asp-route-id="@item.SourceId" target="_blank">@item.DocumentNumber</a>
+                                    }
+                                    else if (item.SourceType == "Voucher")
+                                    {
+                                        <a asp-controller="CashBankVouchers" asp-action="Details" asp-route-id="@item.SourceId" target="_blank">@item.DocumentNumber</a>
+                                    }
+                                    else
+                                    {
+                                        @item.DocumentNumber
+                                    }
+                                </td>
+                                <td class="text-center font-monospace">@SystemFormat.FormatDate(item.DocumentDate)</td>
+                                <td>@item.TypeName</td>
+                                <td>@item.BranchName</td>
+                                <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatAmount(item.ExpectedAmountLocal)</td>
+                                <td class="text-center font-monospace">
+                                    @if (item.JournalEntryId.HasValue)
+                                    {
+                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@item.JournalEntryId.Value" target="_blank">@item.JournalEntryNumber</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">بدون قيد</span>
+                                    }
+                                </td>
+                                <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatAmount(item.JournalDebit)</td>
+                                <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatAmount(item.JournalCredit)</td>
+                                <td class="text-center">
+                                    <span class="badge @(item.HasIssue ? "bg-danger" : "bg-success")">@item.StatusLabel</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@Html.AntiForgeryToken()
+
+@section Scripts {
+    <script>
+        document.getElementById('selectAllRows')?.addEventListener('change', function () {
+            document.querySelectorAll('.row-check').forEach(cb => cb.checked = this.checked);
+        });
+
+        document.getElementById('btnRebuildSelected')?.addEventListener('click', async function () {
+            const ids = Array.from(document.querySelectorAll('.row-check:checked')).map(cb => parseInt(cb.value));
+            if (ids.length === 0) {
+                alert('يرجى تحديد مستند واحد على الأقل.');
+                return;
+            }
+
+            const allowClosed = document.getElementById('allowClosedPeriodCheck')?.checked || false;
+            if (!confirm(`هل أنت متأكد من إعادة توليد القيود المحاسبية لعدد (${ids.length}) مستند؟\nسيتم الحفاظ على أرقام القيود الحالية.`)) {
+                return;
+            }
+
+            const origHtml = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> جاري التنفيذ...';
+
+            try {
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const res = await fetch('@Url.Action("RebuildDocuments", "JournalMaintenance")', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify({ documentIds: ids, allowClosedPeriod: allowClosed })
+                });
+                const data = await res.json();
+                alert(data.message || 'تمت العملية.');
+                if (data.success) {
+                    window.location.reload();
+                }
+            } catch (e) {
+                alert('حدث خطأ أثناء الاتصال بالسيرفر.');
+            } finally {
+                this.disabled = false;
+                this.innerHTML = origHtml;
+            }
+        });
+    </script>
+}

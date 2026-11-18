@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.SerialNumbersReportDto
+﻿@model ERP.Application.DTOs.Reports.SerialNumbersReportDto
 @{
     ViewData["Title"] = "تقرير الأرقام المسلسلة وحركتها";
     Layout = "_Layout";
@@ -145,7 +145,7 @@
                                                 @foreach (var m in s.Movements)
                                                 {
                                                     <tr>
-                                                        <td class="font-monospace">@m.Date.ToString("yyyy/MM/dd HH:mm")</td>
+                                                        <td class="font-monospace">@SystemFormat.FormatDateTime(m.Date)</td>
                                                         <td><span class="badge bg-light text-primary border">@m.MovementType</span></td>
                                                         <td>@m.DocumentType</td>
                                                         <td class="font-monospace fw-bold">@m.DocumentNumber</td>

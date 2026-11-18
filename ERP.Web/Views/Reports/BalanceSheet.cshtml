@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.BalanceSheetDto
+﻿@model ERP.Application.DTOs.Reports.BalanceSheetDto
 @using ERP.Application.DTOs.Reports
 @{
     ViewData["Title"] = "قائمة المركز المالي - الميزانية العمومية";
@@ -150,10 +150,10 @@
                     else
                     {
                         <span class="badge bg-danger p-2 fs-6">
-                            <i class="fa-solid fa-triangle-exclamation me-1"></i> يوجد فارق عدم توازن: @Model.BalanceDifference.ToString("N2")
+                            <i class="fa-solid fa-triangle-exclamation me-1"></i> يوجد فارق عدم توازن: @SystemFormat.FormatAmount(Model.BalanceDifference)
                         </span>
                     }
-                    <div class="small text-muted mt-1">تاريخ الاستخراج: @DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
+                    <div class="small text-muted mt-1">تاريخ الاستخراج: @SystemFormat.FormatDateTime(DateTime.Now)</div>
                 </div>
             </div>
         </div>
@@ -164,8 +164,8 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm p-3 border-start border-primary border-4 bg-white">
                     <div class="text-muted small fw-bold">إجمالي الأصول (Total Assets)</div>
-                    <div class="fs-4 fw-bold text-primary dir-ltr text-end mt-1">@Model.TotalAssets.ToString("N2")</div>
-                    <div class="small text-muted">متداولة: @Model.TotalCurrentAssets.ToString("N2")</div>
+                    <div class="fs-4 fw-bold text-primary dir-ltr text-end mt-1">@SystemFormat.FormatAmount(Model.TotalAssets)</div>
+                    <div class="small text-muted">متداولة: @SystemFormat.FormatAmount(Model.TotalCurrentAssets)</div>
                 </div>
             </div>
 
@@ -173,8 +173,8 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm p-3 border-start border-danger border-4 bg-white">
                     <div class="text-muted small fw-bold">إجمالي الالتزامات (Liabilities)</div>
-                    <div class="fs-4 fw-bold text-danger dir-ltr text-end mt-1">@Model.TotalLiabilities.ToString("N2")</div>
-                    <div class="small text-muted">متداولة: @Model.TotalCurrentLiabilities.ToString("N2")</div>
+                    <div class="fs-4 fw-bold text-danger dir-ltr text-end mt-1">@SystemFormat.FormatAmount(Model.TotalLiabilities)</div>
+                    <div class="small text-muted">متداولة: @SystemFormat.FormatAmount(Model.TotalCurrentLiabilities)</div>
                 </div>
             </div>
 
@@ -182,8 +182,8 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm p-3 border-start border-success border-4 bg-white">
                     <div class="text-muted small fw-bold">حقوق الملكية (Equity)</div>
-                    <div class="fs-4 fw-bold text-success dir-ltr text-end mt-1">@Model.TotalEquity.ToString("N2")</div>
-                    <div class="small text-muted">صافي نتيجة الفترة: @Model.CurrentPeriodNetIncome.ToString("N2")</div>
+                    <div class="fs-4 fw-bold text-success dir-ltr text-end mt-1">@SystemFormat.FormatAmount(Model.TotalEquity)</div>
+                    <div class="small text-muted">صافي نتيجة الفترة: @SystemFormat.FormatAmount(Model.CurrentPeriodNetIncome)</div>
                 </div>
             </div>
 
@@ -192,7 +192,7 @@
                 <div class="card border-0 shadow-sm p-3 border-start @(Model.IsBalanced ? "border-success" : "border-danger") border-4 bg-white">
                     <div class="text-muted small fw-bold">فارق التوازن (Balance Check)</div>
                     <div class="fs-4 fw-bold @(Model.IsBalanced ? "text-success" : "text-danger") dir-ltr text-end mt-1">
-                        @Model.BalanceDifference.ToString("N4")
+                        @SystemFormat.FormatCost(Model.BalanceDifference)
                     </div>
                     <div class="small text-muted">حالة المعادلة: @(Model.IsBalanced ? "مطابقة 100%" : "غير متطابقة")</div>
                 </div>
@@ -249,14 +249,14 @@
                                         <span class="badge bg-light text-secondary border me-1">@item.Section</span>
                                         @item.LocalizedAccountName
                                     </td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                 </tr>
                             }
                         }
                         <tr class="table-info fw-bold">
                             <td colspan="3" class="text-end pe-4">مجموع الأصول المتداولة (Total Current Assets)</td>
-                            <td class="text-end dir-ltr">@Model.TotalCurrentAssets.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalCurrentAssets)</td>
                         </tr>
 
                         <!-- NON-CURRENT ASSETS -->
@@ -289,14 +289,14 @@
                                         <span class="badge bg-light text-secondary border me-1">@item.Section</span>
                                         @item.LocalizedAccountName
                                     </td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                 </tr>
                             }
                         }
                         <tr class="table-info fw-bold">
                             <td colspan="3" class="text-end pe-4">مجموع الأصول غير المتداولة (Total Non-Current Assets)</td>
-                            <td class="text-end dir-ltr">@Model.TotalNonCurrentAssets.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalNonCurrentAssets)</td>
                         </tr>
 
                         <!-- TOTAL ASSETS -->
@@ -304,7 +304,7 @@
                             <td colspan="3" class="text-end pe-4 py-3">
                                 <i class="fa-solid fa-scale-balanced me-2"></i>إجمالي الأصول (Total Assets)
                             </td>
-                            <td class="text-end dir-ltr py-3">@Model.TotalAssets.ToString("N2")</td>
+                            <td class="text-end dir-ltr py-3">@SystemFormat.FormatAmount(Model.TotalAssets)</td>
                         </tr>
 
                         <!-- ================= PART 2: LIABILITIES ================= -->
@@ -344,14 +344,14 @@
                                         <span class="badge bg-light text-secondary border me-1">@item.Section</span>
                                         @item.LocalizedAccountName
                                     </td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                 </tr>
                             }
                         }
                         <tr class="table-warning fw-bold">
                             <td colspan="3" class="text-end pe-4">مجموع الالتزامات المتداولة (Total Current Liabilities)</td>
-                            <td class="text-end dir-ltr">@Model.TotalCurrentLiabilities.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalCurrentLiabilities)</td>
                         </tr>
 
                         <!-- NON-CURRENT LIABILITIES -->
@@ -374,19 +374,19 @@
                                         </a>
                                     </td>
                                     <td>@item.LocalizedAccountName</td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                 </tr>
                             }
                             <tr class="table-warning fw-bold">
                                 <td colspan="3" class="text-end pe-4">مجموع الالتزامات غير المتداولة (Total Long-Term Liabilities)</td>
-                                <td class="text-end dir-ltr">@Model.TotalLongTermLiabilities.ToString("N2")</td>
+                                <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalLongTermLiabilities)</td>
                             </tr>
                         }
 
                         <tr class="table-danger text-danger fw-bold">
                             <td colspan="3" class="text-end pe-4">مجموع الخصوم والالتزامات (Total Liabilities)</td>
-                            <td class="text-end dir-ltr">@Model.TotalLiabilities.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalLiabilities)</td>
                         </tr>
 
                         <!-- ================= PART 3: EQUITY ================= -->
@@ -410,7 +410,7 @@
                                     <span class="badge bg-light text-secondary border me-1">@item.Section</span>
                                     @item.LocalizedAccountName
                                 </td>
-                                <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                 <td class="text-end text-muted">-</td>
                             </tr>
                         }
@@ -423,14 +423,14 @@
                                 <span class="text-primary fw-bold">صافي نتيجة الفترة المحولة من قائمة الدخل (Current Period Net Income)</span>
                             </td>
                             <td class="text-end dir-ltr fw-bold @(Model.CurrentPeriodNetIncome >= 0 ? "text-success" : "text-danger")">
-                                @Model.CurrentPeriodNetIncome.ToString("N2")
+                                @SystemFormat.FormatAmount(Model.CurrentPeriodNetIncome)
                             </td>
                             <td class="text-end text-muted">-</td>
                         </tr>
 
                         <tr class="table-success text-success fw-bold">
                             <td colspan="3" class="text-end pe-4">مجموع حقوق الملكية (Total Equity)</td>
-                            <td class="text-end dir-ltr">@Model.TotalEquity.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalEquity)</td>
                         </tr>
 
                         <!-- ================= TOTAL LIABILITIES & EQUITY ================= -->
@@ -438,7 +438,7 @@
                             <td colspan="3" class="text-end pe-4 py-3">
                                 <i class="fa-solid fa-shield-halved me-2 text-warning"></i>إجمالي الالتزامات وحقوق الملكية (Total Liabilities & Equity)
                             </td>
-                            <td class="text-end dir-ltr py-3">@Model.TotalLiabilitiesAndEquity.ToString("N2")</td>
+                            <td class="text-end dir-ltr py-3">@SystemFormat.FormatAmount(Model.TotalLiabilitiesAndEquity)</td>
                         </tr>
                     </tbody>
                 </table>

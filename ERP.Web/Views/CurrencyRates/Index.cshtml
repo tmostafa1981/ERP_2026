@@ -1,4 +1,4 @@
-@model IEnumerable<ERP.Application.DTOs.CurrencyDailyRateDto>
+﻿@model IEnumerable<ERP.Application.DTOs.CurrencyDailyRateDto>
 @using ERP.Domain.Entities
 @{
     ViewData["Title"] = "سجل أسعار صرف العملات اليومية";
@@ -116,14 +116,14 @@
                 @foreach (var item in Model)
                 {
                     <tr>
-                        <td class="fw-bold font-monospace">@item.RateDate.ToString("yyyy-MM-dd")</td>
+                        <td class="fw-bold font-monospace">@SystemFormat.FormatDate(item.RateDate)</td>
                         <td>
                             <span class="badge bg-secondary-subtle text-dark border">@item.CurrencyCode</span>
                         </td>
                         <td>@item.CurrencyName</td>
                         <td class="text-center font-monospace">@(item.CurrencySymbol ?? "-")</td>
                         <td class="text-end font-monospace fw-bold fs-6 text-primary">
-                            @item.ExchangeRate.ToString("N4")
+                            @SystemFormat.FormatCost(item.ExchangeRate)
                         </td>
                         <td class="small text-muted">@(string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes)</td>
                         <td class="small">@(string.IsNullOrWhiteSpace(item.CreatedByUserId) ? "-" : item.CreatedByUserId)</td>

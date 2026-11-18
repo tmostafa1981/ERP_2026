@@ -14,6 +14,7 @@ namespace ERP.Application.DTOs.Reports
         public DateTime? DateTo { get; set; }
         public int? TransactionTypeId { get; set; }
         public int? CurrencyId { get; set; }
+        public ERP.Domain.Enums.DocumentConversionStatus? ConversionStatus { get; set; }
     }
 
     public class PurchaseSummaryReportItemDto

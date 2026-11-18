@@ -1,4 +1,4 @@
-@model ERP.Domain.Entities.VoucherHeader
+﻿@model ERP.Domain.Entities.VoucherHeader
 @using ERP.Domain.Enums
 @{
     bool isReceipt = Model.VoucherType == VoucherType.Receipt;
@@ -659,13 +659,13 @@
                     branchId: @Model.BranchId,
                     voucherType: @((int)Model.VoucherType),
                     voucherNumber: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.VoucherNumber ?? "")),
-                    voucherDate: '@Model.VoucherDate.ToString("yyyy-MM-dd")',
+                    voucherDate: '@SystemFormat.FormatDate(Model.VoucherDate)',
                     fiscalYearId: @Model.FiscalYearId,
                     cashBankAccountId: @Model.CashBankAccountId,
                     paymentMethod: @((int)Model.PaymentMethod),
                     chequeNumber: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ChequeNumber ?? "")),
-                    chequeDate: '@(Model.ChequeDate?.ToString("yyyy-MM-dd") ?? "")',
-                    chequeDueDate: '@(Model.ChequeDueDate?.ToString("yyyy-MM-dd") ?? "")',
+                    chequeDate: '@SystemFormat.FormatDate(Model.ChequeDate, "")',
+                    chequeDueDate: '@SystemFormat.FormatDate(Model.ChequeDueDate, "")',
                     bankName: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.BankName ?? "")),
                     currencyId: @Model.CurrencyId,
                     exchangeRate: @Model.ExchangeRate,

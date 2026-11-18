@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.SalesSummaryReportDto
+﻿@model ERP.Application.DTOs.Reports.SalesSummaryReportDto
 @{
     ViewData["Title"] = "ملخص المبيعات حسب الفترة والفرع";
     Layout = "_Layout";
@@ -91,7 +91,7 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <span class="small fw-bold">إجمالي المبيعات الصافية</span>
-                            <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.GrandTotalSales.ToString("N2")</h4>
+                            <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.GrandTotalSales)</h4>
                         </div>
                         <i class="fa-solid fa-sack-dollar fs-1 opacity-50"></i>
                     </div>
@@ -102,7 +102,7 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <span class="small fw-bold">إجمالي المرتجعات</span>
-                            <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.GrandTotalReturns.ToString("N2")</h4>
+                            <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.GrandTotalReturns)</h4>
                         </div>
                         <i class="fa-solid fa-rotate-left fs-1 opacity-50"></i>
                     </div>
@@ -113,7 +113,7 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <span class="small fw-bold">صافي إيرادات المبيعات</span>
-                            <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.GrandNetRevenue.ToString("N2")</h4>
+                            <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.GrandNetRevenue)</h4>
                         </div>
                         <i class="fa-solid fa-chart-line fs-1 opacity-50"></i>
                     </div>
@@ -155,13 +155,13 @@
                                         <td class="fw-bold">@row.BranchName</td>
                                         <td class="font-monospace">@row.Period</td>
                                         <td><span class="badge bg-light text-dark border">@row.InvoiceCount</span></td>
-                                        <td class="font-monospace text-end">@row.TotalBeforeTax.ToString("N2")</td>
-                                        <td class="font-monospace text-end text-danger">@row.TotalDiscounts.ToString("N2")</td>
-                                        <td class="font-monospace text-end">@row.TotalTax.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold text-primary">@row.TotalNetSales.ToString("N2")</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.TotalBeforeTax)</td>
+                                        <td class="font-monospace text-end text-danger">@SystemFormat.FormatAmount(row.TotalDiscounts)</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.TotalTax)</td>
+                                        <td class="font-monospace text-end fw-bold text-primary">@SystemFormat.FormatAmount(row.TotalNetSales)</td>
                                         <td><span class="badge bg-danger-subtle text-danger border">@row.ReturnCount</span></td>
-                                        <td class="font-monospace text-end text-danger fw-bold">@row.TotalReturns.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold text-success bg-success-subtle">@row.NetRevenue.ToString("N2")</td>
+                                        <td class="font-monospace text-end text-danger fw-bold">@SystemFormat.FormatAmount(row.TotalReturns)</td>
+                                        <td class="font-monospace text-end fw-bold text-success bg-success-subtle">@SystemFormat.FormatAmount(row.NetRevenue)</td>
                                     </tr>
                                 }
                             }
@@ -172,10 +172,10 @@
                                 <td class="font-monospace text-end">@Model.Items.Sum(x => x.TotalBeforeTax).ToString("N2")</td>
                                 <td class="font-monospace text-end text-danger">@Model.Items.Sum(x => x.TotalDiscounts).ToString("N2")</td>
                                 <td class="font-monospace text-end">@Model.Items.Sum(x => x.TotalTax).ToString("N2")</td>
-                                <td class="font-monospace text-end text-primary">@Model.GrandTotalSales.ToString("N2")</td>
+                                <td class="font-monospace text-end text-primary">@SystemFormat.FormatAmount(Model.GrandTotalSales)</td>
                                 <td class="text-center">@Model.Items.Sum(x => x.ReturnCount)</td>
-                                <td class="font-monospace text-end text-danger">@Model.GrandTotalReturns.ToString("N2")</td>
-                                <td class="font-monospace text-end text-success bg-success-subtle fs-6">@Model.GrandNetRevenue.ToString("N2")</td>
+                                <td class="font-monospace text-end text-danger">@SystemFormat.FormatAmount(Model.GrandTotalReturns)</td>
+                                <td class="font-monospace text-end text-success bg-success-subtle fs-6">@SystemFormat.FormatAmount(Model.GrandNetRevenue)</td>
                             </tr>
                         </tfoot>
                     </table>

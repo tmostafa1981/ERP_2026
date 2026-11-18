@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.WarehouseTransfersReportDto
+﻿@model ERP.Application.DTOs.Reports.WarehouseTransfersReportDto
 @{
     ViewData["Title"] = "تقرير التحويلات بين المخازن";
     Layout = "_Layout";
@@ -103,7 +103,7 @@
                                 {
                                     <tr>
                                         <td class="font-monospace text-primary fw-bold">@row.DocumentNumber</td>
-                                        <td class="font-monospace">@row.DocumentDate.ToString("yyyy/MM/dd")</td>
+                                        <td class="font-monospace">@SystemFormat.FormatDate(row.DocumentDate)</td>
                                         <td>@row.FromWarehouseName</td>
                                         <td>@row.ToWarehouseName</td>
                                         <td class="font-monospace text-muted">@row.ItemCode</td>

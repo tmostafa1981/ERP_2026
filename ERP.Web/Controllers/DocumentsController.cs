@@ -48,7 +48,13 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Index(TransactionModule? module, int? transactionTypeId, DocumentStatus? status, string? searchTerm)
+        public async Task<IActionResult> Index(
+            TransactionModule? module,
+            int? transactionTypeId,
+            DocumentStatus? status,
+            DocumentConversionStatus? conversionStatus,
+            int? currencyId,
+            string? searchTerm)
         {
             int branchId = _currentUser.BranchId;
             if (branchId <= 0)
@@ -57,19 +63,31 @@ namespace ERP.Web.Controllers
                 return RedirectToAction("Index", "Home");
             }
 
-            // Always fetch all creatable types across all modules for the "إنشاء مستند جديد" dropdown
-            var allCreatableTypes = await _ttService.GetAllowedTypesAsync(_currentUser.UserId ?? "", branchId, null);
-            ViewBag.AllCreatableTypes = allCreatableTypes.Where(t => t.CanCreate).OrderBy(t => t.Module).ThenBy(t => t.Code).ToList();
-
-            // Filter dropdown types (filtered by module if selected)
+            // Filter dropdown types and creatable types by module when a specific module is selected
             var allowedTypes = await _ttService.GetAllowedTypesAsync(_currentUser.UserId ?? "", branchId, module);
+            ViewBag.AllCreatableTypes = allowedTypes.Where(t => t.CanCreate).OrderBy(t => t.Module).ThenBy(t => t.Code).ToList();
             ViewBag.AllowedTypes = allowedTypes;
             ViewBag.SelectedModule = module;
             ViewBag.SelectedTransactionTypeId = transactionTypeId;
             ViewBag.SelectedStatus = status;
+            ViewBag.SelectedConversionStatus = conversionStatus;
+            ViewBag.SelectedCurrencyId = currencyId;
             ViewBag.SearchTerm = searchTerm;
+            ViewBag.Currencies = await _context.Currencies.AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.Code)
+                .Select(c => new { c.Id, c.Code, c.LocalizedName })
+                .ToListAsync();
 
             var docs = await _docService.GetDocumentsListAsync(branchId, module, transactionTypeId, status);
+            if (conversionStatus.HasValue)
+            {
+                docs = docs.Where(d => d.ConversionStatus == conversionStatus.Value).ToList();
+            }
+            if (currencyId.HasValue && currencyId.Value > 0)
+            {
+                docs = docs.Where(d => d.CurrencyId == currencyId.Value).ToList();
+            }
             if (!string.IsNullOrWhiteSpace(searchTerm))
             {
                 var term = searchTerm.Trim().ToLower();
@@ -436,15 +454,31 @@ namespace ERP.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Convert([FromBody] ConvertDocumentRequestDto request)
         {
-            int branchId = _currentUser.BranchId;
-            var res = await _conversionService.ConvertDocumentsAsync(request, _currentUser.UserId ?? "", branchId);
-            return Json(new
+            if (request == null)
             {
-                success = res.Success,
-                message = res.Message,
-                newDocumentId = res.NewDocumentId,
-                documentNumber = res.DocumentNumber
-            });
+                return Json(new { success = false, message = "لم يتم استلام بيانات التحويل." });
+            }
+
+            try
+            {
+                int branchId = _currentUser.BranchId;
+                var res = await _conversionService.ConvertDocumentsAsync(request, _currentUser.UserId ?? "", branchId);
+                return Json(new
+                {
+                    success = res.Success,
+                    message = res.Message,
+                    newDocumentId = res.NewDocumentId,
+                    documentNumber = res.DocumentNumber
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    success = false,
+                    message = $"حدث خطأ أثناء تحويل المستند: {ex.Message}"
+                });
+            }
         }
 
         // ─── Serial Number Lookups ───────────────────────────────────────────

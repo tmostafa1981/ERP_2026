@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.SalesInvoiceDetailReportDto
+﻿@model ERP.Application.DTOs.Reports.SalesInvoiceDetailReportDto
 @{
     ViewData["Title"] = "تقرير تفصيلي لفواتير البيع";
     Layout = "_Layout";
@@ -100,7 +100,7 @@
         {
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <span class="text-muted small">إجمالي عدد الفواتير: <strong>@Model.Items.Count</strong></span>
-                <span class="badge bg-primary fs-6 p-2">الإجمالي الصافي للفواتير: @Model.GrandTotal.ToString("N2") EGP</span>
+                <span class="badge bg-primary fs-6 p-2">الإجمالي الصافي للفواتير: @SystemFormat.FormatAmount(Model.GrandTotal) EGP</span>
             </div>
 
             @foreach (var inv in Model.Items)
@@ -113,9 +113,9 @@
                             <span class="text-muted small">(@inv.TransactionTypeName | @inv.BranchName - @inv.WarehouseName)</span>
                         </div>
                         <div class="d-flex align-items-center gap-2 small">
-                            <span class="badge bg-light text-dark border">@inv.DocumentDate.ToString("yyyy/MM/dd")</span>
+                            <span class="badge bg-light text-dark border">@SystemFormat.FormatDate(inv.DocumentDate)</span>
                             <span class="badge bg-info-subtle text-info border">@inv.PaymentMethodName</span>
-                            <span class="badge bg-success font-monospace fw-bold">الصافي: @inv.TotalNet.ToString("N2")</span>
+                            <span class="badge bg-success font-monospace fw-bold">الصافي: @SystemFormat.FormatAmount(inv.TotalNet)</span>
                         </div>
                     </div>
                     <div class="card-body p-0">
@@ -144,10 +144,10 @@
                                             <td class="text-start fw-bold">@line.ItemName</td>
                                             <td>@line.UnitName</td>
                                             <td class="font-monospace fw-bold">@line.Quantity.ToString("G29")</td>
-                                            <td class="font-monospace text-end">@line.UnitPrice.ToString("N2")</td>
-                                            <td class="font-monospace text-end text-danger">@line.DiscountAmount.ToString("N2")</td>
-                                            <td class="font-monospace text-end">@line.TaxAmount.ToString("N2")</td>
-                                            <td class="font-monospace text-end fw-bold">@line.LineTotal.ToString("N2")</td>
+                                            <td class="font-monospace text-end">@SystemFormat.FormatAmount(line.UnitPrice)</td>
+                                            <td class="font-monospace text-end text-danger">@SystemFormat.FormatAmount(line.DiscountAmount)</td>
+                                            <td class="font-monospace text-end">@SystemFormat.FormatAmount(line.TaxAmount)</td>
+                                            <td class="font-monospace text-end fw-bold">@SystemFormat.FormatAmount(line.LineTotal)</td>
                                         </tr>
                                     }
                                 </tbody>

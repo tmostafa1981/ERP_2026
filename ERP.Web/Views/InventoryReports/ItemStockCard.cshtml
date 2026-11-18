@@ -158,7 +158,7 @@
                                 </td>
                                 <td>-</td>
                                 <td>-</td>
-                                <td class="font-monospace text-primary fs-6">@Model.OpeningBalance.ToString("G29")</td>
+                                <td class="font-monospace text-primary fs-6">@SystemFormat.FormatQuantity(Model.OpeningBalance)</td>
                                 <td>-</td>
                                 <td>-</td>
                                 <td>-</td>
@@ -179,7 +179,7 @@
                                     var docUrl = Url.Action("Details", "Documents", new { id = m.DocumentHeaderId }) ?? "#";
                                     <tr style="cursor: pointer;" title="اضغط لعرض تفاصيل المستند" onclick="window.open('@docUrl', '_blank')">
                                         <td>@(i + 1)</td>
-                                        <td class="font-monospace">@m.Date.ToString("yyyy/MM/dd")</td>
+                                        <td class="font-monospace">@SystemFormat.FormatDate(m.Date)</td>
                                         <td class="font-monospace fw-bold text-primary">
                                             <a asp-controller="Documents" asp-action="Details" asp-route-id="@m.DocumentHeaderId" target="_blank" onclick="event.stopPropagation();" class="text-decoration-none text-primary">
                                                 @m.DocumentNumber <i class="fa-solid fa-up-right-from-square small ms-1 opacity-75"></i>
@@ -190,16 +190,16 @@
                                         <td>@m.WarehouseName</td>
                                         <td class="text-start">@m.PartyName</td>
                                         <td class="font-monospace text-success fw-bold">
-                                            @(m.InQuantity > 0 ? "+" + m.InQuantity.ToString("G29") : "-")
+                                            @(m.InQuantity > 0 ? "+" + SystemFormat.FormatQuantity(m.InQuantity) : "-")
                                         </td>
                                         <td class="font-monospace text-danger fw-bold">
-                                            @(m.OutQuantity > 0 ? "-" + m.OutQuantity.ToString("G29") : "-")
+                                            @(m.OutQuantity > 0 ? "-" + SystemFormat.FormatQuantity(m.OutQuantity) : "-")
                                         </td>
                                         <td class="font-monospace fw-bold table-primary text-primary fs-6">
-                                            @m.BalanceAfter.ToString("G29")
+                                            @SystemFormat.FormatQuantity(m.BalanceAfter)
                                         </td>
-                                        <td class="font-monospace text-dark">@m.AverageCost.ToString("N2")</td>
-                                        <td class="font-monospace text-info-emphasis fw-bold">@m.UnitPrice.ToString("N2")</td>
+                                        <td class="font-monospace text-dark">@SystemFormat.FormatCost(m.AverageCost)</td>
+                                        <td class="font-monospace text-info-emphasis fw-bold">@SystemFormat.FormatUnitPrice(m.UnitPrice)</td>
                                         <td class="text-center fw-bold">@(string.IsNullOrEmpty(m.CurrencyCode) ? "-" : m.CurrencyCode)</td>
                                         <td class="text-start small text-muted">@m.Notes</td>
                                     </tr>
@@ -209,9 +209,9 @@
                         <tfoot class="table-light fw-bold">
                             <tr>
                                 <td colspan="7" class="text-center">إجمالي الحركات</td>
-                                <td class="font-monospace text-success fs-6">+@Model.TotalIn.ToString("G29")</td>
-                                <td class="font-monospace text-danger fs-6">-@Model.TotalOut.ToString("G29")</td>
-                                <td class="font-monospace table-primary text-primary fs-5">@Model.CurrentBalance.ToString("G29")</td>
+                                <td class="font-monospace text-success fs-6">+@SystemFormat.FormatQuantity(Model.TotalIn)</td>
+                                <td class="font-monospace text-danger fs-6">-@SystemFormat.FormatQuantity(Model.TotalOut)</td>
+                                <td class="font-monospace table-primary text-primary fs-5">@SystemFormat.FormatQuantity(Model.CurrentBalance)</td>
                                 <td>-</td>
                                 <td>-</td>
                                 <td>-</td>

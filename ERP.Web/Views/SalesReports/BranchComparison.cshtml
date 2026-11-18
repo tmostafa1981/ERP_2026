@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.SalesComparisonReportDto
+﻿@model ERP.Application.DTOs.Reports.SalesComparisonReportDto
 @{
     ViewData["Title"] = "مقارنة المبيعات بين الفروع والفترات";
     Layout = "_Layout";
@@ -99,10 +99,10 @@
                                 {
                                     <tr>
                                         <td class="fw-bold">@row.EntityName</td>
-                                        <td class="font-monospace text-end">@row.Period1Sales.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold text-primary">@row.Period2Sales.ToString("N2")</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.Period1Sales)</td>
+                                        <td class="font-monospace text-end fw-bold text-primary">@SystemFormat.FormatAmount(row.Period2Sales)</td>
                                         <td class="font-monospace text-end fw-bold @(row.Difference >= 0 ? "text-success" : "text-danger")">
-                                            @row.Difference.ToString("N2")
+                                            @SystemFormat.FormatAmount(row.Difference)
                                         </td>
                                         <td>
                                             <span class="badge @(row.GrowthRate >= 0 ? "bg-success" : "bg-danger") font-monospace">

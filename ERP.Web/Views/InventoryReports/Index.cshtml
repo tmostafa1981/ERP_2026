@@ -166,6 +166,31 @@
             </div>
         </div>
 
+        <!-- 6b. Item Availability (In Stock / Committed / Ordered / Available) -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100 shadow-sm border-0 border-top border-4 border-info">
+                <div class="card-body d-flex flex-column">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="bg-info-subtle text-info rounded-circle d-flex align-items-center justify-content-center me-3" style="width:45px;height:45px;font-size:1.2rem;">
+                            <i class="fa-solid fa-cubes-stacked"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">استعلام توفر الصنف (المتاح والوارد)</h5>
+                            <span class="text-muted small">In Stock, Committed, Ordered &amp; Available</span>
+                        </div>
+                    </div>
+                    <p class="text-secondary small flex-grow-1">
+                        استعلام فوري حسب الفرع والمخزن عن الرصيد، المحجوز، الشغل الوارد بأوامر الشراء، والمتاح مع تفصيل الحجوزات وتواريخها عند الضغط على الصنف.
+                    </p>
+                    <div class="mt-3 pt-3 border-top">
+                        <a asp-action="ItemAvailability" class="btn btn-outline-info w-100 fw-bold text-dark">
+                            <i class="fa-solid fa-arrow-left me-1"></i> فتح الاستعلام
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- 7. Reorder Level Alert -->
         <div class="col-md-6 col-lg-4">
             <div class="card h-100 shadow-sm border-0 report-hub-card">

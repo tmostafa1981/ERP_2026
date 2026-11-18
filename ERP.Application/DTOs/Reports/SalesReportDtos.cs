@@ -15,6 +15,7 @@ namespace ERP.Application.DTOs.Reports
         public DateTime? DateTo { get; set; }
         public int? TransactionTypeId { get; set; }
         public int? CurrencyId { get; set; }
+        public ERP.Domain.Enums.DocumentConversionStatus? ConversionStatus { get; set; }
         public int TopN { get; set; } = 10;
         public int StagnantDays { get; set; } = 90;
     }

@@ -159,7 +159,12 @@
                             return `<a href="@Url.Action("Details", "JournalEntries")/${row.id}" class="fw-bold font-monospace text-primary text-decoration-none">${data}</a>`;
                         }
                     },
-                    { data: 'entryDate' },
+                    {
+                        data: 'entryDate',
+                        render: function (data) {
+                            return window.ErpFormat ? window.ErpFormat.formatDate(data) : data;
+                        }
+                    },
                     {
                         data: 'description',
                         render: function (data, type, row) {
@@ -176,14 +181,14 @@
                         data: 'totalDebitLocal',
                         className: 'text-end fw-bold text-primary',
                         render: function (data) {
-                            return parseFloat(data).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            return window.ErpFormat ? window.ErpFormat.formatAmount(data) : parseFloat(data).toLocaleString('en-US', { minimumFractionDigits: 5, maximumFractionDigits: 5 });
                         }
                     },
                     {
                         data: 'totalCreditLocal',
                         className: 'text-end fw-bold text-primary',
                         render: function (data) {
-                            return parseFloat(data).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            return window.ErpFormat ? window.ErpFormat.formatAmount(data) : parseFloat(data).toLocaleString('en-US', { minimumFractionDigits: 5, maximumFractionDigits: 5 });
                         }
                     },
                     {

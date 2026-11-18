@@ -91,8 +91,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DefaultResidualValueRate")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("DefaultUsefulLifeMonths")
                         .HasColumnType("int");
@@ -166,8 +165,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("AssetCostAtRun")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("AssetDepreciationRunId")
                         .HasColumnType("int");
@@ -176,12 +174,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("BookValueAfter")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("BookValueBefore")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("BranchId")
                         .HasColumnType("int");
@@ -193,8 +189,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("DepreciationAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime>("DepreciationDate")
                         .HasColumnType("datetime2");
@@ -212,12 +207,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("PostAccumulatedDepreciation")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("PriorAccumulatedDepreciation")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -311,8 +304,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("TotalDepreciationAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -348,8 +340,7 @@ namespace ERP.Infrastructure.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("AssetId")
                         .HasColumnType("int");
@@ -892,8 +883,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("CostDifference")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -915,24 +905,20 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("OriginalTotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("OriginalUnitCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("Reason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<decimal>("RecalculatedTotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("RecalculatedUnitCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("SourceDocumentHeaderId")
                         .HasColumnType("int");
@@ -1038,7 +1024,7 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("ExchangeRate")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(1.0m);
 
                     b.Property<bool>("IsActive")
@@ -1100,7 +1086,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ExchangeRate")
-                        .HasColumnType("decimal(18, 6)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -1339,8 +1325,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal?>("DefaultValue")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("GLAccountId")
                         .HasColumnType("int");
@@ -1396,12 +1381,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("AmountLocal")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("CalculationMethod")
                         .HasColumnType("int");
@@ -1426,8 +1409,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<decimal?>("Percentage")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -1513,8 +1495,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DiscountAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime>("DocumentDate")
                         .HasColumnType("datetime2");
@@ -1528,8 +1509,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("ExchangeRate")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("FiscalYearId")
                         .HasColumnType("int");
@@ -1565,22 +1545,18 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("TaxAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TotalAdditions")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("TotalAmountBeforeTax")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TotalAmountNet")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("TransactionTypeId")
                         .HasColumnType("int");
@@ -1627,12 +1603,10 @@ namespace ERP.Infrastructure.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("ConversionRate")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("ConvertedQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int?>("CostCenterId")
                         .HasColumnType("int");
@@ -1641,8 +1615,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("DiscountAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("DocumentHeaderId")
                         .HasColumnType("int");
@@ -1654,38 +1627,31 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("LineTotal")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("Quantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TaxAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TaxRate")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("UnitCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("UnitId")
                         .HasColumnType("int");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int?>("WarehouseId")
                         .HasColumnType("int");
@@ -1716,8 +1682,7 @@ namespace ERP.Infrastructure.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("ConvertedQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -1894,8 +1859,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("AdditionalExpensesLocal")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("AssetCategoryId")
                         .HasColumnType("int");
@@ -1928,16 +1892,13 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("CurrentAccumulatedDepreciation")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("CurrentBookValue")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("CurrentCostLocal")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("CustodianEmployeeName")
                         .HasMaxLength(150)
@@ -1954,8 +1915,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DepreciationRate")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime?>("DepreciationStartDate")
                         .HasColumnType("datetime2");
@@ -1967,8 +1927,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal?>("DisposalExpenses")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int?>("DisposalGainAccountId")
                         .HasColumnType("int");
@@ -1980,16 +1939,14 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal?>("DisposalProceeds")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("DisposalReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<decimal>("ExchangeRate")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("FirstMonthPolicy")
                         .HasColumnType("int");
@@ -1999,8 +1956,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<decimal>("InitialCostLocal")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<bool>("IsFullyDepreciated")
                         .HasColumnType("bit");
@@ -2025,12 +1981,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("OpeningAccumulatedDepreciation")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("OpeningCarryingValue")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int?>("OpeningJournalEntryId")
                         .HasColumnType("int");
@@ -2049,12 +2003,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("PurchasePriceForeign")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("ResidualValue")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2070,12 +2022,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("TotalExpectedUnits")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TotalProducedUnits")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -2390,40 +2340,31 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<decimal>("PostAverageCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("PostQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("PostTotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("PreAverageCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("PreQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("PreTotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("Quantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("UnitCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("WarehouseId")
                         .HasColumnType("int");
@@ -2674,8 +2615,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("UnitCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -2718,7 +2658,7 @@ namespace ERP.Infrastructure.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("ConversionFactor")
-                        .HasColumnType("decimal(18, 4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -2737,7 +2677,7 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("PurchasePrice")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<byte[]>("RowVersion")
@@ -2748,7 +2688,7 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("SalesPrice")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<int>("UnitId")
@@ -2783,8 +2723,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("CurrentQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
@@ -2796,8 +2735,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("MovingAverageCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2806,8 +2744,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<decimal>("TotalCost")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -2892,12 +2829,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("TotalCreditLocal")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("TotalDebitLocal")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -2945,12 +2882,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("CreditForeign")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("CreditLocal")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<int>("CurrencyId")
@@ -2958,12 +2895,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("DebitForeign")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("DebitLocal")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<string>("Description")
@@ -2973,7 +2910,7 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("ExchangeRate")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 6)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(1.000000m);
 
                     b.Property<int>("JournalEntryHeaderId")
@@ -3149,8 +3086,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("NetDifference")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
@@ -3189,12 +3125,10 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("TotalGain")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("TotalLoss")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("UnrealizedGainAccountId")
                         .HasColumnType("int");
@@ -3252,8 +3186,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("CarryingLocalAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -3265,19 +3198,16 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DifferenceAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("DifferenceType")
                         .HasColumnType("int");
 
                     b.Property<decimal>("ExchangeRate")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<decimal>("ForeignBalance")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("LineNumber")
                         .HasColumnType("int");
@@ -3290,8 +3220,7 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("RevaluedLocalAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<string>("SourceCode")
                         .IsRequired()
@@ -3518,6 +3447,55 @@ namespace ERP.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("SystemFeedbacks", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.SystemSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SettingKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("SettingValue")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ValueType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("string");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("SettingKey", "CompanyId")
+                        .IsUnique()
+                        .HasFilter("[CompanyId] IS NOT NULL");
+
+                    b.ToTable("SystemSettings", (string)null);
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.TransactionType", b =>
@@ -4138,7 +4116,7 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("ExchangeRate")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 6)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(1.000000m);
 
                     b.Property<int>("FiscalYearId")
@@ -4175,12 +4153,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("TotalAmountForeign")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("TotalAmountLocal")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -4235,12 +4213,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<decimal>("AmountForeign")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("AmountLocal")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18, 4)")
+                        .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
 
                     b.Property<int?>("BankId")
@@ -5790,6 +5768,16 @@ namespace ERP.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Branch");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.SystemSetting", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.TransactionType", b =>

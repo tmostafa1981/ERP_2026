@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.TrialBalanceDto
+﻿@model ERP.Application.DTOs.Reports.TrialBalanceDto
 @using ERP.Application.DTOs.Reports
 @{
     ViewData["Title"] = "ميزان المراجعة";
@@ -127,8 +127,19 @@
                         </div>
                     </div>
 
+                    <!-- Hide Group Accounts Checkbox -->
+                    <div class="col-md-3 mt-2">
+                        <div class="form-check pt-4">
+                            <input class="form-check-input" type="checkbox" name="HideGroupAccounts" value="true" id="chkHideGroups" 
+                                   @(filter.HideGroupAccounts ? "checked" : "") />
+                            <label class="form-check-label small" for="chkHideGroups">
+                                إخفاء الحسابات الرئيسية (الفرعية فقط)
+                            </label>
+                        </div>
+                    </div>
+
                     <!-- Buttons -->
-                    <div class="col-md-4 mt-2 text-end">
+                    <div class="col-md-3 mt-2 text-end">
                         <button type="submit" class="btn btn-info btn-sm px-4 fw-bold text-white">
                             <i class="fa-solid fa-filter me-1"></i> استعراض الميزان
                         </button>
@@ -165,7 +176,7 @@
                     <span>الفرع: <strong>@Model.BranchName</strong></span> | 
                     <span>السنة المالية: <strong>@Model.FiscalYearName</strong></span> |
                     @if (!string.IsNullOrEmpty(Model.CurrencyCode)) { <span>العملة المحددة: <strong>@Model.CurrencyCode</strong> | </span> }
-                    <span>الفترة من: <strong>@(Model.DateFrom?.ToString("yyyy-MM-dd") ?? "البداية")</strong> إلى: <strong>@(Model.DateTo?.ToString("yyyy-MM-dd") ?? "الآن")</strong></span>
+                    <span>الفترة من: <strong>@SystemFormat.FormatDate(Model.DateFrom, "البداية")</strong> إلى: <strong>@SystemFormat.FormatDate(Model.DateTo, "الآن")</strong></span>
                 </div>
             </div>
             <div class="text-end">
@@ -181,7 +192,7 @@
                         <i class="fa-solid fa-triangle-exclamation me-1"></i> يوجد فارق توازن: @(Math.Abs(Model.TotalPeriodDebitLocal - Model.TotalPeriodCreditLocal).ToString("N2"))
                     </span>
                 }
-                <div class="small text-muted mt-1">تاريخ الاستخراج: @DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
+                <div class="small text-muted mt-1">تاريخ الاستخراج: @SystemFormat.FormatDateTime(DateTime.Now)</div>
             </div>
         </div>
     </div>
@@ -303,21 +314,21 @@
                         <td colspan="@(isForeignMode ? 3 : 3)" class="text-center">الإجمالي العام (Grand Totals)</td>
                         @if (isForeignMode)
                         {
-                            <td class="text-end dir-ltr">@Model.TotalOpeningDebitForeign.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalOpeningCreditForeign.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-success">@Model.TotalPeriodDebitForeign.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-danger">@Model.TotalPeriodCreditForeign.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalClosingDebitForeign.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalClosingCreditForeign.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalOpeningDebitForeign)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalOpeningCreditForeign)</td>
+                            <td class="text-end dir-ltr text-success">@SystemFormat.FormatAmount(Model.TotalPeriodDebitForeign)</td>
+                            <td class="text-end dir-ltr text-danger">@SystemFormat.FormatAmount(Model.TotalPeriodCreditForeign)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalClosingDebitForeign)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalClosingCreditForeign)</td>
                         }
                         else
                         {
-                            <td class="text-end dir-ltr">@Model.TotalOpeningDebitLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr">@Model.TotalOpeningCreditLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-success">@Model.TotalPeriodDebitLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-danger">@Model.TotalPeriodCreditLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-primary">@Model.TotalClosingDebitLocal.ToString("N2")</td>
-                            <td class="text-end dir-ltr text-danger">@Model.TotalClosingCreditLocal.ToString("N2")</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalOpeningDebitLocal)</td>
+                            <td class="text-end dir-ltr">@SystemFormat.FormatAmount(Model.TotalOpeningCreditLocal)</td>
+                            <td class="text-end dir-ltr text-success">@SystemFormat.FormatAmount(Model.TotalPeriodDebitLocal)</td>
+                            <td class="text-end dir-ltr text-danger">@SystemFormat.FormatAmount(Model.TotalPeriodCreditLocal)</td>
+                            <td class="text-end dir-ltr text-primary">@SystemFormat.FormatAmount(Model.TotalClosingDebitLocal)</td>
+                            <td class="text-end dir-ltr text-danger">@SystemFormat.FormatAmount(Model.TotalClosingCreditLocal)</td>
                         }
                     </tr>
                 </tfoot>

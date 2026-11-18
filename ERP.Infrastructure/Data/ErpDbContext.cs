@@ -82,6 +82,7 @@ namespace ERP.Infrastructure.Data
         public DbSet<TransactionTypeAdjustment> TransactionTypeAdjustments { get; set; } = null!;
         public DbSet<DocumentAdjustmentLine> DocumentAdjustmentLines { get; set; } = null!;
         public DbSet<SystemFeedback> SystemFeedbacks { get; set; } = null!;
+        public DbSet<SystemSetting> SystemSettings { get; set; } = null!;
 
         // ─── Phase 8 – Foreign Currency Revaluation Module ──────────────────────────
         public DbSet<RevaluationHeader> RevaluationHeaders { get; set; } = null!;
@@ -1627,6 +1628,33 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(r => r.AffectedDocumentLine).WithMany().HasForeignKey(r => r.AffectedDocumentLineId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(r => r.AdjustmentJournalEntry).WithMany().HasForeignKey(r => r.AdjustmentJournalEntryId).OnDelete(DeleteBehavior.Restrict);
             });
+
+            // ─── Phase 11 – Centralized System Format & Precision Settings ──────────────
+            builder.Entity<SystemSetting>(b =>
+            {
+                b.ToTable("SystemSettings");
+                b.HasKey(s => s.Id);
+                b.Property(s => s.SettingKey).IsRequired().HasMaxLength(120);
+                b.Property(s => s.SettingValue).IsRequired().HasMaxLength(500);
+                b.Property(s => s.ValueType).IsRequired().HasMaxLength(30).HasDefaultValue("string");
+                b.Property(s => s.UpdatedByUserId).HasMaxLength(450);
+                b.HasIndex(s => new { s.SettingKey, s.CompanyId }).IsUnique();
+                b.HasOne(s => s.Company).WithMany().HasForeignKey(s => s.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Widen all decimal/decimal? columns to decimal(24, 8) to safely support 0..8 display decimals without truncation
+            foreach (var entityType in builder.Model.GetEntityTypes())
+            {
+                foreach (var property in entityType.GetProperties())
+                {
+                    if (property.ClrType == typeof(decimal) || property.ClrType == typeof(decimal?))
+                    {
+                        property.SetPrecision(null);
+                        property.SetScale(null);
+                        property.SetColumnType("decimal(24, 8)");
+                    }
+                }
+            }
         }
 
         private void ConfigureGlobalBranchFilter<T>(ModelBuilder builder) where T : class, IMustHaveBranch

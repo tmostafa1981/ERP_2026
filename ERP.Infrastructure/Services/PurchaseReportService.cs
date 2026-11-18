@@ -185,6 +185,9 @@ namespace ERP.Infrastructure.Services
             if (filter.DateTo.HasValue)
                 query = query.Where(l => l.DocumentHeader!.DocumentDate <= filter.DateTo.Value);
 
+            if (filter.ConversionStatus.HasValue)
+                query = query.Where(l => l.DocumentHeader!.ConversionStatus == filter.ConversionStatus.Value);
+
             if (filter.ItemId.HasValue && filter.ItemId > 0)
                 query = query.Where(l => l.ItemId == filter.ItemId.Value);
 
@@ -340,6 +343,9 @@ namespace ERP.Infrastructure.Services
             if (filter.DateTo.HasValue)
                 query = query.Where(l => l.DocumentHeader!.DocumentDate <= filter.DateTo.Value);
 
+            if (filter.ConversionStatus.HasValue)
+                query = query.Where(l => l.DocumentHeader!.ConversionStatus == filter.ConversionStatus.Value);
+
             var lines = await query.OrderByDescending(l => l.DocumentHeader!.DocumentDate).Take(100).ToListAsync(cancellationToken);
 
             var vendorIds = lines.Where(l => l.DocumentHeader!.PartyType == DocumentPartyType.Vendor && l.DocumentHeader.PartyId.HasValue)
@@ -447,6 +453,9 @@ namespace ERP.Infrastructure.Services
 
             if (filter.DateTo.HasValue)
                 query = query.Where(l => l.DocumentHeader!.DocumentDate <= filter.DateTo.Value);
+
+            if (filter.ConversionStatus.HasValue)
+                query = query.Where(l => l.DocumentHeader!.ConversionStatus == filter.ConversionStatus.Value);
 
             var lines = await query.OrderByDescending(l => l.DocumentHeader!.DocumentDate).Take(150).ToListAsync(cancellationToken);
 

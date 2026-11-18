@@ -1,4 +1,4 @@
-@model IEnumerable<ERP.Application.DTOs.DocumentHeaderDto>
+﻿@model IEnumerable<ERP.Application.DTOs.DocumentHeaderDto>
 @using ERP.Domain.Enums
 @{
     ViewData["Title"] = "سجل المستندات والحركات";
@@ -7,6 +7,9 @@
     var selectedModule = ViewBag.SelectedModule as TransactionModule?;
     var selectedTypeId = ViewBag.SelectedTransactionTypeId as int?;
     var selectedStatus = ViewBag.SelectedStatus as DocumentStatus?;
+    var selectedConvStatus = ViewBag.SelectedConversionStatus as DocumentConversionStatus?;
+    var selectedCurrencyId = ViewBag.SelectedCurrencyId as int?;
+    var currencies = ViewBag.Currencies as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     var searchTerm = ViewBag.SearchTerm as string ?? "";
 
     var salesCreatable = allCreatableTypes.Where(t => t.Module == TransactionModule.Sales).ToList();
@@ -225,7 +228,26 @@
                     </select>
                 </div>
 
-                <div class="col-md-4 col-sm-8">
+                <div class="col-md-2 col-sm-6">
+                    <select name="conversionStatus" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">-- حالة التحويل --</option>
+                        <option value="Unconverted" selected="@(selectedConvStatus == DocumentConversionStatus.Unconverted)">غير محول</option>
+                        <option value="PartiallyConverted" selected="@(selectedConvStatus == DocumentConversionStatus.PartiallyConverted)">محول جزئياً</option>
+                        <option value="FullyConverted" selected="@(selectedConvStatus == DocumentConversionStatus.FullyConverted)">مكتمل / محول بالكامل</option>
+                    </select>
+                </div>
+
+                <div class="col-md-2 col-sm-6">
+                    <select name="currencyId" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">-- كل العملات --</option>
+                        @foreach (var c in currencies)
+                        {
+                            <option value="@c.Id" selected="@(selectedCurrencyId == (int)c.Id)">@c.Code - @c.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-2 col-sm-8">
                     <div class="input-group input-group-sm">
                         <input type="text" name="searchTerm" class="form-control" placeholder="بحث برقم المستند أو الطرف أو القيد..." value="@searchTerm" />
                         <button type="submit" class="btn btn-primary">
@@ -234,9 +256,9 @@
                     </div>
                 </div>
 
-                <div class="col-md-3 col-sm-4 text-end">
-                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm w-100" title="مسح التصفية والبحث">
-                        <i class="fa-solid fa-filter-circle-xmark me-1"></i> مسح التصفية
+                <div class="col-md-1 col-sm-4 text-end">
+                    <a asp-action="Index" asp-route-module="@selectedModule" class="btn btn-outline-secondary btn-sm w-100" title="مسح التصفية والبحث">
+                        <i class="fa-solid fa-filter-circle-xmark"></i>
                     </a>
                 </div>
             </form>
@@ -277,13 +299,19 @@
                                 <td class="font-monospace fw-bold text-primary">
                                     <a asp-action="Details" asp-route-id="@doc.Id" class="text-decoration-none">@doc.DocumentNumber</a>
                                 </td>
-                                <td>@doc.DocumentDate.ToString("yyyy-MM-dd")</td>
+                                <td>@SystemFormat.FormatDate(doc.DocumentDate)</td>
                                 <td>
                                     <span class="fw-semibold">@doc.TransactionTypeName</span>
                                     <span class="badge bg-light text-muted border ms-1 small">@doc.TransactionTypeCode</span>
                                 </td>
                                 <td>@(string.IsNullOrWhiteSpace(doc.PartyName) ? "-" : doc.PartyName)</td>
-                                <td class="text-end fw-bold text-dark font-monospace">@doc.TotalAmountNet.ToString("N2")</td>
+                                <td class="text-end fw-bold text-dark font-monospace">
+                                    @SystemFormat.FormatAmount(doc.TotalAmountNet)
+                                    @if (!string.IsNullOrEmpty(doc.CurrencyCode))
+                                    {
+                                        <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.7rem;">@doc.CurrencyCode</span>
+                                    }
+                                </td>
                                 <td class="text-center">
                                     @if (doc.Status == DocumentStatus.Posted)
                                     {

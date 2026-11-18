@@ -1,4 +1,4 @@
-@model ERP.Domain.Entities.JournalEntryHeader
+﻿@model ERP.Domain.Entities.JournalEntryHeader
 @using ERP.Domain.Enums
 @{
     ViewData["Title"] = $"تعديل قيد يومية: {Model.EntryNumber}";
@@ -513,7 +513,7 @@
                 id: @Model.Id,
                 rowVersion: '@Convert.ToBase64String(Model.RowVersion)',
                 entryNumber: '@Model.EntryNumber',
-                entryDate: '@Model.EntryDate.ToString("yyyy-MM-dd")',
+                entryDate: '@SystemFormat.FormatDate(Model.EntryDate)',
                 branchId: @Model.BranchId,
                 fiscalYearId: @Model.FiscalYearId,
                 currencyId: @(currencies.FirstOrDefault()?.Id ?? 1),

@@ -247,4 +247,62 @@ namespace ERP.Application.DTOs.Reports
         public InventoryReportFilterDto Filter { get; set; } = new();
         public List<StockDiscrepancyItemDto> Items { get; set; } = new();
     }
+
+    public class ItemAvailabilityItemDto
+    {
+        public int ItemId { get; set; }
+        public string ItemCode { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public int BranchId { get; set; }
+        public string BranchName { get; set; } = string.Empty;
+        public int WarehouseId { get; set; }
+        public string WarehouseName { get; set; } = string.Empty;
+        public string UnitName { get; set; } = string.Empty;
+        public decimal InStock { get; set; }
+        public decimal Committed { get; set; }
+        public decimal Ordered { get; set; }
+        public decimal Available => InStock - Committed;
+        public decimal ProjectedAvailable => InStock - Committed + Ordered;
+    }
+
+    public class ItemAvailabilityReportDto
+    {
+        public InventoryReportFilterDto Filter { get; set; } = new();
+        public List<ItemAvailabilityItemDto> Items { get; set; } = new();
+        public decimal TotalInStock => Items.Sum(x => x.InStock);
+        public decimal TotalCommitted => Items.Sum(x => x.Committed);
+        public decimal TotalOrdered => Items.Sum(x => x.Ordered);
+        public decimal TotalAvailable => Items.Sum(x => x.Available);
+    }
+
+    public class ItemAvailabilityDocLineDto
+    {
+        public int DocumentId { get; set; }
+        public string DocumentNumber { get; set; } = string.Empty;
+        public DateTime DocumentDate { get; set; }
+        public DateTime? DueDate { get; set; }
+        public string TransactionTypeName { get; set; } = string.Empty;
+        public string BranchName { get; set; } = string.Empty;
+        public string WarehouseName { get; set; } = string.Empty;
+        public string PartyName { get; set; } = string.Empty;
+        public decimal OriginalQuantity { get; set; }
+        public decimal ConvertedQuantity { get; set; }
+        public decimal RemainingQuantity { get; set; }
+        public bool CanViewDocument { get; set; }
+    }
+
+    public class ItemAvailabilityDetailsDto
+    {
+        public int ItemId { get; set; }
+        public string ItemCode { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public string UnitName { get; set; } = string.Empty;
+        public decimal InStock { get; set; }
+        public decimal Committed { get; set; }
+        public decimal Ordered { get; set; }
+        public decimal Available => InStock - Committed;
+        public decimal ProjectedAvailable => InStock - Committed + Ordered;
+        public List<ItemAvailabilityDocLineDto> Commitments { get; set; } = new();
+        public List<ItemAvailabilityDocLineDto> IncomingOrders { get; set; } = new();
+    }
 }

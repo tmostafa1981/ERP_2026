@@ -350,6 +350,57 @@ namespace ERP.Web.Controllers
                 summary = res.Summary
             });
         }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RecalculateItem(int itemId, int warehouseId, int branchId)
+        {
+            if (itemId <= 0 || warehouseId <= 0 || branchId <= 0)
+                return Json(new { success = false, message = "بيانات الصنف أو المخزن أو الفرع غير صالحة." });
+
+            if (!_currentUser.HasAllBranches && branchId != _currentUser.BranchId)
+            {
+                bool hasBranch = await _context.UserBranches.AnyAsync(ub => ub.UserId == _currentUser.UserId && ub.BranchId == branchId);
+                if (!hasBranch)
+                    return Json(new { success = false, message = "ليس لديك صلاحية على هذا الفرع." });
+            }
+
+            var res = await _costingService.RecalculateItemMovingAverageAsync(itemId, warehouseId, branchId, _currentUser.UserId ?? "admin");
+            return Json(new
+            {
+                success = res.Success,
+                message = res.Message,
+                summary = res.Summary
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RecalculateAll(int? fiscalYearId, int? branchId)
+        {
+            if (!_currentUser.HasAllBranches)
+            {
+                if (branchId.HasValue && branchId.Value > 0 && branchId.Value != _currentUser.BranchId)
+                {
+                    bool hasBranch = await _context.UserBranches.AnyAsync(ub => ub.UserId == _currentUser.UserId && ub.BranchId == branchId.Value);
+                    if (!hasBranch)
+                        return Json(new { success = false, message = "ليس لديك صلاحية على هذا الفرع." });
+                }
+                else if (!branchId.HasValue)
+                {
+                    branchId = _currentUser.BranchId;
+                }
+            }
+
+            int? targetFyId = fiscalYearId ?? (_currentUser.FiscalYearId > 0 ? _currentUser.FiscalYearId : null);
+            var res = await _costingService.RecalculateCompanyMovingAverageAsync(targetFyId, branchId, _currentUser.UserId ?? "admin");
+            return Json(new
+            {
+                success = res.Success,
+                message = res.Message,
+                summary = res.Summary
+            });
+        }
         #endregion
 
         #region Lookups Helper
@@ -362,6 +413,15 @@ namespace ERP.Web.Controllers
             }
             var branches = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName", branchId);
+
+            var fiscalYears = await _context.FiscalYears.AsNoTracking()
+                .Where(f => f.IsActive)
+                .OrderByDescending(f => f.StartDate)
+                .ToListAsync();
+            int? activeFyId = _currentUser.FiscalYearId > 0
+                ? _currentUser.FiscalYearId
+                : fiscalYears.FirstOrDefault(f => !f.IsClosed)?.Id;
+            ViewBag.FiscalYears = new SelectList(fiscalYears, "Id", "Name", activeFyId);
 
             var whQuery = _context.Warehouses.AsNoTracking().Where(w => w.IsActive);
             if (branchId.HasValue && branchId.Value > 0)

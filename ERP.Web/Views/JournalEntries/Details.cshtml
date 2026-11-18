@@ -1,4 +1,4 @@
-@model ERP.Domain.Entities.JournalEntryHeader
+﻿@model ERP.Domain.Entities.JournalEntryHeader
 @using ERP.Domain.Enums
 @{
     ViewData["Title"] = "قيد يومية رقم: " + Model.EntryNumber;
@@ -82,7 +82,7 @@
             <div class="row g-3 mb-4 bg-light p-3 rounded">
                 <div class="col-md-3 col-6">
                     <label class="text-muted small d-block">تاريخ القيد:</label>
-                    <span class="fw-bold">@Model.EntryDate.ToString("yyyy-MM-dd")</span>
+                    <span class="fw-bold">@SystemFormat.FormatDate(Model.EntryDate)</span>
                 </div>
                 <div class="col-md-3 col-6">
                     <label class="text-muted small d-block">الرقم المرجعي:</label>
@@ -203,8 +203,8 @@
                     <tfoot class="table-light fw-bold fs-6">
                         <tr>
                             <td colspan="4" class="text-end">الإجمالي العام (Total Local):</td>
-                            <td class="text-end text-primary font-monospace">@Model.TotalDebitLocal.ToString("N2")</td>
-                            <td class="text-end text-danger font-monospace">@Model.TotalCreditLocal.ToString("N2")</td>
+                            <td class="text-end text-primary font-monospace">@SystemFormat.FormatAmount(Model.TotalDebitLocal)</td>
+                            <td class="text-end text-danger font-monospace">@SystemFormat.FormatAmount(Model.TotalCreditLocal)</td>
                             <td colspan="@(showCostCenter ? 3 : 2)" class="text-center">
                                 @if (Model.TotalDebitLocal == Model.TotalCreditLocal)
                                 {

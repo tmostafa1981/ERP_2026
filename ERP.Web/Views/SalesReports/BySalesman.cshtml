@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.SalesBySalesmanReportDto
+﻿@model ERP.Application.DTOs.Reports.SalesBySalesmanReportDto
 @{
     ViewData["Title"] = "تقرير المبيعات حسب المندوب";
     Layout = "_Layout";
@@ -116,9 +116,9 @@
                                         <td class="text-start fw-bold">@row.SalesmanName</td>
                                         <td>@row.BranchName</td>
                                         <td><span class="badge bg-primary-subtle text-primary border">@row.InvoiceCount</span></td>
-                                        <td class="font-monospace text-end">@row.TotalSales.ToString("N2")</td>
-                                        <td class="font-monospace text-end text-danger">@row.TotalReturns.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold text-success table-success">@row.NetSales.ToString("N2")</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.TotalSales)</td>
+                                        <td class="font-monospace text-end text-danger">@SystemFormat.FormatAmount(row.TotalReturns)</td>
+                                        <td class="font-monospace text-end fw-bold text-success table-success">@SystemFormat.FormatAmount(row.NetSales)</td>
                                     </tr>
                                 }
                             }
@@ -129,7 +129,7 @@
                                 <td>@Model.Items.Sum(x => x.InvoiceCount)</td>
                                 <td class="font-monospace text-end">@Model.Items.Sum(x => x.TotalSales).ToString("N2")</td>
                                 <td class="font-monospace text-end text-danger">@Model.Items.Sum(x => x.TotalReturns).ToString("N2")</td>
-                                <td class="font-monospace text-end text-success table-success fs-6">@Model.GrandNetSales.ToString("N2")</td>
+                                <td class="font-monospace text-end text-success table-success fs-6">@SystemFormat.FormatAmount(Model.GrandNetSales)</td>
                             </tr>
                         </tfoot>
                     </table>

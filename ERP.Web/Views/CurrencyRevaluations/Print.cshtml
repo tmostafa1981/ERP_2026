@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Revaluation.RevaluationDetailsDto
+﻿@model ERP.Application.DTOs.Revaluation.RevaluationDetailsDto
 @using ERP.Domain.Enums
 @{
     Layout = null;
@@ -73,7 +73,7 @@
         </div>
         <div class="text-start">
             <div>رقم العملية: <strong>@Model.RevaluationNumber</strong></div>
-            <div>تاريخ التقييم: <strong>@Model.RevaluationDate.ToString("yyyy/MM/dd")</strong></div>
+            <div>تاريخ التقييم: <strong>@SystemFormat.FormatDate(Model.RevaluationDate)</strong></div>
         </div>
     </div>
 
@@ -104,20 +104,20 @@
         <div class="col-4">
             <div class="p-2 border rounded text-center bg-light">
                 <div class="text-muted small">إجمالي أرباح التقييم</div>
-                <div class="fw-bold text-success fs-5">+@Model.TotalGain.ToString("N2") ج.م</div>
+                <div class="fw-bold text-success fs-5">+@SystemFormat.FormatAmount(Model.TotalGain) ج.م</div>
             </div>
         </div>
         <div class="col-4">
             <div class="p-2 border rounded text-center bg-light">
                 <div class="text-muted small">إجمالي خسائر التقييم</div>
-                <div class="fw-bold text-danger fs-5">-@Model.TotalLoss.ToString("N2") ج.م</div>
+                <div class="fw-bold text-danger fs-5">-@SystemFormat.FormatAmount(Model.TotalLoss) ج.م</div>
             </div>
         </div>
         <div class="col-4">
             <div class="p-2 border rounded text-center bg-light">
                 <div class="text-muted small">صافي فرق التقييم</div>
                 <div class="fw-bold @(Model.NetDifference >= 0 ? "text-success" : "text-danger") fs-5">
-                    @(Model.NetDifference >= 0 ? "+" : "")@Model.NetDifference.ToString("N2") ج.م
+                    @(Model.NetDifference >= 0 ? "+" : "")@SystemFormat.FormatAmount(Model.NetDifference) ج.م
                 </div>
             </div>
         </div>
@@ -151,12 +151,12 @@
                     <td>@l.SourceName</td>
                     <td>@l.BranchName</td>
                     <td class="text-center">@l.CurrencyCode</td>
-                    <td class="text-end font-monospace">@l.ForeignBalance.ToString("N4")</td>
-                    <td class="text-end font-monospace">@l.CarryingLocalAmount.ToString("N4")</td>
+                    <td class="text-end font-monospace">@SystemFormat.FormatCost(l.ForeignBalance)</td>
+                    <td class="text-end font-monospace">@SystemFormat.FormatCost(l.CarryingLocalAmount)</td>
                     <td class="text-end font-monospace">@l.ExchangeRate.ToString("N6")</td>
-                    <td class="text-end font-monospace">@l.RevaluedLocalAmount.ToString("N4")</td>
+                    <td class="text-end font-monospace">@SystemFormat.FormatCost(l.RevaluedLocalAmount)</td>
                     <td class="text-end font-monospace fw-bold @(l.DifferenceType == RevaluationDifferenceType.Gain ? "text-success" : (l.DifferenceType == RevaluationDifferenceType.Loss ? "text-danger" : ""))">
-                        @(l.DifferenceType == RevaluationDifferenceType.Gain ? "+" : (l.DifferenceType == RevaluationDifferenceType.Loss ? "-" : ""))@l.DifferenceAmount.ToString("N4")
+                        @(l.DifferenceType == RevaluationDifferenceType.Gain ? "+" : (l.DifferenceType == RevaluationDifferenceType.Loss ? "-" : ""))@SystemFormat.FormatCost(l.DifferenceAmount)
                     </td>
                     <td class="text-center">
                         @(l.DifferenceType == RevaluationDifferenceType.Gain ? "ربح" : (l.DifferenceType == RevaluationDifferenceType.Loss ? "خسارة" : "—"))
@@ -169,7 +169,7 @@
                 <td colspan="6" class="text-end">الإجمالي:</td>
                 <td colspan="4"></td>
                 <td class="text-end font-monospace @(Model.NetDifference >= 0 ? "text-success" : "text-danger")">
-                    @(Model.NetDifference >= 0 ? "+" : "")@Model.NetDifference.ToString("N2")
+                    @(Model.NetDifference >= 0 ? "+" : "")@SystemFormat.FormatAmount(Model.NetDifference)
                 </td>
                 <td class="text-center">
                     @(Model.NetDifference >= 0 ? "صافي ربح" : "صافي خسارة")

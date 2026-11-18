@@ -129,6 +129,7 @@ builder.Services.AddScoped<ERP.Application.Interfaces.IFixedAssetCategoryService
 builder.Services.AddScoped<ERP.Application.Interfaces.IFixedAssetService, ERP.Infrastructure.Services.FixedAssetService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IAssetDepreciationService, ERP.Infrastructure.Services.AssetDepreciationService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IFixedAssetReportService, ERP.Infrastructure.Services.FixedAssetReportService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.ISystemFormatService, ERP.Infrastructure.Services.SystemFormatService>();
 
 var app = builder.Build();
 

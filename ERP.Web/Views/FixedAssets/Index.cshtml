@@ -1,4 +1,4 @@
-@model List<ERP.Application.DTOs.FixedAssets.FixedAssetListDto>
+﻿@model List<ERP.Application.DTOs.FixedAssets.FixedAssetListDto>
 @{
     ViewData["Title"] = "سجل الأصول الثابتة";
     var filter = ViewBag.Filter as ERP.Application.DTOs.FixedAssets.FixedAssetFilterDto ?? new();
@@ -213,9 +213,9 @@
                                         }
                                         <span class="badge @badgeClass">@a.StatusName</span>
                                     </td>
-                                    <td class="fw-bold">@a.CurrentCostLocal.ToString("N2")</td>
-                                    <td class="text-warning">@a.CurrentAccumulatedDepreciation.ToString("N2")</td>
-                                    <td class="fw-bold text-primary">@a.CurrentBookValue.ToString("N2")</td>
+                                    <td class="fw-bold">@SystemFormat.FormatAmount(a.CurrentCostLocal)</td>
+                                    <td class="text-warning">@SystemFormat.FormatAmount(a.CurrentAccumulatedDepreciation)</td>
+                                    <td class="fw-bold text-primary">@SystemFormat.FormatAmount(a.CurrentBookValue)</td>
                                     <td>
                                         <span class="small badge bg-secondary">@a.DepreciationMethodName</span>
                                     </td>

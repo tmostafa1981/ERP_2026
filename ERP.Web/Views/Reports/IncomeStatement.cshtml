@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.IncomeStatementDto
+﻿@model ERP.Application.DTOs.Reports.IncomeStatementDto
 @using ERP.Application.DTOs.Reports
 @{
     ViewData["Title"] = "قائمة الدخل - الأرباح والخسائر";
@@ -152,7 +152,7 @@
                         <span>الفرع: <strong>@Model.BranchName</strong></span> | 
                         <span>السنة المالية: <strong>@Model.FiscalYearName</strong></span> |
                         @if (!string.IsNullOrEmpty(Model.CurrencyCode)) { <span>العملة المحددة: <strong>@Model.CurrencyCode</strong> | </span> }
-                        <span>الفترة من: <strong>@(Model.DateFrom?.ToString("yyyy-MM-dd") ?? "البداية")</strong> إلى: <strong>@(Model.DateTo?.ToString("yyyy-MM-dd") ?? "الآن")</strong></span>
+                        <span>الفترة من: <strong>@SystemFormat.FormatDate(Model.DateFrom, "البداية")</strong> إلى: <strong>@SystemFormat.FormatDate(Model.DateTo, "الآن")</strong></span>
                     </div>
                 </div>
                 <div class="text-end">
@@ -160,7 +160,7 @@
                         <i class="fa-solid @(Model.NetIncome >= 0 ? "fa-arrow-trend-up" : "fa-arrow-trend-down") me-1"></i>
                         @(Model.NetIncome >= 0 ? "صافي ربح الفترة: " : "صافي خسارة الفترة: ") @Math.Abs(Model.NetIncome).ToString("N2")
                     </span>
-                    <div class="small text-muted mt-1">تاريخ الاستخراج: @DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
+                    <div class="small text-muted mt-1">تاريخ الاستخراج: @SystemFormat.FormatDateTime(DateTime.Now)</div>
                 </div>
             </div>
         </div>
@@ -171,8 +171,8 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm p-3 border-start border-success border-4 bg-white">
                     <div class="text-muted small fw-bold">إجمالي الإيرادات (Revenues)</div>
-                    <div class="fs-4 fw-bold text-success dir-ltr text-end mt-1">@Model.TotalRevenues.ToString("N2")</div>
-                    <div class="small text-muted">تشغيلي: @Model.TotalOperatingRevenues.ToString("N2")</div>
+                    <div class="fs-4 fw-bold text-success dir-ltr text-end mt-1">@SystemFormat.FormatAmount(Model.TotalRevenues)</div>
+                    <div class="small text-muted">تشغيلي: @SystemFormat.FormatAmount(Model.TotalOperatingRevenues)</div>
                 </div>
             </div>
 
@@ -181,7 +181,7 @@
                 <div class="card border-0 shadow-sm p-3 border-start border-primary border-4 bg-white">
                     <div class="text-muted small fw-bold">مجمل الربح (Gross Profit)</div>
                     <div class="fs-4 fw-bold @(Model.GrossProfit >= 0 ? "text-primary" : "text-danger") dir-ltr text-end mt-1">
-                        @Model.GrossProfit.ToString("N2")
+                        @SystemFormat.FormatAmount(Model.GrossProfit)
                     </div>
                     <div class="small text-muted">هامش مجمل الربح: @Model.GrossProfitMargin.ToString("N1")%</div>
                 </div>
@@ -191,8 +191,8 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm p-3 border-start border-warning border-4 bg-white">
                     <div class="text-muted small fw-bold">المصروفات التشغيلية (Opex)</div>
-                    <div class="fs-4 fw-bold text-warning dir-ltr text-end mt-1">@Model.TotalOperatingExpenses.ToString("N2")</div>
-                    <div class="small text-muted">عمومية وإدارية: @Model.TotalGeneralAndAdminExpenses.ToString("N2")</div>
+                    <div class="fs-4 fw-bold text-warning dir-ltr text-end mt-1">@SystemFormat.FormatAmount(Model.TotalOperatingExpenses)</div>
+                    <div class="small text-muted">عمومية وإدارية: @SystemFormat.FormatAmount(Model.TotalGeneralAndAdminExpenses)</div>
                 </div>
             </div>
 
@@ -201,7 +201,7 @@
                 <div class="card border-0 shadow-sm p-3 border-start @(Model.NetIncome >= 0 ? "border-success" : "border-danger") border-4 bg-white">
                     <div class="text-muted small fw-bold">صافي نتيجة الفترة (Net Income)</div>
                     <div class="fs-4 fw-bold @(Model.NetIncome >= 0 ? "text-success" : "text-danger") dir-ltr text-end mt-1">
-                        @Model.NetIncome.ToString("N2")
+                        @SystemFormat.FormatAmount(Model.NetIncome)
                     </div>
                     <div class="small text-muted">هامش صافي الربح: @Model.NetProfitMargin.ToString("N1")%</div>
                 </div>
@@ -250,7 +250,7 @@
                                         </a>
                                     </td>
                                     <td>@item.LocalizedAccountName</td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                     <td class="text-center text-muted">@item.PercentageOfRevenue.ToString("N1")%</td>
                                 </tr>
@@ -258,7 +258,7 @@
                         }
                         <tr class="table-success fw-bold">
                             <td colspan="3" class="text-end pe-4">إجمالي الإيرادات (Total Revenues)</td>
-                            <td class="text-end dir-ltr fs-6">@Model.TotalRevenues.ToString("N2")</td>
+                            <td class="text-end dir-ltr fs-6">@SystemFormat.FormatAmount(Model.TotalRevenues)</td>
                             <td class="text-center">100.0%</td>
                         </tr>
 
@@ -290,7 +290,7 @@
                                         </a>
                                     </td>
                                     <td>@item.LocalizedAccountName</td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                     <td class="text-center text-muted">@item.PercentageOfRevenue.ToString("N1")%</td>
                                 </tr>
@@ -298,7 +298,7 @@
                         }
                         <tr class="table-secondary fw-bold">
                             <td colspan="3" class="text-end pe-4">إجمالي تكلفة المبيعات (Total Cost of Sales)</td>
-                            <td class="text-end dir-ltr fs-6">@Model.TotalCostOfSales.ToString("N2")</td>
+                            <td class="text-end dir-ltr fs-6">@SystemFormat.FormatAmount(Model.TotalCostOfSales)</td>
                             <td class="text-center">@(Model.TotalRevenues > 0 ? ((Model.TotalCostOfSales / Model.TotalRevenues) * 100m).ToString("N1") + "%" : "-")</td>
                         </tr>
 
@@ -308,7 +308,7 @@
                                 <i class="fa-solid fa-scale-balanced me-2"></i>مجمل الربح / الخسارة (Gross Profit / Loss)
                             </td>
                             <td class="text-end dir-ltr fs-5 @(Model.GrossProfit >= 0 ? "text-primary" : "text-danger")">
-                                @Model.GrossProfit.ToString("N2")
+                                @SystemFormat.FormatAmount(Model.GrossProfit)
                             </td>
                             <td class="text-center fs-6">@Model.GrossProfitMargin.ToString("N1")%</td>
                         </tr>
@@ -344,7 +344,7 @@
                                         <span class="badge bg-light text-secondary border me-1">@item.Section</span>
                                         @item.LocalizedAccountName
                                     </td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                     <td class="text-center text-muted">@item.PercentageOfRevenue.ToString("N1")%</td>
                                 </tr>
@@ -352,7 +352,7 @@
                         }
                         <tr class="table-warning fw-bold">
                             <td colspan="3" class="text-end pe-4">إجمالي المصروفات التشغيلية (Total Operating Expenses)</td>
-                            <td class="text-end dir-ltr fs-6">@Model.TotalOperatingExpenses.ToString("N2")</td>
+                            <td class="text-end dir-ltr fs-6">@SystemFormat.FormatAmount(Model.TotalOperatingExpenses)</td>
                             <td class="text-center">@(Model.TotalRevenues > 0 ? ((Model.TotalOperatingExpenses / Model.TotalRevenues) * 100m).ToString("N1") + "%" : "-")</td>
                         </tr>
 
@@ -362,7 +362,7 @@
                                 <i class="fa-solid fa-chart-pie me-2"></i>صافي الربح / الخسارة التشغيلي (Operating Income / EBIT)
                             </td>
                             <td class="text-end dir-ltr fs-5 @(Model.OperatingIncome >= 0 ? "text-success" : "text-danger")">
-                                @Model.OperatingIncome.ToString("N2")
+                                @SystemFormat.FormatAmount(Model.OperatingIncome)
                             </td>
                             <td class="text-center fs-6">@Model.OperatingMargin.ToString("N1")%</td>
                         </tr>
@@ -387,7 +387,7 @@
                                         </a>
                                     </td>
                                     <td>@item.LocalizedAccountName</td>
-                                    <td class="text-end dir-ltr">@item.AmountLocal.ToString("N2")</td>
+                                    <td class="text-end dir-ltr">@SystemFormat.FormatAmount(item.AmountLocal)</td>
                                     <td class="text-end text-muted">-</td>
                                     <td class="text-center text-muted">@item.PercentageOfRevenue.ToString("N1")%</td>
                                 </tr>
@@ -400,7 +400,7 @@
                                 <i class="fa-solid fa-trophy me-2 text-warning"></i>صافي نتيجة النشاط للفترة (Net Profit / Loss for Period)
                             </td>
                             <td class="text-end dir-ltr py-3 @(Model.NetIncome >= 0 ? "text-success" : "text-danger")">
-                                @Model.NetIncome.ToString("N2")
+                                @SystemFormat.FormatAmount(Model.NetIncome)
                             </td>
                             <td class="text-center py-3">@Model.NetProfitMargin.ToString("N1")%</td>
                         </tr>

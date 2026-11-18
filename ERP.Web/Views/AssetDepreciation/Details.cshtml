@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.FixedAssets.DepreciationRunDetailsDto
+﻿@model ERP.Application.DTOs.FixedAssets.DepreciationRunDetailsDto
 @{
     ViewData["Title"] = "تفاصيل عملية الإهلاك: " + Model.RunNumber;
 }
@@ -18,7 +18,7 @@
                 }
                 <span class="badge @badgeClass fs-6">@Model.StatusName</span>
             </div>
-            <p class="text-muted small mb-0 mt-1">تاريخ التشغيل: <span class="fw-bold">@Model.RunDate.ToString("yyyy-MM-dd")</span> | الفترة: <span class="fw-bold">@Model.FiscalYearName - @Model.FiscalPeriodName</span></p>
+            <p class="text-muted small mb-0 mt-1">تاريخ التشغيل: <span class="fw-bold">@SystemFormat.FormatDate(Model.RunDate)</span> | الفترة: <span class="fw-bold">@Model.FiscalYearName - @Model.FiscalPeriodName</span></p>
         </div>
         <div class="d-flex gap-2">
             @if (Model.Status == ERP.Domain.Enums.DepreciationRunStatus.Draft)
@@ -64,7 +64,7 @@
             <div class="card border-0 shadow-sm bg-light">
                 <div class="card-body py-3">
                     <div class="text-muted small">إجمالي قيمة الإهلاك المحسوب</div>
-                    <h4 class="mb-0 fw-bold text-success">@Model.TotalDepreciationAmount.ToString("N2")</h4>
+                    <h4 class="mb-0 fw-bold text-success">@SystemFormat.FormatAmount(Model.TotalDepreciationAmount)</h4>
                     <div class="small text-muted mt-1">المبلغ المرحل للأستاذ العام</div>
                 </div>
             </div>
@@ -166,11 +166,11 @@
                                 <td class="text-start">@line.AssetName</td>
                                 <td>@line.BranchName</td>
                                 <td class="small text-muted">@(line.CostCenterName ?? "—")</td>
-                                <td>@line.AssetCostAtRun.ToString("N2")</td>
-                                <td class="text-muted">@line.PriorAccumulatedDepreciation.ToString("N2")</td>
-                                <td class="table-success fw-bold text-success">@line.DepreciationAmount.ToString("N2")</td>
-                                <td class="text-warning">@line.PostAccumulatedDepreciation.ToString("N2")</td>
-                                <td class="fw-bold text-primary">@line.BookValueAfter.ToString("N2")</td>
+                                <td>@SystemFormat.FormatAmount(line.AssetCostAtRun)</td>
+                                <td class="text-muted">@SystemFormat.FormatAmount(line.PriorAccumulatedDepreciation)</td>
+                                <td class="table-success fw-bold text-success">@SystemFormat.FormatAmount(line.DepreciationAmount)</td>
+                                <td class="text-warning">@SystemFormat.FormatAmount(line.PostAccumulatedDepreciation)</td>
+                                <td class="fw-bold text-primary">@SystemFormat.FormatAmount(line.BookValueAfter)</td>
                                 <td class="small text-muted">@line.ExpenseAccountCode</td>
                                 <td class="small text-muted">@line.AccumulatedAccountCode</td>
                             </tr>
@@ -179,7 +179,7 @@
                     <tfoot class="table-light fw-bold">
                         <tr>
                             <td colspan="7" class="text-end">الإجمالي:</td>
-                            <td class="table-success text-success fs-6">@Model.TotalDepreciationAmount.ToString("N2")</td>
+                            <td class="table-success text-success fs-6">@SystemFormat.FormatAmount(Model.TotalDepreciationAmount)</td>
                             <td colspan="4"></td>
                         </tr>
                     </tfoot>

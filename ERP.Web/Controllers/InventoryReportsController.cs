@@ -294,5 +294,34 @@ namespace ERP.Web.Controllers
 
             return View(report);
         }
+
+        [HttpGet]
+        [HasPermission("Inventory.ReservedAndAvailable.View,Inventory.StockBalances.View,Reports.InventoryReports.View,Reports.GeneralReports.View")]
+        public async Task<IActionResult> ItemAvailability(InventoryReportFilterDto filter)
+        {
+            await PopulateViewBagsAsync(filter);
+            bool isRequested = Request.Query.ContainsKey("submitted");
+            ViewBag.IsRequested = isRequested;
+            ViewBag.Filter = filter;
+
+            var report = isRequested
+                ? await _inventoryReportService.GetItemAvailabilityReportAsync(filter)
+                : new ItemAvailabilityReportDto { Filter = filter };
+
+            return View(report);
+        }
+
+        [HttpGet]
+        [HasPermission("Inventory.ReservedAndAvailable.View,Inventory.StockBalances.View,Reports.InventoryReports.View,Reports.GeneralReports.View")]
+        public async Task<IActionResult> GetItemAvailabilityDetailsApi(int itemId, int? branchId, int? warehouseId)
+        {
+            var details = await _inventoryReportService.GetItemAvailabilityDetailsAsync(itemId, branchId, warehouseId);
+            if (details == null)
+            {
+                return Json(new { success = false, message = "الصنف غير موجود." });
+            }
+
+            return Json(new { success = true, data = details });
+        }
     }
 }

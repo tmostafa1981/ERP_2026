@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.PurchaseReceiptTrackingReportDto
+﻿@model ERP.Application.DTOs.Reports.PurchaseReceiptTrackingReportDto
 @{
     ViewData["Title"] = "متابعة الكميات المستلمة مقارنة بالمشتريات";
     Layout = "_Layout";
@@ -42,13 +42,13 @@
             <form method="get" asp-action="ReceiptTracking">
                 <input type="hidden" name="submitted" value="true" />
                 <div class="row g-2 align-items-end">
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold mb-1">الفرع</label>
                         <select name="BranchId" id="branchSelect" class="form-select form-select-sm" asp-items="ViewBag.Branches">
                             <option value="">-- كل الفروع --</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold mb-1">المورد</label>
                         <div class="erp-lookup-picker" 
                              data-type="vendor" 
@@ -58,6 +58,15 @@
                              data-placeholder="-- كافة الموردين (بحث بالكود / الاسم) --"
                              data-branch-selector="#branchSelect">
                         </div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">حالة التحويل</label>
+                        <select name="ConversionStatus" class="form-select form-select-sm">
+                            <option value="">-- الكل --</option>
+                            <option value="@((int)ERP.Domain.Enums.DocumentConversionStatus.Unconverted)" selected="@(Model.Filter.ConversionStatus == ERP.Domain.Enums.DocumentConversionStatus.Unconverted)">غير محول / معلق</option>
+                            <option value="@((int)ERP.Domain.Enums.DocumentConversionStatus.PartiallyConverted)" selected="@(Model.Filter.ConversionStatus == ERP.Domain.Enums.DocumentConversionStatus.PartiallyConverted)">محول جزئياً</option>
+                            <option value="@((int)ERP.Domain.Enums.DocumentConversionStatus.FullyConverted)" selected="@(Model.Filter.ConversionStatus == ERP.Domain.Enums.DocumentConversionStatus.FullyConverted)">مكتمل التحويل</option>
+                        </select>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-bold mb-1">من تاريخ</label>
@@ -121,7 +130,7 @@
                                 {
                                     <tr>
                                         <td class="font-monospace text-primary fw-bold">@row.DocumentNumber</td>
-                                        <td class="font-monospace">@row.DocumentDate.ToString("yyyy/MM/dd")</td>
+                                        <td class="font-monospace">@SystemFormat.FormatDate(row.DocumentDate)</td>
                                         <td class="text-start fw-bold">@row.VendorName</td>
                                         <td>@row.BranchName</td>
                                         <td class="text-start">@row.ItemName</td>

@@ -1,4 +1,4 @@
-@model ERP.Application.DTOs.Reports.ReturnsAndAdjustmentsReportDto
+﻿@model ERP.Application.DTOs.Reports.ReturnsAndAdjustmentsReportDto
 @{
     ViewData["Title"] = "تقرير المرتجعات والتسويات المخزنية";
     Layout = "_Layout";
@@ -95,7 +95,7 @@
             <div class="col-md-6">
                 <div class="card border-0 shadow-sm bg-info bg-opacity-10 text-info p-3 text-center">
                     <span class="small fw-bold">إجمالي القيمة التقديرية (EGP)</span>
-                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@Model.TotalValue.ToString("N2")</h4>
+                    <h4 class="fw-bold mb-0 mt-1 font-monospace">@SystemFormat.FormatAmount(Model.TotalValue)</h4>
                 </div>
             </div>
         </div>
@@ -132,14 +132,14 @@
                                 {
                                     <tr>
                                         <td class="font-monospace text-primary fw-bold">@row.DocumentNumber</td>
-                                        <td class="font-monospace">@row.DocumentDate.ToString("yyyy/MM/dd")</td>
+                                        <td class="font-monospace">@SystemFormat.FormatDate(row.DocumentDate)</td>
                                         <td><span class="badge bg-warning-subtle text-dark border">@row.MovementType</span></td>
                                         <td>@row.WarehouseName</td>
                                         <td class="font-monospace text-muted">@row.ItemCode</td>
                                         <td class="text-start fw-bold">@row.ItemName</td>
                                         <td class="font-monospace fw-bold text-primary">@row.Quantity.ToString("G29")</td>
-                                        <td class="font-monospace text-end">@row.UnitPrice.ToString("N2")</td>
-                                        <td class="font-monospace text-end fw-bold">@row.TotalValue.ToString("N2")</td>
+                                        <td class="font-monospace text-end">@SystemFormat.FormatAmount(row.UnitPrice)</td>
+                                        <td class="font-monospace text-end fw-bold">@SystemFormat.FormatAmount(row.TotalValue)</td>
                                         <td class="text-start small text-muted">@row.Notes</td>
                                     </tr>
                                 }
@@ -150,7 +150,7 @@
                                 <td colspan="6" class="text-center">الإجمالي</td>
                                 <td class="font-monospace text-primary">@Model.TotalQuantity.ToString("G29")</td>
                                 <td>-</td>
-                                <td class="font-monospace text-end fs-6">@Model.TotalValue.ToString("N2")</td>
+                                <td class="font-monospace text-end fs-6">@SystemFormat.FormatAmount(Model.TotalValue)</td>
                                 <td>-</td>
                             </tr>
                         </tfoot>

@@ -1,0 +1,459 @@
+@model ERP.Application.DTOs.Reports.ItemAvailabilityReportDto
+@{
+    ViewData["Title"] = "استعلام توفر الصنف (الرصيد والمحجوز والوارد والمتاح)";
+    bool isRequested = ViewBag.IsRequested ?? false;
+}
+
+<div class="container-fluid px-4 py-3">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 d-print-none">
+        <div>
+            <h4 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-cubes-stacked text-primary me-2"></i> استعلام توفر الصنف (الرصيد والمحجوز والوارد والمتاح)
+            </h4>
+            <span class="text-muted small">استعلام تفصيلي حسب الفرع والمخزن وصلاحيات المستخدم — اضغط على أي صنف لعرض تفاصيل المحجوزين وأوامر الشراء الواردة</span>
+        </div>
+        <div class="d-flex gap-2">
+            @if (isRequested && Model.Items.Any())
+            {
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="window.print()">
+                    <i class="fa-solid fa-print me-1"></i> طباعة
+                </button>
+                <button type="button" class="btn btn-success btn-sm fw-bold" onclick="exportTableToExcel('availabilityTable', 'استعلام_توفر_الصنف')">
+                    <i class="fa-solid fa-file-excel me-1"></i> تصدير Excel
+                </button>
+            }
+            <a asp-action="Index" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="fa-solid fa-list me-1"></i> فهرس تقارير المخازن
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter Card -->
+    <div class="card shadow-sm border-0 mb-4 d-print-none">
+        <div class="card-body p-3 bg-light rounded">
+            <form method="get" asp-action="ItemAvailability" id="availabilityFilterForm">
+                <input type="hidden" name="submitted" value="true" />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">الفرع</label>
+                        <select name="BranchId" id="branchSelect" class="form-select form-select-sm" asp-items="ViewBag.Branches">
+                            <option value="">-- كل الفروع المتاحة --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">المخزن</label>
+                        <select name="WarehouseId" id="warehouseSelect" class="form-select form-select-sm" asp-items="ViewBag.Warehouses">
+                            <option value="">-- كل المستودعات --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold mb-1">الصنف (اختياري)</label>
+                        <div class="erp-lookup-picker"
+                             data-type="item"
+                             data-input-name="ItemId"
+                             data-value="@Model.Filter.ItemId"
+                             data-text="@ViewBag.SelectedItemDisplay"
+                             data-placeholder="-- اختر الصنف (كود / اسم / باركود) أو اتركه فارغاً للكل --"
+                             data-warehouse-selector="#warehouseSelect"
+                             data-extra-filters='{"inventoryOnly": true}'>
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">المجموعة</label>
+                        <select name="ItemGroupId" class="form-select form-select-sm" asp-items="ViewBag.ItemGroups">
+                            <option value="">-- كل المجموعات --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
+                            <i class="fa-solid fa-magnifying-glass me-1"></i> استعلام
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    @if (!isRequested)
+    {
+        <div class="alert alert-info text-center py-5 shadow-sm border-0">
+            <i class="fa-solid fa-cubes-stacked fa-3x text-primary mb-3 d-block"></i>
+            <h5 class="fw-bold">حدد الفرع والمخزن أو اختر الصنف ثم اضغط "استعلام"</h5>
+            <p class="text-muted mb-0 small">سيظهر الرصيد الفعلي بالمخزن، الكميات المحجوزة، الشغل الوارد بأوامر الشراء، والكمية المتاحة، مع إمكانية الضغط على الصنف لعرض التفاصيل.</p>
+        </div>
+    }
+    else if (!Model.Items.Any())
+    {
+        <div class="alert alert-warning text-center py-4 shadow-sm border-0">
+            <i class="fa-solid fa-inbox fa-2x mb-2 d-block"></i>
+            لا توجد بيانات مطابقة للفلاتر المحددة أو لا توجد صلاحية لعرض هذا الفرع.
+        </div>
+    }
+    else
+    {
+        <!-- Summary Cards -->
+        <div class="row g-3 mb-3 d-print-none">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-primary-subtle">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted fw-bold">الرصيد بالمخزن (In Stock)</div>
+                        <div class="fs-5 fw-bold text-primary dir-ltr text-end">@SystemFormat.FormatQuantity(Model.TotalInStock)</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-warning-subtle">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted fw-bold">المحجوز (Committed)</div>
+                        <div class="fs-5 fw-bold text-warning-emphasis dir-ltr text-end">@SystemFormat.FormatQuantity(Model.TotalCommitted)</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-info-subtle">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted fw-bold">وارد بالطريق (Ordered)</div>
+                        <div class="fs-5 fw-bold text-info-emphasis dir-ltr text-end">@SystemFormat.FormatQuantity(Model.TotalOrdered)</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm @(Model.TotalAvailable < 0 ? "bg-danger-subtle" : "bg-success-subtle")">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted fw-bold">المتاح (Available)</div>
+                        <div class="fs-5 fw-bold @(Model.TotalAvailable < 0 ? "text-danger" : "text-success") dir-ltr text-end">@SystemFormat.FormatQuantity(Model.TotalAvailable)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Table -->
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+                <span class="fw-bold small text-dark"><i class="fa-solid fa-table me-1 text-primary"></i> نتائج الاستعلام (@Model.Items.Count سطر)</span>
+                <span class="text-muted small d-print-none"><i class="fa-solid fa-hand-pointer me-1 text-warning"></i> اضغط على أي سطر لعرض تفاصيل المحجوزين وأوامر الشراء الواردة</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm align-middle mb-0" id="availabilityTable">
+                    <thead class="table-dark text-center small">
+                        <tr>
+                            <th style="width: 45px;">#</th>
+                            <th style="width: 150px;">كود الصنف (Item No.)</th>
+                            <th>وصف الصنف (Item Description)</th>
+                            <th>الفرع</th>
+                            <th>المخزن</th>
+                            <th style="width: 75px;">الوحدة</th>
+                            <th class="text-end" style="width: 115px;">الرصيد (In Stock)</th>
+                            <th class="text-end" style="width: 115px;">المحجوز (Committed)</th>
+                            <th class="text-end" style="width: 115px;">وارد بالطريق (Ordered)</th>
+                            <th class="text-end" style="width: 115px;">المتاح (Available)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        @{ int rowNo = 1; }
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr class="availability-row"
+                                style="cursor: pointer;"
+                                onclick="openAvailabilityDetails(@item.ItemId, @item.BranchId, @item.WarehouseId)"
+                                title="اضغط لعرض تفاصيل الحجوزات وأوامر الشراء الواردة">
+                                <td class="text-center text-muted">@(rowNo++)</td>
+                                <td class="font-monospace fw-bold text-primary">
+                                    <i class="fa-solid fa-arrow-right text-warning me-1 d-print-none"></i>@item.ItemCode
+                                </td>
+                                <td class="fw-semibold text-dark">@item.ItemName</td>
+                                <td>@item.BranchName</td>
+                                <td>@item.WarehouseName</td>
+                                <td class="text-center text-muted">@item.UnitName</td>
+                                <td class="text-end font-monospace dir-ltr fw-bold">@SystemFormat.FormatQuantity(item.InStock)</td>
+                                <td class="text-end font-monospace dir-ltr @(item.Committed > 0 ? "text-warning-emphasis fw-bold" : "text-muted")">
+                                    @(item.Committed == 0 ? "-" : SystemFormat.FormatQuantity(item.Committed))
+                                </td>
+                                <td class="text-end font-monospace dir-ltr @(item.Ordered > 0 ? "text-info-emphasis fw-bold" : "text-muted")">
+                                    @(item.Ordered == 0 ? "-" : SystemFormat.FormatQuantity(item.Ordered))
+                                </td>
+                                <td class="text-end font-monospace dir-ltr fw-bold @(item.Available < 0 ? "text-danger" : "text-success")">
+                                    @SystemFormat.FormatQuantity(item.Available)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot class="table-light fw-bold small">
+                        <tr>
+                            <td colspan="6" class="text-end">الإجمالي الكلي:</td>
+                            <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatQuantity(Model.TotalInStock)</td>
+                            <td class="text-end font-monospace dir-ltr text-warning-emphasis">@SystemFormat.FormatQuantity(Model.TotalCommitted)</td>
+                            <td class="text-end font-monospace dir-ltr text-info-emphasis">@SystemFormat.FormatQuantity(Model.TotalOrdered)</td>
+                            <td class="text-end font-monospace dir-ltr @(Model.TotalAvailable < 0 ? "text-danger" : "text-success")">@SystemFormat.FormatQuantity(Model.TotalAvailable)</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Drill-Down Details Modal -->
+<div class="modal fade" id="itemAvailabilityModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow border-0">
+            <div class="modal-header bg-primary text-white py-2">
+                <h6 class="modal-title fw-bold">
+                    <i class="fa-solid fa-boxes-stacked me-2"></i>
+                    تفاصيل الحجوزات والوارد بالطريق: <span id="modalItemTitle" class="ms-1"></span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div id="modalLoading" class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <div class="small text-muted mt-2">جاري تحميل التفاصيل...</div>
+                </div>
+                <div id="modalError" class="alert alert-danger d-none"></div>
+
+                <div id="modalContent" class="d-none">
+                    <!-- Summary Strip -->
+                    <div class="row g-2 mb-3 text-center">
+                        <div class="col">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="small text-muted">الرصيد بالمخزن</div>
+                                <div class="fw-bold fs-6 text-primary dir-ltr" id="mInStock">0.00</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="small text-muted">المحجوز</div>
+                                <div class="fw-bold fs-6 text-warning-emphasis dir-ltr" id="mCommitted">0.00</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="small text-muted">وارد بالطريق</div>
+                                <div class="fw-bold fs-6 text-info-emphasis dir-ltr" id="mOrdered">0.00</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="small text-muted">المتاح حالياً</div>
+                                <div class="fw-bold fs-6 dir-ltr" id="mAvailable">0.00</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="small text-muted">المتاح المتوقع (+ الوارد)</div>
+                                <div class="fw-bold fs-6 text-success dir-ltr" id="mProjected">0.00</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 1: Committed (Who reserved & dates) -->
+                    <div class="card border-warning-subtle mb-3">
+                        <div class="card-header bg-warning-subtle py-2 fw-bold small text-dark d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-lock me-1 text-warning-emphasis"></i> تفاصيل المحجوزات (من قام بالحجز وتواريخ الحجز)</span>
+                            <span class="badge bg-warning text-dark" id="mCommitCount">0</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered table-hover mb-0 small align-middle">
+                                <thead class="table-light text-center">
+                                    <tr>
+                                        <th>رقم المستند</th>
+                                        <th>نوع الحركة</th>
+                                        <th>العميل / الجهة الحاجزة</th>
+                                        <th>تاريخ الحجز</th>
+                                        <th>تاريخ التسليم / الاستحقاق</th>
+                                        <th>الفرع / المخزن</th>
+                                        <th class="text-end">الكمية الأصلية</th>
+                                        <th class="text-end">المنفذة</th>
+                                        <th class="text-end">المحجوز المتبقي</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="mCommitBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Section 2: Incoming Purchase Orders -->
+                    <div class="card border-info-subtle">
+                        <div class="card-header bg-info-subtle py-2 fw-bold small text-dark d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-truck-fast me-1 text-info-emphasis"></i> الشغل الوارد بالطريق (أوامر الشراء المفتوحة وتواريخها)</span>
+                            <span class="badge bg-info text-dark" id="mOrderCount">0</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered table-hover mb-0 small align-middle">
+                                <thead class="table-light text-center">
+                                    <tr>
+                                        <th>رقم أمر الشراء</th>
+                                        <th>نوع الحركة</th>
+                                        <th>المورد</th>
+                                        <th>تاريخ أمر الشراء</th>
+                                        <th>تاريخ التوريد المتوقع</th>
+                                        <th>الفرع / المخزن</th>
+                                        <th class="text-end">الكمية المطلوبة</th>
+                                        <th class="text-end">المستلمة</th>
+                                        <th class="text-end">المتبقي بالطريق</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="mOrderBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إغلاق</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Cascading Warehouses by Branch
+        document.getElementById('branchSelect')?.addEventListener('change', async function () {
+            const branchId = this.value;
+            const whSelect = document.getElementById('warehouseSelect');
+            if (!whSelect) return;
+
+            whSelect.innerHTML = '<option value="">-- جاري التحميل... --</option>';
+            try {
+                const res = await fetch(`/InventoryReports/GetWarehousesByBranch?branchId=${branchId}`);
+                const data = await res.json();
+                whSelect.innerHTML = '<option value="">-- كل المستودعات --</option>';
+                data.forEach(w => {
+                    const opt = document.createElement('option');
+                    opt.value = w.id;
+                    opt.textContent = w.name;
+                    whSelect.appendChild(opt);
+                });
+            } catch (e) {
+                whSelect.innerHTML = '<option value="">-- كل المستودعات --</option>';
+            }
+        });
+
+        let availabilityModal = null;
+
+        async function openAvailabilityDetails(itemId, branchId, warehouseId) {
+            const modalEl = document.getElementById('itemAvailabilityModal');
+            if (!availabilityModal) {
+                availabilityModal = new bootstrap.Modal(modalEl);
+            }
+
+            document.getElementById('modalItemTitle').textContent = '...';
+            document.getElementById('modalLoading').classList.remove('d-none');
+            document.getElementById('modalError').classList.add('d-none');
+            document.getElementById('modalContent').classList.add('d-none');
+            availabilityModal.show();
+
+            try {
+                const params = new URLSearchParams({ itemId });
+                if (branchId && branchId > 0) params.set('branchId', branchId);
+                if (warehouseId && warehouseId > 0) params.set('warehouseId', warehouseId);
+
+                const res = await fetch(`/InventoryReports/GetItemAvailabilityDetailsApi?${params.toString()}`);
+                const json = await res.json();
+                document.getElementById('modalLoading').classList.add('d-none');
+
+                if (!json.success || !json.data) {
+                    const errEl = document.getElementById('modalError');
+                    errEl.textContent = json.message || 'تعذر تحميل تفاصيل الصنف.';
+                    errEl.classList.remove('d-none');
+                    return;
+                }
+
+                const d = json.data;
+                document.getElementById('modalItemTitle').textContent = `${d.itemCode} - ${d.itemName} (${d.unitName || ''})`;
+                document.getElementById('mInStock').textContent = formatNum(d.inStock);
+                document.getElementById('mCommitted').textContent = formatNum(d.committed);
+                document.getElementById('mOrdered').textContent = formatNum(d.ordered);
+
+                const mAvail = document.getElementById('mAvailable');
+                mAvail.textContent = formatNum(d.available);
+                mAvail.className = `fw-bold fs-6 dir-ltr ${d.available < 0 ? 'text-danger' : 'text-success'}`;
+
+                document.getElementById('mProjected').textContent = formatNum(d.projectedAvailable);
+
+                const commitments = d.commitments || [];
+                const incoming = d.incomingOrders || [];
+                document.getElementById('mCommitCount').textContent = commitments.length;
+                document.getElementById('mOrderCount').textContent = incoming.length;
+
+                renderDocRows('mCommitBody', commitments, 'لا توجد حجوزات أو أوامر بيع مفتوحة لهذا الصنف.');
+                renderDocRows('mOrderBody', incoming, 'لا توجد أوامر شراء قادمة بالطريق لهذا الصنف.');
+
+                document.getElementById('modalContent').classList.remove('d-none');
+            } catch (err) {
+                document.getElementById('modalLoading').classList.add('d-none');
+                const errEl = document.getElementById('modalError');
+                errEl.textContent = 'حدث خطأ أثناء الاتصال بالسيرفر.';
+                errEl.classList.remove('d-none');
+            }
+        }
+
+        function renderDocRows(tbodyId, rows, emptyMsg) {
+            const tbody = document.getElementById(tbodyId);
+            tbody.innerHTML = '';
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-3">${emptyMsg}</td></tr>`;
+                return;
+            }
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const docLink = r.canViewDocument
+                    ? `<a href="/Documents/Details/${r.documentId}" target="_blank" class="fw-bold font-monospace text-decoration-none">${escapeHtml(r.documentNumber)} <i class="fa-solid fa-up-right-from-square ms-1 small"></i></a>`
+                    : `<span class="fw-bold font-monospace">${escapeHtml(r.documentNumber)}</span>`;
+
+                tr.innerHTML = `
+                    <td class="text-center">${docLink}</td>
+                    <td>${escapeHtml(r.transactionTypeName)}</td>
+                    <td class="fw-semibold">${escapeHtml(r.partyName)}</td>
+                    <td class="text-center font-monospace">${formatDate(r.documentDate)}</td>
+                    <td class="text-center font-monospace">${r.dueDate ? formatDate(r.dueDate) : '-'}</td>
+                    <td>${escapeHtml(r.branchName)} / ${escapeHtml(r.warehouseName)}</td>
+                    <td class="text-end font-monospace dir-ltr">${formatNum(r.originalQuantity)}</td>
+                    <td class="text-end font-monospace dir-ltr text-muted">${formatNum(r.convertedQuantity)}</td>
+                    <td class="text-end font-monospace dir-ltr fw-bold text-primary">${formatNum(r.remainingQuantity)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function formatNum(val) {
+            return window.ErpFormat ? window.ErpFormat.formatQuantity(val) : Number(val || 0).toFixed(5);
+        }
+
+        function formatDate(iso) {
+            if (!iso) return '-';
+            return window.ErpFormat ? window.ErpFormat.formatDate(iso) : String(iso).slice(0, 10);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function exportTableToExcel(tableId, filename) {
+            var table = document.getElementById(tableId);
+            if (!table) return;
+            var html = table.outerHTML;
+            var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = filename + '_' + new Date().toISOString().slice(0, 10) + '.xls';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+    </script>
+}
+
+<style>
+    .dir-ltr { direction: ltr; }
+    .availability-row:hover { background-color: #f0f7ff !important; }
+    @@media print {
+        .d-print-none { display: none !important; }
+        .erp-sidebar, .erp-topbar, .erp-footer { display: none !important; }
+        .erp-main { margin: 0 !important; padding: 0 !important; }
+    }
+</style>
