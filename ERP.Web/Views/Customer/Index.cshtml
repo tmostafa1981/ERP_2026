@@ -623,20 +623,40 @@
                                         @foreach (var curr in orderedCurrencies)
                                         {
                                             var isCore4 = preferredOrder.Any(p => p.Equals(curr.Code, StringComparison.OrdinalIgnoreCase));
+                                            var matchedCat = categories.FirstOrDefault(cat =>
+                                                (cat.Code != null && (cat.Code.StartsWith(curr.Code + "-", StringComparison.OrdinalIgnoreCase) || cat.Code.StartsWith(curr.Code + "_", StringComparison.OrdinalIgnoreCase) || cat.Code.Equals(curr.Code, StringComparison.OrdinalIgnoreCase))) ||
+                                                (cat.NameAr != null && (cat.NameAr.Contains(curr.NameAr ?? "", StringComparison.OrdinalIgnoreCase) ||
+                                                    (curr.Code == "EGP" && cat.NameAr.Contains("مصر")) ||
+                                                    (curr.Code == "USD" && cat.NameAr.Contains("دولار")) ||
+                                                    (curr.Code == "EUR" && cat.NameAr.Contains("يورو")) ||
+                                                    (curr.Code == "CNY" && cat.NameAr.Contains("يوان")))));
                                             <div class="col-md-3 col-6">
-                                                <div class="form-check border rounded bg-white px-2 py-1 d-flex align-items-center gap-2 @(isCore4 ? "border-primary-subtle" : "")">
-                                                    <input class="form-check-input m-0 cust-multi-curr-chk"
-                                                           type="checkbox"
-                                                           name="selectedCustomerCurrencyIds"
-                                                           value="@curr.Id"
-                                                           data-code="@curr.Code"
-                                                           data-name-ar="@curr.NameAr"
-                                                           id="chkCustCurr_@curr.Id"
-                                                           onchange="updateMultiCurrencyNamePreview()" />
-                                                    <label class="form-check-label small fw-bold w-100" for="chkCustCurr_@curr.Id" style="cursor:pointer; font-size: 12px;">
-                                                        <span class="badge bg-primary bg-opacity-10 text-primary me-1">@curr.Code</span>
-                                                        @curr.NameAr
-                                                    </label>
+                                                <div class="border rounded bg-white px-2 py-1 @(isCore4 ? "border-primary-subtle" : "")">
+                                                    <div class="form-check d-flex align-items-center gap-2 m-0">
+                                                        <input class="form-check-input m-0 cust-multi-curr-chk"
+                                                               type="checkbox"
+                                                               name="selectedCustomerCurrencyIds"
+                                                               value="@curr.Id"
+                                                               data-code="@curr.Code"
+                                                               data-name-ar="@curr.NameAr"
+                                                               id="chkCustCurr_@curr.Id"
+                                                               onchange="toggleCurrencyCategorySelect(@curr.Id, this.checked); updateMultiCurrencyNamePreview()" />
+                                                        <label class="form-check-label small fw-bold w-100" for="chkCustCurr_@curr.Id" style="cursor:pointer; font-size: 12px;">
+                                                            <span class="badge bg-primary bg-opacity-10 text-primary me-1">@curr.Code</span>
+                                                            @curr.NameAr
+                                                        </label>
+                                                    </div>
+                                                    <select name="customerCurrencyCategoryMap[@curr.Id]"
+                                                            id="custCurrCat_@curr.Id"
+                                                            class="form-select form-select-sm mt-1 cust-curr-cat-select d-none"
+                                                            style="font-size: 11px;"
+                                                            disabled>
+                                                        <option value="">-- فئة تلقائية للعملة --</option>
+                                                        @foreach (var cat in categories)
+                                                        {
+                                                            <option value="@cat.Id" selected="@(matchedCat != null && matchedCat.Id == cat.Id)">@cat.Code - @cat.LocalizedName</option>
+                                                        }
+                                                    </select>
                                                 </div>
                                             </div>
                                         }
@@ -1190,16 +1210,31 @@
         'GBP': { ar: 'جنيه إسترليني', en: 'GBP' }
     };
 
+    function toggleCurrencyCategorySelect(currId, isChecked) {
+        var sel = document.getElementById('custCurrCat_' + currId);
+        if (!sel) return;
+        if (isChecked) {
+            sel.classList.remove('d-none');
+            sel.disabled = false;
+        } else {
+            sel.classList.add('d-none');
+            sel.disabled = true;
+        }
+    }
+
     function selectAllCustomerCurrencies(checkAll) {
         var coreCodes = ['EGP', 'USD', 'EUR', 'CNY'];
         $('.cust-multi-curr-chk').each(function () {
             var code = $(this).data('code');
+            var currId = $(this).val();
             if (checkAll) {
                 if (coreCodes.indexOf(code) !== -1) {
                     $(this).prop('checked', true);
+                    toggleCurrencyCategorySelect(currId, true);
                 }
             } else {
                 $(this).prop('checked', false);
+                toggleCurrencyCategorySelect(currId, false);
             }
         });
         updateMultiCurrencyNamePreview();

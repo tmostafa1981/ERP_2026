@@ -29,6 +29,13 @@ namespace ERP.Application.Interfaces
 
         public int? LinkedVendorCategoryId { get; set; }
         public int? LinkedVendorFinancialAccountId { get; set; }
+
+        /// <summary>
+        /// Optional explicit CategoryId per CurrencyId (Key: CurrencyId, Value: CustomerCategoryId).
+        /// When omitted for a currency, the service auto-matches the category for that currency.
+        /// </summary>
+        public Dictionary<int, int>? CustomerCurrencyCategoryMap { get; set; }
+        public Dictionary<int, int>? VendorCurrencyCategoryMap { get; set; }
     }
 
     public class CreateCustomerGroupResultDto

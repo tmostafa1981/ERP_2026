@@ -185,6 +185,7 @@ namespace ERP.Web.Controllers
             Customer model,
             bool? isManualCode = null,
             List<int>? selectedCustomerCurrencyIds = null,
+            Dictionary<int, int>? customerCurrencyCategoryMap = null,
             bool createLinkedVendor = false,
             List<int>? selectedVendorCurrencyIds = null,
             int? linkedVendorCategoryId = null,
@@ -230,7 +231,8 @@ namespace ERP.Web.Controllers
                     CreateLinkedVendor = createLinkedVendor,
                     VendorCurrencyIds = selectedVendorCurrencyIds ?? new List<int>(),
                     LinkedVendorCategoryId = linkedVendorCategoryId,
-                    LinkedVendorFinancialAccountId = linkedVendorFinancialAccountId
+                    LinkedVendorFinancialAccountId = linkedVendorFinancialAccountId,
+                    CustomerCurrencyCategoryMap = customerCurrencyCategoryMap
                 };
 
                 var groupRes = await _partyGroupService.CreateCustomerGroupAsync(groupReq);

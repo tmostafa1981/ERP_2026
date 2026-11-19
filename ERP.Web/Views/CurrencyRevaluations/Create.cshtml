@@ -70,10 +70,10 @@
             <a asp-action="Index" class="btn btn-erp-outline btn-sm">
                 <i class="fa-solid fa-arrow-right me-1"></i> العودة للسجل
             </a>
-            <button type="button" class="btn btn-primary btn-sm px-3" :disabled="loading || previewData.lines.length === 0 || hasMissingRates" @@click="submitRevaluation(true)">
+            <button type="button" class="btn btn-primary btn-sm px-3" :disabled="loading || selectedLines.length === 0 || hasMissingRates" @@click="submitRevaluation(true)">
                 <i class="fa-solid fa-check-double me-1"></i> اعتماد وترحيل القيد المحاسبي
             </button>
-            <button type="button" class="btn btn-outline-secondary btn-sm px-3" :disabled="loading || previewData.lines.length === 0" @@click="submitRevaluation(false)">
+            <button type="button" class="btn btn-outline-secondary btn-sm px-3" :disabled="loading || selectedLines.length === 0" @@click="submitRevaluation(false)">
                 <i class="fa-regular fa-floppy-disk me-1"></i> حفظ كمسودة
             </button>
         </div>
@@ -249,6 +249,7 @@
                 <div class="d-flex align-items-center gap-2">
                     <span class="fw-bold small text-dark"><i class="fa-solid fa-table-list text-primary me-1"></i> جدول تفاصيل الأرصدة المعاد تقييمها</span>
                     <span class="badge bg-primary text-white">{{ filteredLines.length }} رصيد</span>
+                    <span class="badge bg-success text-white">محدد: {{ selectedLines.length }} / {{ previewData.lines.length }}</span>
                 </div>
 
                 <!-- Grid Search & Filters -->
@@ -278,6 +279,9 @@
                     <table class="table table-hover table-striped align-middle mb-0 text-nowrap table-reval">
                         <thead class="sticky-top">
                             <tr>
+                                <th class="text-center" style="width: 36px;">
+                                    <input type="checkbox" class="form-check-input" :checked="allFilteredSelected" @@change="toggleSelectAllFiltered" title="تحديد / إلغاء تحديد الكل" />
+                                </th>
                                 <th class="text-center" style="width: 40px;">#</th>
                                 <th>نوع الحساب</th>
                                 <th>كود الحساب/الطرف</th>
@@ -294,7 +298,10 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="(line, idx) in filteredLines" :key="idx" :class="{ 'table-danger': !line.hasValidRate }">
+                            <tr v-for="(line, idx) in filteredLines" :key="idx" :class="{ 'table-danger': !line.hasValidRate, 'opacity-50': !line.selected }">
+                                <td class="text-center">
+                                    <input type="checkbox" class="form-check-input" v-model="line.selected" />
+                                </td>
                                 <td class="text-center text-muted small">{{ idx + 1 }}</td>
                                 <td>
                                     <span v-if="line.sourceType === 1" class="badge bg-primary-subtle text-primary border border-primary-subtle">عميل</span>
@@ -339,17 +346,17 @@
                         </tbody>
                         <tfoot class="table-light fw-bold">
                             <tr>
-                                <td colspan="6" class="text-end">الإجماليات:</td>
+                                <td colspan="7" class="text-end">إجماليات المحدد ({{ selectedLines.length }}):</td>
                                 <td class="text-end font-monospace">—</td>
                                 <td class="text-end font-monospace">{{ formatNumber(sumCarryingLocal) }}</td>
                                 <td colspan="2"></td>
                                 <td class="text-end font-monospace">{{ formatNumber(sumRevaluedLocal) }}</td>
-                                <td class="text-end font-monospace" :class="previewData.netDifference >= 0 ? 'text-success' : 'text-danger'">
-                                    {{ previewData.netDifference >= 0 ? '+' : '' }}{{ formatNumber(previewData.netDifference) }}
+                                <td class="text-end font-monospace" :class="selectedNetDifference >= 0 ? 'text-success' : 'text-danger'">
+                                    {{ selectedNetDifference >= 0 ? '+' : '' }}{{ formatNumber(selectedNetDifference) }}
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge" :class="previewData.netDifference >= 0 ? 'bg-success' : 'bg-danger'">
-                                        {{ previewData.netDifference >= 0 ? 'صافي ربح' : 'صافي خسارة' }}
+                                    <span class="badge" :class="selectedNetDifference >= 0 ? 'bg-success' : 'bg-danger'">
+                                        {{ selectedNetDifference >= 0 ? 'صافي ربح' : 'صافي خسارة' }}
                                     </span>
                                 </td>
                             </tr>
@@ -422,7 +429,18 @@
                 return document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
             }
 
-            const hasMissingRates = computed(() => previewData.value.hasMissingRates || previewData.value.lines.some(l => !l.hasValidRate));
+            const selectedLines = computed(() => previewData.value.lines.filter(l => l.selected));
+
+            const hasMissingRates = computed(() => selectedLines.value.some(l => !l.hasValidRate));
+
+            const allFilteredSelected = computed(() => {
+                return filteredLines.value.length > 0 && filteredLines.value.every(l => l.selected);
+            });
+
+            function toggleSelectAllFiltered(e) {
+                const checked = e.target.checked;
+                filteredLines.value.forEach(l => { l.selected = checked; });
+            }
 
             const distinctCurrencies = computed(() => {
                 const set = new Set();
@@ -450,11 +468,19 @@
             });
 
             const sumCarryingLocal = computed(() => {
-                return filteredLines.value.reduce((acc, l) => acc + (l.carryingLocalAmount || 0), 0);
+                return filteredLines.value.filter(l => l.selected).reduce((acc, l) => acc + (l.carryingLocalAmount || 0), 0);
             });
 
             const sumRevaluedLocal = computed(() => {
-                return filteredLines.value.reduce((acc, l) => acc + (l.revaluedLocalAmount || 0), 0);
+                return filteredLines.value.filter(l => l.selected).reduce((acc, l) => acc + (l.revaluedLocalAmount || 0), 0);
+            });
+
+            const selectedNetDifference = computed(() => {
+                return selectedLines.value.reduce((acc, l) => {
+                    if (l.differenceType === 1) return acc + (l.differenceAmount || 0);
+                    if (l.differenceType === 2) return acc - (l.differenceAmount || 0);
+                    return acc;
+                }, 0);
             });
 
             function formatNumber(val) {
@@ -489,6 +515,9 @@
                     });
                     const res = await resp.json();
                     if (res.success) {
+                        if (Array.isArray(res.lines)) {
+                            res.lines.forEach(l => { l.selected = true; });
+                        }
                         previewData.value = res;
                         loadedOnce.value = true;
                         if (res.lines.length === 0) {
@@ -505,6 +534,10 @@
             }
 
             async function submitRevaluation(autoPost) {
+                if (selectedLines.value.length === 0) {
+                    Swal.fire('تنبيه', 'يرجى تحديد حساب واحد على الأقل من الشبكة لإعادة التقييم.', 'warning');
+                    return;
+                }
                 if (hasMissingRates.value) {
                     Swal.fire('تنبيه', 'لا يمكن حفظ التقييم لوجود عملات أجنبية ليس لها سعر صرف صالح مسجل.', 'error');
                     return;
@@ -541,7 +574,7 @@
                         unrealizedLossAccountId: form.value.lossAccountId,
                         notes: form.value.notes,
                         autoPost: autoPost,
-                        lines: previewData.value.lines
+                        lines: selectedLines.value
                     };
 
                     const resp = await fetch('@Url.Action("Create")', {
@@ -601,11 +634,15 @@
                 gridSearch,
                 filterType,
                 filterCurrency,
+                selectedLines,
                 hasMissingRates,
+                allFilteredSelected,
+                toggleSelectAllFiltered,
                 distinctCurrencies,
                 filteredLines,
                 sumCarryingLocal,
                 sumRevaluedLocal,
+                selectedNetDifference,
                 formatNumber,
                 formatRate,
                 loadBalances,

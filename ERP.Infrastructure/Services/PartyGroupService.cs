@@ -428,17 +428,52 @@ namespace ERP.Infrastructure.Services
                     _context.PartyGroups.Add(partyGroup);
                     await _context.SaveChangesAsync();
 
+                    var allCustCategories = await _context.CustomerCategories
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .Include(c => c.ControlAccount)
+                        .Where(c => c.BranchId == baseCust.BranchId && c.IsActive)
+                        .ToListAsync();
+                    var baseCustCat = allCustCategories.FirstOrDefault(c => c.Id == custCategoryId);
+                    string? baseCustSuffix = ExtractCategorySuffix(baseCustCat?.Code);
+
                     var createdCustomers = new List<Customer>();
                     foreach (var cfg in custConfigs)
                     {
+                        var currObj = cfg.CurrencyId.HasValue ? currencyDict.GetValueOrDefault(cfg.CurrencyId.Value) : null;
+                        int resolvedCatId = custCategoryId;
+                        int? resolvedAccId = custFinancialAccId;
+
+                        if (cfg.CurrencyId.HasValue && currObj != null)
+                        {
+                            CustomerCategory? matchedCat = null;
+                            if (request.CustomerCurrencyCategoryMap != null &&
+                                request.CustomerCurrencyCategoryMap.TryGetValue(cfg.CurrencyId.Value, out int explicitCatId) &&
+                                explicitCatId > 0)
+                            {
+                                matchedCat = allCustCategories.FirstOrDefault(c => c.Id == explicitCatId);
+                            }
+
+                            matchedCat ??= MatchCustomerCategoryForCurrency(allCustCategories, currObj, baseCustSuffix);
+
+                            if (matchedCat != null)
+                            {
+                                resolvedCatId = matchedCat.Id;
+                                if (matchedCat.Id != custCategoryId && matchedCat.ControlAccountId.HasValue && matchedCat.ControlAccountId.Value > 0)
+                                {
+                                    resolvedAccId = matchedCat.ControlAccountId.Value;
+                                }
+                            }
+                        }
+
                         var customerRecord = new Customer
                         {
                             BranchId = baseCust.BranchId,
                             Code = cfg.Code,
                             NameAr = cfg.NameAr,
                             NameEn = cfg.NameEn,
-                            CustomerCategoryId = custCategoryId,
-                            FinancialAccountId = custFinancialAccId,
+                            CustomerCategoryId = resolvedCatId,
+                            FinancialAccountId = resolvedAccId,
                             SalesmanId = baseCust.SalesmanId,
                             CurrencyId = cfg.CurrencyId,
                             PartyGroupId = partyGroup.Id,
@@ -461,17 +496,54 @@ namespace ERP.Infrastructure.Services
                         createdCustomers.Add(customerRecord);
                     }
 
+                    var allVendCategories = request.CreateLinkedVendor
+                        ? await _context.VendorCategories
+                            .IgnoreQueryFilters()
+                            .AsNoTracking()
+                            .Include(c => c.ControlAccount)
+                            .Where(c => c.BranchId == baseCust.BranchId && c.IsActive)
+                            .ToListAsync()
+                        : new List<VendorCategory>();
+                    var baseVendCat = allVendCategories.FirstOrDefault(c => c.Id == vendCategoryId);
+                    string? baseVendSuffix = ExtractCategorySuffix(baseVendCat?.Code);
+
                     var createdVendors = new List<Vendor>();
                     foreach (var cfg in vendConfigs)
                     {
+                        var currObj = cfg.CurrencyId.HasValue ? currencyDict.GetValueOrDefault(cfg.CurrencyId.Value) : null;
+                        int resolvedVendCatId = vendCategoryId;
+                        int? resolvedVendAccId = vendFinancialAccId;
+
+                        if (cfg.CurrencyId.HasValue && currObj != null && allVendCategories.Any())
+                        {
+                            VendorCategory? matchedVCat = null;
+                            if (request.VendorCurrencyCategoryMap != null &&
+                                request.VendorCurrencyCategoryMap.TryGetValue(cfg.CurrencyId.Value, out int explicitVCatId) &&
+                                explicitVCatId > 0)
+                            {
+                                matchedVCat = allVendCategories.FirstOrDefault(c => c.Id == explicitVCatId);
+                            }
+
+                            matchedVCat ??= MatchVendorCategoryForCurrency(allVendCategories, currObj, baseVendSuffix);
+
+                            if (matchedVCat != null)
+                            {
+                                resolvedVendCatId = matchedVCat.Id;
+                                if (matchedVCat.Id != vendCategoryId && matchedVCat.ControlAccountId.HasValue && matchedVCat.ControlAccountId.Value > 0)
+                                {
+                                    resolvedVendAccId = matchedVCat.ControlAccountId.Value;
+                                }
+                            }
+                        }
+
                         var vendorRecord = new Vendor
                         {
                             BranchId = baseCust.BranchId,
                             Code = cfg.Code,
                             NameAr = cfg.NameAr,
                             NameEn = cfg.NameEn,
-                            VendorCategoryId = vendCategoryId,
-                            FinancialAccountId = vendFinancialAccId,
+                            VendorCategoryId = resolvedVendCatId,
+                            FinancialAccountId = resolvedVendAccId,
                             CurrencyId = cfg.CurrencyId,
                             PartyGroupId = partyGroup.Id,
                             Address = baseCust.Address,
@@ -1411,6 +1483,97 @@ namespace ERP.Infrastructure.Services
             if (partyType.Trim().Equals("All", StringComparison.OrdinalIgnoreCase))
                 return "All";
             return "Customer";
+        }
+
+        private static string? ExtractCategorySuffix(string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return null;
+            int idx = code.IndexOf('-');
+            if (idx < 0) idx = code.IndexOf('_');
+            return idx >= 0 && idx < code.Length - 1 ? code.Substring(idx + 1).Trim() : null;
+        }
+
+        private static int ScoreCategoryForCurrency(string? catCode, string? catNameAr, string? catNameEn, int? controlAccCurrencyId, Currency currency, string? preferredSuffix)
+        {
+            int score = 0;
+            if (controlAccCurrencyId.HasValue && controlAccCurrencyId.Value == currency.Id)
+                score += 100;
+
+            string code = (catCode ?? "").Trim();
+            string currCode = (currency.Code ?? "").Trim();
+            string nameAr = catNameAr ?? "";
+            string nameEn = catNameEn ?? "";
+
+            if (!string.IsNullOrEmpty(currCode))
+            {
+                if (code.Equals(currCode, StringComparison.OrdinalIgnoreCase) ||
+                    code.StartsWith(currCode + "-", StringComparison.OrdinalIgnoreCase) ||
+                    code.StartsWith(currCode + "_", StringComparison.OrdinalIgnoreCase))
+                {
+                    score += 50;
+                }
+                else if (code.Contains(currCode, StringComparison.OrdinalIgnoreCase) ||
+                         nameEn.Contains(currCode, StringComparison.OrdinalIgnoreCase) ||
+                         nameAr.Contains(currCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    score += 30;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(currency.NameAr))
+            {
+                var firstWord = currency.NameAr.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                if (nameAr.Contains(currency.NameAr, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(firstWord) && firstWord.Length >= 3 && nameAr.Contains(firstWord, StringComparison.OrdinalIgnoreCase)))
+                {
+                    score += 25;
+                }
+            }
+
+            // Extra check for common Arabic currency keywords (مصري / دولار / يورو / يوان / ريال / درهم)
+            if (currCode.Equals("EGP", StringComparison.OrdinalIgnoreCase) && (nameAr.Contains("مصر") || nameAr.Contains("جنيه")))
+                score += 20;
+            else if (currCode.Equals("USD", StringComparison.OrdinalIgnoreCase) && nameAr.Contains("دولار"))
+                score += 20;
+            else if (currCode.Equals("EUR", StringComparison.OrdinalIgnoreCase) && nameAr.Contains("يورو"))
+                score += 20;
+            else if (currCode.Equals("CNY", StringComparison.OrdinalIgnoreCase) && nameAr.Contains("يوان"))
+                score += 20;
+            else if (currCode.Equals("SAR", StringComparison.OrdinalIgnoreCase) && nameAr.Contains("ريال"))
+                score += 20;
+            else if (currCode.Equals("AED", StringComparison.OrdinalIgnoreCase) && nameAr.Contains("درهم"))
+                score += 20;
+
+            if (score > 0 && !string.IsNullOrEmpty(preferredSuffix))
+            {
+                var suffix = ExtractCategorySuffix(code);
+                if (!string.IsNullOrEmpty(suffix) && suffix.Equals(preferredSuffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    score += 20;
+                }
+            }
+
+            return score;
+        }
+
+        private static CustomerCategory? MatchCustomerCategoryForCurrency(List<CustomerCategory> categories, Currency currency, string? preferredSuffix)
+        {
+            return categories
+                .Select(c => new { Cat = c, Score = ScoreCategoryForCurrency(c.Code, c.NameAr, c.NameEn, c.ControlAccount?.CurrencyId, currency, preferredSuffix) })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .Select(x => x.Cat)
+                .FirstOrDefault();
+        }
+
+        private static VendorCategory? MatchVendorCategoryForCurrency(List<VendorCategory> categories, Currency currency, string? preferredSuffix)
+        {
+            return categories
+                .Select(c => new { Cat = c, Score = ScoreCategoryForCurrency(c.Code, c.NameAr, c.NameEn, c.ControlAccount?.CurrencyId, currency, preferredSuffix) })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .Select(x => x.Cat)
+                .FirstOrDefault();
         }
     }
 }
