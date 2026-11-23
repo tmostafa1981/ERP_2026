@@ -11,6 +11,7 @@ namespace ERP.Domain.Entities
         public string Code { get; set; } = string.Empty;
         public string? Barcode { get; set; }
         public string? TaxCode { get; set; }
+        public int? TaxRateId { get; set; }
         public string NameAr { get; set; } = string.Empty;
         public string NameEn { get; set; } = string.Empty;
         public int ItemGroupId { get; set; }
@@ -22,6 +23,7 @@ namespace ERP.Domain.Entities
         public DateTime? UpdatedAt { get; set; }
 
         public ItemGroup? ItemGroup { get; set; }
+        public TaxRate? TaxRate { get; set; }
         public ICollection<ItemUnit> ItemUnits { get; set; } = new List<ItemUnit>();
 
         public string LocalizedName =>

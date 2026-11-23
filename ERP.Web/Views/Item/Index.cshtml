@@ -11,6 +11,7 @@
     int? selectedParentGroupId = ViewBag.ParentGroupId as int?;
     int? selectedItemGroupId = ViewBag.ItemGroupId as int?;
     var units = ViewBag.Units as IEnumerable<ERP.Domain.Entities.Unit> ?? Enumerable.Empty<ERP.Domain.Entities.Unit>();
+    var taxRates = ViewBag.TaxRates as IEnumerable<ERP.Domain.Entities.TaxRate> ?? Enumerable.Empty<ERP.Domain.Entities.TaxRate>();
 }
 
 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
@@ -112,6 +113,7 @@
                 <th>@Localizer["ItemGroup"]</th>
                 <th style="width: 90px;" class="text-center">@Localizer["Type"]</th>
                 <th style="width: 100px;" class="text-center">نوع التتبع</th>
+                <th style="width: 90px;" class="text-center">الضريبة %</th>
                 <th>@Localizer["StorageLocation"]</th>
                 <th style="width: 110px;" class="text-center">@Localizer["Units"]</th>
                 <th style="width: 90px;" class="text-center">@Localizer["Status"]</th>
@@ -173,6 +175,18 @@
                             else
                             {
                                 <span class="badge bg-light text-muted border px-2 py-1">عادي</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (item.TaxRate != null)
+                            {
+                                <span class="badge @(item.TaxRate.Rate > 0 ? "bg-info bg-opacity-10 text-info border border-info-subtle" : "bg-light text-muted border") px-2 py-1 font-monospace" title="@item.TaxRate.LocalizedName">
+                                    @item.TaxRate.Rate.ToString("0.##")%
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">-</span>
                             }
                         </td>
                         <td>
@@ -288,16 +302,26 @@
                                                             }
                                                         </select>
                                                     </div>
-                                                    <div class="col-md-6 mb-2">
+                                                    <div class="col-md-4 mb-2">
                                                         <label class="form-label small fw-bold">@Localizer["StorageLocation"]</label>
                                                         <input type="text" name="StorageLocation" value="@item.StorageLocation" class="form-control form-control-sm" maxlength="100" placeholder="e.g. Aisle 3, Shelf B" />
                                                     </div>
-                                                    <div class="col-md-6 mb-2">
+                                                    <div class="col-md-4 mb-2">
                                                         <label class="form-label small fw-bold text-primary">نوع التتبع (Tracking Type) <span class="text-danger">*</span></label>
                                                         <select name="TrackingType" class="form-select form-select-sm" required>
                                                             <option value="0" selected="@(item.TrackingType == ERP.Domain.Enums.ItemTrackingType.None ? "selected" : null)">عادي (بدون سيريال أو تشغيلة)</option>
                                                             <option value="1" selected="@(item.TrackingType == ERP.Domain.Enums.ItemTrackingType.SerialNumber ? "selected" : null)">رقم تسلسلي (Serial Number)</option>
                                                             <option value="2" selected="@(item.TrackingType == ERP.Domain.Enums.ItemTrackingType.BatchNumber ? "selected" : null)">تشغيلة / دفعة (Batch Number)</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4 mb-2">
+                                                        <label class="form-label small fw-bold text-primary">نسبة الضريبة (%)</label>
+                                                        <select name="TaxRateId" class="form-select form-select-sm">
+                                                            <option value="">-- بدون تحديد --</option>
+                                                            @foreach (var tr in taxRates)
+                                                            {
+                                                                <option value="@tr.Id" selected="@(item.TaxRateId == tr.Id)">@tr.Rate.ToString("0.##")% - @tr.LocalizedName</option>
+                                                            }
                                                         </select>
                                                     </div>
 
@@ -407,7 +431,7 @@
             else
             {
                 <tr>
-                    <td colspan="9" class="text-center py-4 text-muted">@Localizer["NoDataFound"]</td>
+                    <td colspan="11" class="text-center py-4 text-muted">@Localizer["NoDataFound"]</td>
                 </tr>
             }
         </tbody>
@@ -489,16 +513,26 @@
                             <label class="form-label small fw-bold">@Localizer["TaxCode"]</label>
                             <input type="text" name="TaxCode" class="form-control form-control-sm" maxlength="50" placeholder="EG-TAX-01" />
                         </div>
-                        <div class="col-md-6 mb-2">
+                        <div class="col-md-4 mb-2">
                             <label class="form-label small fw-bold">@Localizer["StorageLocation"]</label>
                             <input type="text" name="StorageLocation" class="form-control form-control-sm" maxlength="100" placeholder="e.g. Shelf A-1" />
                         </div>
-                        <div class="col-md-6 mb-2">
+                        <div class="col-md-4 mb-2">
                             <label class="form-label small fw-bold text-primary">نوع التتبع (Tracking Type) <span class="text-danger">*</span></label>
                             <select name="TrackingType" class="form-select form-select-sm" required>
                                 <option value="0" selected>عادي (بدون سيريال أو تشغيلة)</option>
                                 <option value="1">رقم تسلسلي (Serial Number)</option>
                                 <option value="2">تشغيلة / دفعة (Batch Number)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label small fw-bold text-primary">نسبة الضريبة (%)</label>
+                            <select name="TaxRateId" class="form-select form-select-sm">
+                                <option value="">-- بدون تحديد --</option>
+                                @foreach (var tr in taxRates)
+                                {
+                                    <option value="@tr.Id" selected="@(tr.IsDefault)">@tr.Rate.ToString("0.##")% - @tr.LocalizedName</option>
+                                }
                             </select>
                         </div>
 

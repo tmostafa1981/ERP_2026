@@ -48,6 +48,7 @@ namespace ERP.Infrastructure.Data
         public DbSet<Vendor> Vendors { get; set; } = null!;
         public DbSet<PartyGroup> PartyGroups { get; set; } = null!;
         public DbSet<Unit> Units { get; set; } = null!;
+        public DbSet<TaxRate> TaxRates { get; set; } = null!;
         public DbSet<ItemGroup> ItemGroups { get; set; } = null!;
         public DbSet<Item> Items { get; set; } = null!;
         public DbSet<ItemUnit> ItemUnits { get; set; } = null!;
@@ -461,6 +462,23 @@ namespace ERP.Infrastructure.Data
                     .WithMany(ig => ig.Items)
                     .HasForeignKey(i => i.ItemGroupId)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne(i => i.TaxRate)
+                    .WithMany()
+                    .HasForeignKey(i => i.TaxRateId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 11b. TaxRate (Global Tax Rates lookup table)
+            builder.Entity<TaxRate>(b =>
+            {
+                b.ToTable("TaxRates");
+                b.HasKey(t => t.Id);
+                b.Property(t => t.Code).HasMaxLength(50).IsRequired();
+                b.Property(t => t.NameAr).HasMaxLength(200).IsRequired();
+                b.Property(t => t.NameEn).HasMaxLength(200).IsRequired();
+                b.Property(t => t.Rate).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.HasIndex(t => t.Code).IsUnique().HasDatabaseName("IX_TaxRates_Code");
             });
 
             // 12. ItemUnit (Global - ItemId + UnitId Unique)

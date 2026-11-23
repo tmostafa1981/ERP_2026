@@ -57,9 +57,18 @@ namespace ERP.Web.Controllers
                 .ToListAsync();
             ViewBag.Units = units;
 
+            var taxRates = await _context.TaxRates
+                .Where(t => t.IsActive)
+                .OrderBy(t => t.SortOrder)
+                .ThenBy(t => t.Rate)
+                .AsNoTracking()
+                .ToListAsync();
+            ViewBag.TaxRates = taxRates;
+
             var query = _context.Items
                 .Include(i => i.ItemGroup)
                     .ThenInclude(g => g!.ParentGroup)
+                .Include(i => i.TaxRate)
                 .Include(i => i.ItemUnits)
                     .ThenInclude(iu => iu.Unit)
                 .AsNoTracking();
@@ -157,6 +166,7 @@ namespace ERP.Web.Controllers
                 model.Code            = model.Code.Trim();
                 model.Barcode         = string.IsNullOrWhiteSpace(model.Barcode) ? null : model.Barcode.Trim();
                 model.TaxCode         = string.IsNullOrWhiteSpace(model.TaxCode) ? null : model.TaxCode.Trim();
+                model.TaxRateId       = model.TaxRateId.HasValue && model.TaxRateId.Value > 0 ? model.TaxRateId : null;
                 model.NameAr          = model.NameAr?.Trim() ?? string.Empty;
                 model.NameEn          = string.IsNullOrWhiteSpace(model.NameEn) ? model.NameAr : model.NameEn.Trim();
                 model.StorageLocation = string.IsNullOrWhiteSpace(model.StorageLocation) ? null : model.StorageLocation.Trim();
@@ -270,6 +280,7 @@ namespace ERP.Web.Controllers
                 entity.Code            = model.Code.Trim();
                 entity.Barcode         = string.IsNullOrWhiteSpace(model.Barcode) ? null : model.Barcode.Trim();
                 entity.TaxCode         = string.IsNullOrWhiteSpace(model.TaxCode) ? null : model.TaxCode.Trim();
+                entity.TaxRateId       = model.TaxRateId.HasValue && model.TaxRateId.Value > 0 ? model.TaxRateId : null;
                 entity.NameAr          = model.NameAr?.Trim() ?? string.Empty;
                 entity.NameEn          = string.IsNullOrWhiteSpace(model.NameEn) ? entity.NameAr : model.NameEn.Trim();
                 entity.ItemGroupId     = model.ItemGroupId;

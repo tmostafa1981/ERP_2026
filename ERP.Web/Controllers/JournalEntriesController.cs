@@ -123,50 +123,150 @@ namespace ERP.Web.Controllers
                 DateTime? toDate = DateTime.TryParse(form["toDate"].FirstOrDefault(), out var td) ? td.Date : null;
                 int? status = int.TryParse(form["status"].FirstOrDefault(), out var st) && st > 0 ? st : null;
                 int? sourceDocType = int.TryParse(form["sourceDocType"].FirstOrDefault(), out var sdt) && sdt > 0 ? sdt : null;
+                string? fromEntryNumber = form["fromEntryNumber"].FirstOrDefault()?.Trim();
+                string? toEntryNumber = form["toEntryNumber"].FirstOrDefault()?.Trim();
 
-                var query = _context.JournalEntryHeaders
-                    .Include(h => h.Branch)
-                    .Include(h => h.FiscalYear)
-                    .Include(h => h.Lines)
-                    .AsNoTracking();
+                var baseQuery = _context.JournalEntryHeaders.AsNoTracking();
 
                 // Single-Active-Branch Session Rule: Always isolate by active branch
                 int currentBranchId = _currentUser.BranchId;
                 if (currentBranchId > 0)
                 {
-                    query = query.Where(h => h.BranchId == currentBranchId);
+                    baseQuery = baseQuery.Where(h => h.BranchId == currentBranchId);
                 }
 
                 if (fromDate.HasValue)
-                    query = query.Where(h => h.EntryDate >= fromDate.Value);
+                    baseQuery = baseQuery.Where(h => h.EntryDate >= fromDate.Value);
 
                 if (toDate.HasValue)
-                    query = query.Where(h => h.EntryDate <= toDate.Value);
+                    baseQuery = baseQuery.Where(h => h.EntryDate <= toDate.Value);
 
                 if (status.HasValue)
-                    query = query.Where(h => (int)h.Status == status.Value);
+                    baseQuery = baseQuery.Where(h => (int)h.Status == status.Value);
 
                 if (sourceDocType.HasValue)
-                    query = query.Where(h => (int)h.SourceDocumentType == sourceDocType.Value);
+                    baseQuery = baseQuery.Where(h => (int)h.SourceDocumentType == sourceDocType.Value);
 
-                int totalRecords = await query.CountAsync();
+                int totalRecords;
+                int filteredRecords;
+                List<JournalEntryHeader> pageHeaders;
 
-                if (!string.IsNullOrWhiteSpace(searchValue))
+                bool hasEntryNumberRange = !string.IsNullOrWhiteSpace(fromEntryNumber) || !string.IsNullOrWhiteSpace(toEntryNumber);
+
+                if (!hasEntryNumberRange)
                 {
-                    query = query.Where(h =>
-                        h.EntryNumber.Contains(searchValue) ||
-                        h.Description.Contains(searchValue) ||
-                        (h.ReferenceNumber != null && h.ReferenceNumber.Contains(searchValue)));
+                    totalRecords = await baseQuery.CountAsync();
+
+                    var filteredQuery = baseQuery;
+                    if (!string.IsNullOrWhiteSpace(searchValue))
+                    {
+                        filteredQuery = filteredQuery.Where(h =>
+                            h.EntryNumber.Contains(searchValue) ||
+                            h.Description.Contains(searchValue) ||
+                            (h.ReferenceNumber != null && h.ReferenceNumber.Contains(searchValue)) ||
+                            h.Lines.Any(l => l.Currency != null && (
+                                l.Currency.Code.Contains(searchValue) ||
+                                l.Currency.NameAr.Contains(searchValue) ||
+                                l.Currency.NameEn.Contains(searchValue))));
+                    }
+
+                    filteredRecords = await filteredQuery.CountAsync();
+
+                    pageHeaders = await filteredQuery
+                        .Include(h => h.Branch)
+                        .Include(h => h.FiscalYear)
+                        .Include(h => h.Lines)
+                            .ThenInclude(l => l.Currency)
+                        .OrderByDescending(h => h.EntryDate)
+                        .ThenByDescending(h => h.Id)
+                        .Skip(start)
+                        .Take(length)
+                        .ToListAsync();
+                }
+                else
+                {
+                    var rangeCandidates = await baseQuery
+                        .Select(h => new { h.Id, h.EntryNumber, h.EntryDate })
+                        .ToListAsync();
+
+                    var rangeMatchedIds = rangeCandidates
+                        .Where(x => MatchesEntryNumberRange(x.EntryNumber, fromEntryNumber, toEntryNumber))
+                        .Select(x => x.Id)
+                        .ToHashSet();
+
+                    totalRecords = rangeMatchedIds.Count;
+
+                    List<int> pageIds;
+                    if (string.IsNullOrWhiteSpace(searchValue))
+                    {
+                        var matchedOrdered = rangeCandidates
+                            .Where(x => rangeMatchedIds.Contains(x.Id))
+                            .OrderByDescending(x => x.EntryDate)
+                            .ThenByDescending(x => x.Id)
+                            .ToList();
+
+                        filteredRecords = matchedOrdered.Count;
+                        pageIds = matchedOrdered.Skip(start).Take(length).Select(x => x.Id).ToList();
+                    }
+                    else
+                    {
+                        var searchedCandidates = await baseQuery
+                            .Where(h =>
+                                h.EntryNumber.Contains(searchValue) ||
+                                h.Description.Contains(searchValue) ||
+                                (h.ReferenceNumber != null && h.ReferenceNumber.Contains(searchValue)) ||
+                                h.Lines.Any(l => l.Currency != null && (
+                                    l.Currency.Code.Contains(searchValue) ||
+                                    l.Currency.NameAr.Contains(searchValue) ||
+                                    l.Currency.NameEn.Contains(searchValue))))
+                            .Select(h => new { h.Id, h.EntryDate })
+                            .ToListAsync();
+
+                        var matchedOrdered = searchedCandidates
+                            .Where(x => rangeMatchedIds.Contains(x.Id))
+                            .OrderByDescending(x => x.EntryDate)
+                            .ThenByDescending(x => x.Id)
+                            .ToList();
+
+                        filteredRecords = matchedOrdered.Count;
+                        pageIds = matchedOrdered.Skip(start).Take(length).Select(x => x.Id).ToList();
+                    }
+
+                    if (pageIds.Count > 0)
+                    {
+                        pageHeaders = await _context.JournalEntryHeaders
+                            .AsNoTracking()
+                            .Include(h => h.Branch)
+                            .Include(h => h.FiscalYear)
+                            .Include(h => h.Lines)
+                                .ThenInclude(l => l.Currency)
+                            .Where(h => pageIds.Contains(h.Id))
+                            .OrderByDescending(h => h.EntryDate)
+                            .ThenByDescending(h => h.Id)
+                            .ToListAsync();
+                    }
+                    else
+                    {
+                        pageHeaders = new List<JournalEntryHeader>();
+                    }
                 }
 
-                int filteredRecords = await query.CountAsync();
+                var data = pageHeaders.Select(h =>
+                {
+                    var distinctCurrencies = h.Lines
+                        .Where(l => l.Currency != null)
+                        .Select(l => l.Currency!)
+                        .GroupBy(c => c.Id)
+                        .Select(g => g.First())
+                        .Select(c => new
+                        {
+                            code = c.Code,
+                            name = c.LocalizedName,
+                            symbol = c.Symbol
+                        })
+                        .ToList();
 
-                var data = await query
-                    .OrderByDescending(h => h.EntryDate)
-                    .ThenByDescending(h => h.Id)
-                    .Skip(start)
-                    .Take(length)
-                    .Select(h => new
+                    return new
                     {
                         h.Id,
                         h.EntryNumber,
@@ -175,6 +275,8 @@ namespace ERP.Web.Controllers
                         h.ReferenceNumber,
                         BranchName = h.Branch != null ? h.Branch.LocalizedName : "الفرع الحالي",
                         FiscalYearName = h.FiscalYear != null ? h.FiscalYear.LocalizedName : "-",
+                        Currencies = distinctCurrencies,
+                        CurrencyCode = distinctCurrencies.Count > 0 ? string.Join(" / ", distinctCurrencies.Select(c => c.code)) : "-",
                         h.TotalDebitLocal,
                         h.TotalCreditLocal,
                         Status = (int)h.Status,
@@ -184,8 +286,8 @@ namespace ERP.Web.Controllers
                         LinesCount = h.Lines.Count,
                         IsManual = h.SourceDocumentType == SourceDocumentType.ManualJV,
                         IsPosted = h.Status == JournalEntryStatus.Posted
-                    })
-                    .ToListAsync();
+                    };
+                }).ToList();
 
                 return Json(new
                 {
@@ -932,6 +1034,115 @@ namespace ERP.Web.Controllers
         }
 
         private static decimal NumberRound(decimal val) => Math.Round(val, 4);
+
+        private static bool TrySplitEntryNumber(string value, out string prefix, out long number)
+        {
+            prefix = string.Empty;
+            number = 0;
+
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            var trimmed = value.Trim();
+
+            if (long.TryParse(trimmed, out number))
+            {
+                prefix = string.Empty;
+                return true;
+            }
+
+            int lastDash = trimmed.LastIndexOf('-');
+            if (lastDash >= 0 && lastDash < trimmed.Length - 1)
+            {
+                var suffix = trimmed.Substring(lastDash + 1);
+                if (long.TryParse(suffix, out number))
+                {
+                    prefix = trimmed.Substring(0, lastDash + 1);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool MatchesEntryNumberRange(string? entryNumber, string? fromEntryNumber, string? toEntryNumber)
+        {
+            if (string.IsNullOrWhiteSpace(entryNumber))
+                return false;
+
+            var candidate = entryNumber.Trim();
+            bool hasFrom = !string.IsNullOrWhiteSpace(fromEntryNumber);
+            bool hasTo = !string.IsNullOrWhiteSpace(toEntryNumber);
+
+            if (!hasFrom && !hasTo)
+                return true;
+
+            bool candParsed = TrySplitEntryNumber(candidate, out var candPrefix, out var candNum);
+            string fromPrefix = string.Empty;
+            long fromNum = 0;
+            bool fromParsed = hasFrom && TrySplitEntryNumber(fromEntryNumber!, out fromPrefix, out fromNum);
+            string toPrefix = string.Empty;
+            long toNum = 0;
+            bool toParsed = hasTo && TrySplitEntryNumber(toEntryNumber!, out toPrefix, out toNum);
+
+            if (hasFrom)
+            {
+                if (fromParsed && candParsed)
+                {
+                    if (string.IsNullOrEmpty(fromPrefix))
+                    {
+                        if (candNum < fromNum) return false;
+                    }
+                    else if (string.Equals(candPrefix, fromPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (candNum < fromNum) return false;
+                    }
+                    else
+                    {
+                        if (hasTo && toParsed && string.Equals(fromPrefix, toPrefix, StringComparison.OrdinalIgnoreCase))
+                            return false;
+
+                        if (string.Compare(candidate, fromEntryNumber!.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
+                            return false;
+                    }
+                }
+                else
+                {
+                    if (string.Compare(candidate, fromEntryNumber!.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
+                        return false;
+                }
+            }
+
+            if (hasTo)
+            {
+                if (toParsed && candParsed)
+                {
+                    if (string.IsNullOrEmpty(toPrefix))
+                    {
+                        if (candNum > toNum) return false;
+                    }
+                    else if (string.Equals(candPrefix, toPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (candNum > toNum) return false;
+                    }
+                    else
+                    {
+                        if (hasFrom && fromParsed && string.Equals(fromPrefix, toPrefix, StringComparison.OrdinalIgnoreCase))
+                            return false;
+
+                        if (string.Compare(candidate, toEntryNumber!.Trim(), StringComparison.OrdinalIgnoreCase) > 0)
+                            return false;
+                    }
+                }
+                else
+                {
+                    if (string.Compare(candidate, toEntryNumber!.Trim(), StringComparison.OrdinalIgnoreCase) > 0)
+                        return false;
+                }
+            }
+
+            return true;
+        }
 
         private static string GetSourceDocumentTypeText(SourceDocumentType type)
         {

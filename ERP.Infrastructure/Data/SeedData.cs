@@ -36,6 +36,7 @@ namespace ERP.Infrastructure.Data
             await EnsurePermissionsAndRolesAsync(context, roleManager);
             await EnsurePartyGroupsSchemaAndCurrenciesAsync(context);
             await EnsureCurrencyDailyRatesSchemaAsync(context);
+            await EnsureTaxRatesSchemaAndSeedAsync(context);
 
             if (context.Database.IsRelational() && await context.FiscalYears.AnyAsync())
             {
@@ -1811,6 +1812,7 @@ namespace ERP.Infrastructure.Data
             // Ensure PartyGroups schema & core currencies
             await EnsurePartyGroupsSchemaAndCurrenciesAsync(context);
             await EnsureCurrencyDailyRatesSchemaAsync(context);
+            await EnsureTaxRatesSchemaAndSeedAsync(context);
         }
 
         private static async Task SeedCodeSequencesAsync(ErpDbContext context)
@@ -2265,6 +2267,92 @@ namespace ERP.Infrastructure.Data
                             CreatedAt = DateTime.UtcNow
                         });
                     }
+                    await context.SaveChangesAsync();
+                }
+            }
+            catch
+            {
+                // Ignore if tables not yet created
+            }
+        }
+
+        private static async Task EnsureTaxRatesSchemaAndSeedAsync(ErpDbContext context)
+        {
+            if (context.Database.IsSqlServer())
+            {
+                try
+                {
+                    await context.Database.ExecuteSqlRawAsync(@"
+                        IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'TaxRates')
+                        BEGIN
+                            CREATE TABLE TaxRates (
+                                Id INT IDENTITY(1,1) PRIMARY KEY,
+                                Code NVARCHAR(50) NOT NULL,
+                                NameAr NVARCHAR(200) NOT NULL,
+                                NameEn NVARCHAR(200) NOT NULL,
+                                Rate DECIMAL(18, 4) NOT NULL DEFAULT 0,
+                                IsDefault BIT NOT NULL DEFAULT 0,
+                                IsActive BIT NOT NULL DEFAULT 1,
+                                SortOrder INT NOT NULL DEFAULT 0,
+                                CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                                UpdatedAt DATETIME2 NULL
+                            );
+                            CREATE UNIQUE INDEX IX_TaxRates_Code ON TaxRates(Code);
+                        END
+
+                        IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Items' AND COLUMN_NAME = 'TaxRateId')
+                        BEGIN
+                            ALTER TABLE Items ADD TaxRateId INT NULL;
+                            ALTER TABLE Items ADD CONSTRAINT FK_Items_TaxRates_TaxRateId FOREIGN KEY (TaxRateId) REFERENCES TaxRates(Id);
+                        END
+                    ");
+                }
+                catch
+                {
+                    // Ignore on non-SQL Server or uninitialized schema
+                }
+            }
+
+            try
+            {
+                if (!await context.TaxRates.AnyAsync())
+                {
+                    var now = DateTime.UtcNow;
+                    context.TaxRates.AddRange(
+                        new TaxRate
+                        {
+                            Code = "VAT0",
+                            NameAr = "معفى (0%)",
+                            NameEn = "Exempt (0%)",
+                            Rate = 0m,
+                            IsDefault = false,
+                            IsActive = true,
+                            SortOrder = 1,
+                            CreatedAt = now
+                        },
+                        new TaxRate
+                        {
+                            Code = "VAT5",
+                            NameAr = "ضريبة 5%",
+                            NameEn = "Tax 5%",
+                            Rate = 5m,
+                            IsDefault = false,
+                            IsActive = true,
+                            SortOrder = 2,
+                            CreatedAt = now
+                        },
+                        new TaxRate
+                        {
+                            Code = "VAT14",
+                            NameAr = "ضريبة القيمة المضافة 14%",
+                            NameEn = "VAT 14%",
+                            Rate = 14m,
+                            IsDefault = true,
+                            IsActive = true,
+                            SortOrder = 3,
+                            CreatedAt = now
+                        }
+                    );
                     await context.SaveChangesAsync();
                 }
             }

@@ -8,6 +8,7 @@
     var currencies = ViewBag.Currencies as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     var cashAccounts = ViewBag.CashAccounts as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     var allowedAdjustments = ViewBag.AllowedAdjustments as IEnumerable<ERP.Application.DTOs.DocumentAdjustmentDto> ?? Enumerable.Empty<ERP.Application.DTOs.DocumentAdjustmentDto>();
+    var taxRates = ViewBag.TaxRates as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
 }
 
 <div class="container-fluid px-4 py-3" id="docApp" v-cloak>
@@ -268,7 +269,7 @@
                                             <span v-if="item.isSerial" class="badge bg-warning-subtle text-dark border ms-1">سيريال</span>
                                         </div>
                                         <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.75rem;">
-                                            <span>الوحدة: {{ item.unitName }} | السعر: {{ formatNumber((currentType.module === 1 ? item.salesPrice : item.purchasePrice) || 0) }}</span>
+                                            <span>الوحدة: {{ item.unitName }} | السعر: {{ formatNumber((currentType.module === 1 ? item.salesPrice : item.purchasePrice) || 0) }} | الضريبة: {{ Number(item.taxRate || 0) }}%</span>
                                             <span v-if="!item.isService" :class="{'badge font-monospace': true, 'bg-success': item.balance > 0, 'bg-danger': !item.balance || item.balance <= 0}">
                                                 <i class="fa-solid fa-boxes-stacked me-1"></i>رصيد: {{ formatNumber(item.balance || 0) }}
                                             </span>
@@ -323,8 +324,16 @@
 
                             <!-- Tax Rate % -->
                             <td v-if="isTaxSupported">
-                                <input type="number" step="1" min="0" max="100" class="form-control form-control-sm text-end font-monospace"
-                                       v-model.number="line.taxRate" @@input="calcLine(line)" />
+                                <select class="form-select form-select-sm text-end font-monospace"
+                                        v-model.number="line.taxRate" @@change="calcLine(line)">
+                                    <option v-for="tr in taxRatesList" :key="tr.id" :value="Number(tr.rate)">
+                                        {{ Number(tr.rate) }}%
+                                    </option>
+                                    <option v-if="line.taxRate !== null && line.taxRate !== undefined && !taxRatesList.some(tr => Number(tr.rate) === Number(line.taxRate))"
+                                            :value="Number(line.taxRate)">
+                                        {{ Number(line.taxRate) }}%
+                                    </option>
+                                </select>
                             </td>
 
                             <!-- Line Total -->
@@ -996,9 +1005,17 @@
                 const vendorsList = reactive(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(vendors, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
                 const currenciesList = reactive(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(currencies, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
                 const allowedAdjustmentsList = ref(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(allowedAdjustments, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
+                const taxRatesList = ref(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(taxRates, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
 
                 const isTaxSupported = computed(() => {
                     return !!(currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0);
+                });
+
+                const defaultTaxRate = computed(() => {
+                    if (!isTaxSupported.value) return 0;
+                    const def = taxRatesList.value.find(t => t.isDefault);
+                    if (def) return Number(def.rate);
+                    return taxRatesList.value.length > 0 ? Number(taxRatesList.value[0].rate) : 14;
                 });
 
                 const requiresParty = computed(() => {
@@ -1024,7 +1041,7 @@
                         quantity: 1,
                         unitPrice: 0,
                         discountAmount: 0,
-                        taxRate: (currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0) ? 14 : 0,
+                        taxRate: 0,
                         lineTotal: 0,
                         notes: '',
                         warehouseId: null,
@@ -1397,6 +1414,11 @@
                     line.isSerial = (item.trackingType === 1 || item.isSerial === true);
                     line.unitId = item.unitId || 1;
                     line.unitPrice = (currentType.module === 1 ? item.salesPrice : item.purchasePrice) || 0;
+                    if (isTaxSupported.value) {
+                        line.taxRate = (item.taxRate !== null && item.taxRate !== undefined) ? Number(item.taxRate) : 0;
+                    } else {
+                        line.taxRate = 0;
+                    }
                     if (itemChanged) {
                         line.serialNumbers = [];
                         line.availableSerialsCount = null;
@@ -2005,6 +2027,7 @@
                     addSerial,
                     removeSerial,
                     formatNumber,
+                    taxRatesList,
                     saveDocument
                 };
             }

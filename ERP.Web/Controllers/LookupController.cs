@@ -413,6 +413,7 @@ namespace ERP.Web.Controllers
             int total = await query.CountAsync();
             var rawItems = await query
                 .Include(i => i.ItemUnits).ThenInclude(u => u.Unit)
+                .Include(i => i.TaxRate)
                 .OrderBy(i => i.Code)
                 .Skip((page - 1) * PageSize)
                 .Take(PageSize)
@@ -467,6 +468,8 @@ namespace ERP.Web.Controllers
                     unitName = defSalesUnit?.Unit != null ? defSalesUnit.Unit.NameAr : "قطعة",
                     salesPrice = defSalesUnit?.SalesPrice ?? 0m,
                     purchasePrice = defSalesUnit?.PurchasePrice ?? 0m,
+                    taxRateId = i.TaxRateId,
+                    taxRate = i.TaxRate != null ? i.TaxRate.Rate : 0m,
                     balance = balance
                 };
             }).ToList();

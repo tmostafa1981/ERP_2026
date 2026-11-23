@@ -2286,6 +2286,9 @@ namespace ERP.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int?>("TaxRateId")
+                        .HasColumnType("int");
+
                     b.Property<int>("TrackingType")
                         .HasColumnType("int");
 
@@ -2302,6 +2305,8 @@ namespace ERP.Infrastructure.Migrations
                         .HasDatabaseName("IX_Items_Code");
 
                     b.HasIndex("ItemGroupId");
+
+                    b.HasIndex("TaxRateId");
 
                     b.ToTable("Items", (string)null);
                 });
@@ -3496,6 +3501,58 @@ namespace ERP.Infrastructure.Migrations
                         .HasFilter("[CompanyId] IS NOT NULL");
 
                     b.ToTable("SystemSettings", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.TaxRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("Rate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TaxRates_Code");
+
+                    b.ToTable("TaxRates", (string)null);
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.TransactionType", b =>
@@ -5381,7 +5438,14 @@ namespace ERP.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP.Domain.Entities.TaxRate", "TaxRate")
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("ItemGroup");
+
+                    b.Navigation("TaxRate");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.ItemCostHistory", b =>

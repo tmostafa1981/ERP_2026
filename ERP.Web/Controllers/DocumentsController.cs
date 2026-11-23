@@ -189,6 +189,14 @@ namespace ERP.Web.Controllers
 
             ViewBag.AllowedAdjustments = await _adjustmentService.GetAllowedAdjustmentsByTransactionTypeAsync(selectedType.Id);
 
+            ViewBag.TaxRates = await _context.TaxRates
+                .AsNoTracking()
+                .Where(t => t.IsActive)
+                .OrderBy(t => t.SortOrder)
+                .ThenBy(t => t.Rate)
+                .Select(t => new { t.Id, t.Code, Name = t.LocalizedName, t.Rate, t.IsDefault })
+                .ToListAsync();
+
             return View(selectedType);
         }
 
@@ -331,6 +339,14 @@ namespace ERP.Web.Controllers
                 .ToListAsync();
 
             ViewBag.AllowedAdjustments = await _adjustmentService.GetAllowedAdjustmentsByTransactionTypeAsync(targetTT.Id);
+
+            ViewBag.TaxRates = await _context.TaxRates
+                .AsNoTracking()
+                .Where(t => t.IsActive)
+                .OrderBy(t => t.SortOrder)
+                .ThenBy(t => t.Rate)
+                .Select(t => new { t.Id, t.Code, Name = t.LocalizedName, t.Rate, t.IsDefault })
+                .ToListAsync();
 
             return View(targetTT);
         }
