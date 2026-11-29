@@ -1,0 +1,155 @@
+@model List<ERP.Application.DTOs.ChequeListItemDto>
+@{
+    ViewData["Title"] = "إيداع الشيكات بالبنك (Cheque Bank Deposit)";
+    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new List<ERP.Domain.Entities.Bank>();
+    var bankAccounts = ViewBag.BankAccounts as List<ERP.Domain.Entities.GLAccount> ?? new List<ERP.Domain.Entities.GLAccount>();
+}
+
+<div class="container-fluid py-3">
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="mb-0 text-primary">
+                <i class="fa-solid fa-building-columns me-2"></i> إيداع شيكات بالبنك (Cheque Bank Deposit)
+            </h4>
+        </div>
+        <a asp-action="Index" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-right me-1"></i> رجوع لإدارة الشيكات
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">تاريخ الإيداع <span class="text-danger">*</span></label>
+                    <input type="date" id="depositDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">البنك</label>
+                    <select id="bankId" class="form-select form-select-sm">
+                        <option value="">-- اختياري --</option>
+                        @foreach (var b in banks)
+                        {
+                            <option value="@b.Id">@b.Code - @b.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">الحساب البنكي المودع به <span class="text-danger">*</span></label>
+                    <select id="bankAccountId" class="form-select form-select-sm" required>
+                        <option value="">-- اختر الحساب البنكي --</option>
+                        @foreach (var acc in bankAccounts)
+                        {
+                            <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">ملاحظات</label>
+                    <input type="text" id="notes" class="form-control form-control-sm" placeholder="ملاحظات الإيداع..." />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+            <span class="fw-bold">الشيكات المتاحة للإيداع بالحافظة (@Model.Count)</span>
+            <button type="button" id="btnSubmitDeposit" class="btn btn-primary btn-sm px-4">
+                <i class="fa-solid fa-check me-1"></i> حفظ وتنفيذ الإيداع
+            </button>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:40px;"><input type="checkbox" id="chkAll" /></th>
+                            <th>رقم الشيك</th>
+                            <th>العميل</th>
+                            <th>البنك المسحوب عليه</th>
+                            <th>تاريخ الاستحقاق</th>
+                            <th>سند القبض</th>
+                            <th>المبلغ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Any())
+                        {
+                            <tr><td colspan="7" class="text-center text-muted py-3">لا توجد شيكات متاحة للإيداع في الحافظة حالياً.</td></tr>
+                        }
+                        else
+                        {
+                            foreach (var chq in Model)
+                            {
+                                <tr>
+                                    <td><input type="checkbox" class="chk-cheque" value="@chq.Id" /></td>
+                                    <td class="fw-bold">@chq.ChequeNumber</td>
+                                    <td>@chq.CustomerCode - @chq.CustomerName</td>
+                                    <td>@chq.BankName</td>
+                                    <td>@chq.DueDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@chq.VoucherNumber</td>
+                                    <td class="fw-bold text-primary">@chq.RemainingAmountForeign.ToString("N2") @chq.CurrencyCode</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $('#chkAll').change(function () {
+            $('.chk-cheque').prop('checked', $(this).is(':checked'));
+        });
+
+        $('#btnSubmitDeposit').click(function () {
+            const btn = $(this);
+            const chequeIds = $('.chk-cheque:checked').map(function () { return parseInt($(this).val()); }).get();
+            if (chequeIds.length === 0) {
+                alert('يرجى اختيار شيك واحد على الأقل.');
+                return;
+            }
+            const bankAccountId = parseInt($('#bankAccountId').val() || '0');
+            if (!bankAccountId) {
+                alert('يرجى اختيار الحساب البنكي.');
+                return;
+            }
+
+            btn.prop('disabled', true);
+            const token = $('input[name="__RequestVerificationToken"]').val();
+            fetch('@Url.Action("Deposit", "Cheques")', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': token
+                },
+                body: JSON.stringify({
+                    depositDate: $('#depositDate').val(),
+                    bankId: $('#bankId').val() ? parseInt($('#bankId').val()) : null,
+                    bankAccountId: bankAccountId,
+                    notes: $('#notes').val(),
+                    chequeIds: chequeIds
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                alert(res.message);
+                if (res.success) {
+                    window.location.href = '@Url.Action("Index", "Cheques")';
+                } else {
+                    btn.prop('disabled', false);
+                }
+            })
+            .catch(() => {
+                alert('حدث خطأ أثناء الاتصال بالخادم.');
+                btn.prop('disabled', false);
+            });
+        });
+    </script>
+}

@@ -80,6 +80,7 @@ namespace ERP.Web.Controllers
             ViewBag.Categories   = await catQuery.OrderBy(c => c.IsDefault ? 0 : 1).ThenBy(c => c.Code).ToListAsync();
             ViewBag.Governorates = await _context.Governorates.Where(g => g.IsActive).OrderBy(g => g.NameAr).ToListAsync();
             ViewBag.Currencies   = await _context.Currencies.Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();
+            ViewBag.TaxRates     = await _context.TaxRates.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.SortOrder).ThenBy(t => t.Rate).ToListAsync();
 
             var query = _context.Vendors
                 .Include(v => v.Branch)
@@ -88,6 +89,7 @@ namespace ERP.Web.Controllers
                 .Include(v => v.Governorate)
                 .Include(v => v.City)
                 .Include(v => v.Currency)
+                .Include(v => v.TaxRate)
                 .Include(v => v.PartyGroup)
                 .Include(v => v.FinancialAccount)
                 .AsQueryable();
@@ -415,6 +417,7 @@ namespace ERP.Web.Controllers
                 entity.CommercialRegister  = model.CommercialRegister?.Trim();
                 entity.TaxPayerType        = model.TaxPayerType?.Trim();
                 entity.CurrencyId          = model.CurrencyId;
+                entity.TaxRateId           = model.TaxRateId.HasValue && model.TaxRateId.Value > 0 ? model.TaxRateId : null;
                 entity.FinancialAccountId  = model.FinancialAccountId;
                 entity.Phone               = model.Phone?.Trim();
                 entity.Mobile              = model.Mobile?.Trim();

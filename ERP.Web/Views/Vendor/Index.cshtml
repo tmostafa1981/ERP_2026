@@ -8,6 +8,7 @@
     var categories   = ViewBag.Categories as IEnumerable<ERP.Domain.Entities.VendorCategory> ?? new List<ERP.Domain.Entities.VendorCategory>();
     var governorates = ViewBag.Governorates as IEnumerable<ERP.Domain.Entities.Governorate> ?? new List<ERP.Domain.Entities.Governorate>();
     var currencies   = ViewBag.Currencies as IEnumerable<ERP.Domain.Entities.Currency> ?? new List<ERP.Domain.Entities.Currency>();
+    var taxRates     = ViewBag.TaxRates as IEnumerable<ERP.Domain.Entities.TaxRate> ?? new List<ERP.Domain.Entities.TaxRate>();
 }
 
 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
@@ -316,9 +317,19 @@
                                     <label class="form-label small fw-bold">@Localizer["TaxNumber"]</label>
                                     <input type="text" name="TaxNumber" value="@item.TaxNumber" class="form-control form-control-sm" maxlength="50" />
                                 </div>
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <label class="form-label small fw-bold">@Localizer["CommercialRegister"]</label>
                                     <input type="text" name="CommercialRegister" value="@item.CommercialRegister" class="form-control form-control-sm" maxlength="50" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold text-primary">نسبة الضريبة (%)</label>
+                                    <select name="TaxRateId" class="form-select form-select-sm">
+                                        <option value="">-- بدون تحديد (0%) --</option>
+                                        @foreach (var tr in taxRates)
+                                        {
+                                            <option value="@tr.Id" selected="@(item.TaxRateId == tr.Id)">@tr.Rate.ToString("0.##")% - @tr.LocalizedName</option>
+                                        }
+                                    </select>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold">@Localizer["Address"]</label>
@@ -521,9 +532,19 @@
                             <label class="form-label small fw-bold">@Localizer["TaxNumber"]</label>
                             <input type="text" name="TaxNumber" class="form-control form-control-sm" maxlength="50" placeholder="123-456-789" />
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold">@Localizer["CommercialRegister"]</label>
                             <input type="text" name="CommercialRegister" class="form-control form-control-sm" maxlength="50" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-primary">نسبة الضريبة (%)</label>
+                            <select name="TaxRateId" class="form-select form-select-sm">
+                                <option value="">-- بدون تحديد (0%) --</option>
+                                @foreach (var tr in taxRates)
+                                {
+                                    <option value="@tr.Id" selected="@(tr.IsDefault)">@tr.Rate.ToString("0.##")% - @tr.LocalizedName</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">@Localizer["Address"]</label>

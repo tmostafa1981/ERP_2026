@@ -4,8 +4,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using ERP.Application.DTOs;
 using ERP.Application.Interfaces;
+using ERP.Domain.Entities;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -147,6 +149,8 @@ namespace ERP.Web.Controllers
                     c.CurrencyId,
                     CurrencyCode = c.Currency != null ? c.Currency.Code : null,
                     CurrencyName = c.Currency != null ? c.Currency.NameAr : null,
+                    c.TaxRateId,
+                    TaxRate = c.TaxRate != null ? c.TaxRate.Rate : 0m,
                     Phone = c.Phone ?? c.Mobile,
                     c.TaxNumber
                 })
@@ -162,6 +166,8 @@ namespace ERP.Web.Controllers
                     v.CurrencyId,
                     CurrencyCode = v.Currency != null ? v.Currency.Code : null,
                     CurrencyName = v.Currency != null ? v.Currency.NameAr : null,
+                    v.TaxRateId,
+                    TaxRate = v.TaxRate != null ? v.TaxRate.Rate : 0m,
                     Phone = v.Phone ?? v.Mobile,
                     v.TaxNumber
                 })
@@ -237,10 +243,14 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> Details(int id)
         {
             var doc = await _docService.GetDocumentByIdAsync(id);
-            if (doc == null) return NotFound();
+            if (doc == null)
+            {
+                TempData["ErrorMessage"] = "المستند غير موجود أو تم حذفه.";
+                return RedirectToAction(nameof(Index));
+            }
 
-            // Branch isolation check
-            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0 && doc.BranchId != _currentUser.BranchId)
+            // Single-Active-Branch isolation check
+            if ((_currentUser.BranchId > 0 && doc.BranchId != _currentUser.BranchId) || !_currentUser.CanAccessBranch(doc.BranchId))
             {
                 return Forbid();
             }
@@ -252,6 +262,61 @@ namespace ERP.Web.Controllers
                 return Forbid();
             }
 
+            // Quick Full Return eligibility check (Invoice -> Return conversion + dedicated permission)
+            ViewBag.CanQuickFullReturn = false;
+            if (doc.Status == DocumentStatus.Posted &&
+                doc.ConversionStatus != DocumentConversionStatus.FullyConverted &&
+                _currentUser.HasPermission("Documents.Invoice.QuickFullReturn"))
+            {
+                var docTT = await _context.TransactionTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == doc.TransactionTypeId);
+                if (docTT != null && docTT.BaseNature == DocumentBaseNature.Invoice)
+                {
+                    var allowedTargets = await _conversionService.GetAllowedTargetTypesAsync(doc.TransactionTypeId);
+                    var explicitReturnTarget = allowedTargets.FirstOrDefault(t => t.BaseNature == DocumentBaseNature.Return);
+
+                    // Get all active Return transaction types in the same module allowed for the user in this branch
+                    var allowedModuleTypes = await _ttService.GetAllowedTypesAsync(_currentUser.UserId ?? "", doc.BranchId, docTT.Module);
+                    var allowedReturnTypes = allowedModuleTypes
+                        .Where(t => t.BaseNature == DocumentBaseNature.Return && (t.CanCreate || t.CanConvert || t.CanView))
+                        .OrderBy(t => t.Id)
+                        .Select(t => new { t.Id, t.Code, t.LocalizedName })
+                        .ToList();
+
+                    if (!allowedReturnTypes.Any())
+                    {
+                        allowedReturnTypes = await _context.TransactionTypes
+                            .AsNoTracking()
+                            .Where(t => t.IsActive && t.Module == docTT.Module && t.BaseNature == DocumentBaseNature.Return)
+                            .OrderBy(t => t.Id)
+                            .Select(t => new { t.Id, t.Code, t.LocalizedName })
+                            .ToListAsync();
+                    }
+
+                    if (allowedReturnTypes.Any() && doc.Lines != null && doc.Lines.Any(l => l.RemainingQuantity > 0))
+                    {
+                        var (isOrigPeriodOpen, _) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
+                        var resolvedReturnDate = isOrigPeriodOpen ? doc.DocumentDate : DateTime.Today;
+
+                        // Active Fiscal Year date bounds
+                        FiscalYear? activeFy = null;
+                        if (_currentUser.FiscalYearId > 0)
+                        {
+                            activeFy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == _currentUser.FiscalYearId);
+                        }
+                        activeFy ??= await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.IsActive && !f.IsClosed);
+
+                        ViewBag.CanQuickFullReturn = true;
+                        ViewBag.QuickReturnTypes = allowedReturnTypes;
+                        ViewBag.QuickReturnDefaultTypeId = explicitReturnTarget?.Id ?? allowedReturnTypes.First().Id;
+                        ViewBag.QuickReturnDate = resolvedReturnDate.ToString("yyyy-MM-dd");
+                        ViewBag.QuickReturnUsedTodayFallback = !isOrigPeriodOpen;
+                        ViewBag.QuickReturnMinDate = activeFy?.StartDate.ToString("yyyy-MM-dd") ?? "";
+                        ViewBag.QuickReturnMaxDate = activeFy?.EndDate.ToString("yyyy-MM-dd") ?? "";
+                        ViewBag.QuickReturnFiscalYearName = activeFy?.Name ?? activeFy?.Year ?? "";
+                    }
+                }
+            }
+
             return View(doc);
         }
 
@@ -259,7 +324,17 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> Edit(int id)
         {
             var doc = await _docService.GetDocumentByIdAsync(id);
-            if (doc == null) return NotFound();
+            if (doc == null)
+            {
+                TempData["ErrorMessage"] = "المستند غير موجود أو تم حذفه.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            // Single-Active-Branch isolation check
+            if ((_currentUser.BranchId > 0 && doc.BranchId != _currentUser.BranchId) || !_currentUser.CanAccessBranch(doc.BranchId))
+            {
+                return Forbid();
+            }
 
             // 1. Fiscal period & year validation strictly on DocumentDate
             var (isAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
@@ -298,6 +373,8 @@ namespace ERP.Web.Controllers
                     c.CurrencyId,
                     CurrencyCode = c.Currency != null ? c.Currency.Code : null,
                     CurrencyName = c.Currency != null ? c.Currency.NameAr : null,
+                    c.TaxRateId,
+                    TaxRate = c.TaxRate != null ? c.TaxRate.Rate : 0m,
                     Phone = c.Phone ?? c.Mobile,
                     c.TaxNumber
                 })
@@ -313,6 +390,8 @@ namespace ERP.Web.Controllers
                     v.CurrencyId,
                     CurrencyCode = v.Currency != null ? v.Currency.Code : null,
                     CurrencyName = v.Currency != null ? v.Currency.NameAr : null,
+                    v.TaxRateId,
+                    TaxRate = v.TaxRate != null ? v.TaxRate.Rate : 0m,
                     Phone = v.Phone ?? v.Mobile,
                     v.TaxNumber
                 })
@@ -468,6 +547,174 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Documents.Invoice.QuickFullReturn")]
+        public async Task<IActionResult> QuickFullReturn(
+            int id,
+            [FromForm] int? targetTransactionTypeId = null,
+            [FromForm] DateTime? returnDate = null,
+            [FromForm] string? notes = null)
+        {
+            var doc = await _context.DocumentHeaders
+                .Include(h => h.TransactionType)
+                .Include(h => h.Lines)
+                    .ThenInclude(l => l.Item)
+                .Include(h => h.Lines)
+                    .ThenInclude(l => l.Serials)
+                        .ThenInclude(s => s.ItemSerialNumber)
+                .FirstOrDefaultAsync(h => h.Id == id);
+
+            if (doc == null)
+                return Json(new { success = false, message = "الفاتورة غير موجودة." });
+
+            // Single-Active-Branch isolation check
+            if ((_currentUser.BranchId > 0 && doc.BranchId != _currentUser.BranchId) || !_currentUser.CanAccessBranch(doc.BranchId))
+                return Json(new { success = false, message = "غير مصرح لك بالتعامل مع مستندات فرع آخر." });
+
+            if (doc.Status != DocumentStatus.Posted)
+                return Json(new { success = false, message = "لا يمكن عمل مرتجع كامل إلا لفاتورة مرحلة (Posted)." });
+
+            if (doc.ConversionStatus == DocumentConversionStatus.FullyConverted)
+                return Json(new { success = false, message = "تم إرجاع هذه الفاتورة بالكامل مسبقاً." });
+
+            if (doc.TransactionType == null || doc.TransactionType.BaseNature != DocumentBaseNature.Invoice)
+                return Json(new { success = false, message = "هذا الإجراء متاح لحركات الفواتير فقط." });
+
+            int? returnTargetId = targetTransactionTypeId;
+            if (returnTargetId.HasValue && returnTargetId.Value > 0)
+            {
+                var chosenType = await _context.TransactionTypes
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == returnTargetId.Value && t.IsActive);
+
+                if (chosenType == null || chosenType.Module != doc.TransactionType.Module || chosenType.BaseNature != DocumentBaseNature.Return)
+                {
+                    return Json(new { success = false, message = "نوع حركة المرتجع المختار غير صالح لهذه الفاتورة." });
+                }
+            }
+            else
+            {
+                var allowedTargets = await _conversionService.GetAllowedTargetTypesAsync(doc.TransactionTypeId);
+                returnTargetId = allowedTargets.FirstOrDefault(t => t.BaseNature == DocumentBaseNature.Return)?.Id;
+
+                if (!returnTargetId.HasValue)
+                {
+                    returnTargetId = await _context.TransactionTypes
+                        .AsNoTracking()
+                        .Where(t => t.IsActive && t.Module == doc.TransactionType.Module && t.BaseNature == DocumentBaseNature.Return)
+                        .OrderBy(t => t.Id)
+                        .Select(t => (int?)t.Id)
+                        .FirstOrDefaultAsync();
+                }
+            }
+
+            if (!returnTargetId.HasValue)
+                return Json(new { success = false, message = "لا يوجد نوع حركة مرتجع نشط لهذا القسم في إعدادات أنواع الحركات." });
+
+            // Determine Return Date: user-provided date, or original date if open, else today
+            DateTime effectiveReturnDate;
+            bool usedTodayFallback = false;
+            if (returnDate.HasValue)
+            {
+                effectiveReturnDate = returnDate.Value.Date;
+            }
+            else
+            {
+                var (isOrigPeriodOpen, _) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
+                effectiveReturnDate = isOrigPeriodOpen ? doc.DocumentDate : DateTime.Today;
+                usedTodayFallback = !isOrigPeriodOpen;
+            }
+
+            // Validate against active Fiscal Year
+            if (_currentUser.FiscalYearId > 0)
+            {
+                var activeFy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == _currentUser.FiscalYearId);
+                if (activeFy != null && (effectiveReturnDate < activeFy.StartDate.Date || effectiveReturnDate > activeFy.EndDate.Date))
+                {
+                    return Json(new { success = false, message = $"تاريخ المرتجع ({effectiveReturnDate:yyyy-MM-dd}) يقع خارج نطاق السنة المالية النشطة ({activeFy.StartDate:yyyy-MM-dd} إلى {activeFy.EndDate:yyyy-MM-dd})." });
+                }
+            }
+
+            // Validate open Fiscal Period for effectiveReturnDate
+            var (isTargetPeriodOpen, targetPeriodErr) = await _fiscalPeriodService.ValidateDatePeriodAsync(effectiveReturnDate);
+            if (!isTargetPeriodOpen)
+                return Json(new { success = false, message = targetPeriodErr ?? $"الفترة المالية للتاريخ ({effectiveReturnDate:yyyy-MM-dd}) مغلقة ولا يمكن تسجيل المرتجع فيها." });
+
+            var remainingLines = doc.Lines.Where(l => l.RemainingQuantity > 0).ToList();
+            if (!remainingLines.Any())
+                return Json(new { success = false, message = "لا توجد كميات متبقية قابلة للإرجاع في هذه الفاتورة." });
+
+            // Exclude any serials already returned in previous partial returns for this invoice
+            var remainingLineIds = remainingLines.Select(l => l.Id).ToList();
+            var priorReturnedTargetLineIds = await _context.DocumentLineLinks
+                .AsNoTracking()
+                .Where(ll => remainingLineIds.Contains(ll.SourceDocumentLineId))
+                .Select(ll => ll.TargetDocumentLineId)
+                .ToListAsync();
+
+            var alreadyReturnedSerials = priorReturnedTargetLineIds.Any()
+                ? (await _context.DocumentLineSerials
+                    .AsNoTracking()
+                    .Include(s => s.ItemSerialNumber)
+                    .Where(s => priorReturnedTargetLineIds.Contains(s.DocumentLineId) && s.ItemSerialNumber != null)
+                    .Select(s => s.ItemSerialNumber!.SerialNumber)
+                    .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var selectedLines = new List<ConvertDocumentLineSelectionDto>();
+            foreach (var l in remainingLines)
+            {
+                var serials = new List<string>();
+                if (l.Item != null && l.Item.TrackingType == ItemTrackingType.SerialNumber && l.Serials != null)
+                {
+                    serials = l.Serials
+                        .Where(s => s.ItemSerialNumber != null && !alreadyReturnedSerials.Contains(s.ItemSerialNumber.SerialNumber))
+                        .Select(s => s.ItemSerialNumber!.SerialNumber)
+                        .Take((int)Math.Ceiling(l.RemainingQuantity))
+                        .ToList();
+                }
+
+                selectedLines.Add(new ConvertDocumentLineSelectionDto
+                {
+                    SourceDocumentLineId = l.Id,
+                    QuantityToConvert = l.RemainingQuantity,
+                    SerialNumbers = serials
+                });
+            }
+
+            try
+            {
+                string finalNotes = !string.IsNullOrWhiteSpace(notes)
+                    ? notes.Trim()
+                    : ($"مرتجع كامل للفاتورة رقم {doc.DocumentNumber}" + (usedTodayFallback ? $" (الفترة الأصلية مغلقة — بتاريخ {effectiveReturnDate:yyyy-MM-dd})" : ""));
+
+                var req = new ConvertDocumentRequestDto
+                {
+                    TargetTransactionTypeId = returnTargetId.Value,
+                    DocumentDate = effectiveReturnDate,
+                    WarehouseId = doc.WarehouseId,
+                    Notes = finalNotes,
+                    SelectedLines = selectedLines
+                };
+
+                var res = await _conversionService.ConvertDocumentsAsync(req, _currentUser.UserId ?? "", doc.BranchId);
+                return Json(new
+                {
+                    success = res.Success,
+                    message = res.Success
+                        ? $"تم إنشاء وترحيل المرتجع الكامل ({res.DocumentNumber}) بالقيد المحاسبي بتاريخ {effectiveReturnDate:yyyy-MM-dd} بنجاح."
+                        : res.Message,
+                    newDocumentId = res.NewDocumentId,
+                    documentNumber = res.DocumentNumber
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = $"حدث خطأ أثناء تنفيذ المرتجع الكامل: {ex.Message}" });
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Convert([FromBody] ConvertDocumentRequestDto request)
         {
             if (request == null)
@@ -495,6 +742,50 @@ namespace ERP.Web.Controllers
                     message = $"حدث خطأ أثناء تحويل المستند: {ex.Message}"
                 });
             }
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> RelationshipMap(int? id, string? documentNumber)
+        {
+            int branchId = _currentUser.BranchId;
+            int? targetDocId = id;
+
+            if ((!targetDocId.HasValue || targetDocId.Value <= 0) && !string.IsNullOrWhiteSpace(documentNumber))
+            {
+                var term = documentNumber.Trim();
+                var docQuery = _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
+                    .Where(d => d.DocumentNumber == term);
+                if (!_currentUser.HasAllBranches && branchId > 0)
+                {
+                    docQuery = docQuery.Where(d => d.BranchId == branchId);
+                }
+                targetDocId = await docQuery.Select(d => (int?)d.Id).FirstOrDefaultAsync();
+                if (!targetDocId.HasValue)
+                {
+                    ViewBag.NotFoundMessage = $"لم يتم العثور على مستند برقم ({term}).";
+                }
+            }
+
+            ViewBag.SearchDocumentNumber = documentNumber;
+
+            if (!targetDocId.HasValue || targetDocId.Value <= 0)
+            {
+                return View(null);
+            }
+
+            var map = await _conversionService.GetDocumentRelationshipMapAsync(
+                targetDocId.Value,
+                _currentUser.UserId ?? "",
+                branchId,
+                _currentUser.HasAllBranches);
+
+            if (map == null)
+            {
+                ViewBag.NotFoundMessage = "المستند غير موجود أو ليس لديك صلاحية لعرضه.";
+                return View(null);
+            }
+
+            return View(map);
         }
 
         // ─── Serial Number Lookups ───────────────────────────────────────────

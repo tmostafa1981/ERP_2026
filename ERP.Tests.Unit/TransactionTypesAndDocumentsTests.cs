@@ -438,6 +438,21 @@ namespace ERP.Tests.Unit
             Assert.Equal(DocumentConversionStatus.FullyConverted, quoteAfter2!.ConversionStatus);
             Assert.Equal(100, quoteAfter2.Lines[0].ConvertedQuantity);
             Assert.Equal(0, quoteAfter2.Lines[0].RemainingQuantity);
+
+            // 5. Test deletion of converted target document (SI_CASH) reverts quote converted quantity and status
+            int targetDocId2 = convRes2.NewDocumentId!.Value;
+            var delTargetRes = await docService.DeleteDocumentAsync(targetDocId2, "test-user");
+            Assert.True(delTargetRes.Success);
+
+            var quoteAfterDel = await docService.GetDocumentByIdAsync(quoteId);
+            Assert.Equal(DocumentConversionStatus.PartiallyConverted, quoteAfterDel!.ConversionStatus);
+            Assert.Equal(60, quoteAfterDel.Lines[0].ConvertedQuantity);
+            Assert.Equal(40, quoteAfterDel.Lines[0].RemainingQuantity);
+
+            // 6. Test prevention of deleting source document while downstream target documents still exist
+            var delSourceRes = await docService.DeleteDocumentAsync(quoteId, "test-user");
+            Assert.False(delSourceRes.Success);
+            Assert.Contains("تم تحويله", delSourceRes.Message);
         }
 
         [Fact]

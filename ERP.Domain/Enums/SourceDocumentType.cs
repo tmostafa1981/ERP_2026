@@ -10,6 +10,9 @@ namespace ERP.Domain.Enums
         CurrencyRevaluation = 6,
         AssetDepreciation = 7,
         AssetDisposal = 8,
-        AssetTransaction = 9
+        AssetTransaction = 9,
+        ChequeDeposit = 10,
+        ChequeCollection = 11,
+        ChequeReturn = 12
     }
 }

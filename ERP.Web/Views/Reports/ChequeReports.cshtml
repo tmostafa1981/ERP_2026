@@ -1,0 +1,211 @@
+@model ERP.Web.Controllers.ChequeReportViewModel
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
+@{
+    ViewData["Title"] = Model.Title;
+    var branches = ViewBag.Branches as List<ERP.Domain.Entities.Branch> ?? new List<ERP.Domain.Entities.Branch>();
+    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new List<ERP.Domain.Entities.Bank>();
+    var chequesForHistory = ViewBag.ChequesForHistory as List<ERP.Domain.Entities.Cheque> ?? new List<ERP.Domain.Entities.Cheque>();
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-0 text-primary"><i class="fa-solid fa-money-check-dollar me-2"></i> @Model.Title</h4>
+        </div>
+        <div class="d-flex gap-2">
+            @if (CurrentUserContext.HasPermission("Cash.Cheque.Export,Reports.GeneralReports.Export"))
+            {
+                <a asp-action="ExportChequeReports"
+                   asp-route-reportType="@Model.ReportType"
+                   asp-route-search="@Model.Search"
+                   asp-route-bankId="@Model.BankId"
+                   asp-route-branchId="@Model.BranchId"
+                   asp-route-status="@Model.Status"
+                   asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-chequeId="@Model.ChequeId"
+                   class="btn btn-success btn-sm">
+                    <i class="fa-solid fa-file-excel me-1"></i> تصدير Excel
+                </a>
+            }
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">فهرس التقارير</a>
+        </div>
+    </div>
+
+    <form method="get" asp-action="ChequeReports" class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold mb-1">نوع التقرير</label>
+                    <select name="reportType" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="received" selected="@(Model.ReportType == "received")">1. الشيكات المستلمة</option>
+                        <option value="portfolio" selected="@(Model.ReportType == "portfolio")">2. الشيكات في الحافظة</option>
+                        <option value="deposited" selected="@(Model.ReportType == "deposited")">3. المودعة بالبنوك ولم تحصل</option>
+                        <option value="collected" selected="@(Model.ReportType == "collected")">4. المحصلة بالكامل</option>
+                        <option value="partial" selected="@(Model.ReportType == "partial")">5. المحصلة جزئياً</option>
+                        <option value="returned" selected="@(Model.ReportType == "returned")">6. الشيكات المرتجعة</option>
+                        <option value="history" selected="@(Model.ReportType == "history")">7. حركة شيك محدد</option>
+                        <option value="byBank" selected="@(Model.ReportType == "byBank")">8. إجمالي حسب البنك</option>
+                        <option value="byCustomer" selected="@(Model.ReportType == "byCustomer")">9. إجمالي حسب العميل</option>
+                        <option value="byBranch" selected="@(Model.ReportType == "byBranch")">10. الشيكات حسب الفرع</option>
+                        <option value="duePeriod" selected="@(Model.ReportType == "duePeriod")">11. المستحقة خلال فترة</option>
+                        <option value="underCollectionBalances" selected="@(Model.ReportType == "underCollectionBalances")">12. أرصدة تحت التحصيل</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">بحث (شيك/عميل/بنك)</label>
+                    <input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">الفرع</label>
+                    <select name="branchId" class="form-select form-select-sm">
+                        <option value="">-- الكل --</option>
+                        @foreach (var br in branches)
+                        {
+                            <option value="@br.Id" selected="@(Model.BranchId == br.Id)">@br.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">البنك</label>
+                    <select name="bankId" class="form-select form-select-sm">
+                        <option value="">-- الكل --</option>
+                        @foreach (var b in banks)
+                        {
+                            <option value="@b.Id" selected="@(Model.BankId == b.Id)">@b.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-bold mb-1">من</label>
+                    <input type="date" name="fromDate" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-bold mb-1">إلى</label>
+                    <input type="date" name="toDate" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-1">
+                    <button type="submit" class="btn btn-primary btn-sm w-100">عرض</button>
+                </div>
+
+                @if (Model.IsHistory)
+                {
+                    <div class="col-md-4 mt-2">
+                        <label class="form-label small fw-bold mb-1">اختر الشيك</label>
+                        <select name="chequeId" class="form-select form-select-sm" onchange="this.form.submit()">
+                            @foreach (var chq in chequesForHistory)
+                            {
+                                <option value="@chq.Id" selected="@(Model.ChequeId == chq.Id)">@chq.ChequeNumber - @chq.OriginalAmountForeign.ToString("N2")</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        </div>
+    </form>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                @if (Model.IsGrouped)
+                {
+                    <table class="table table-bordered table-hover mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>البيان</th>
+                                <th>العدد</th>
+                                <th>القيمة الأصلية (محلي)</th>
+                                <th>المحصل (محلي)</th>
+                                <th>المرتجع (محلي)</th>
+                                <th>المتبقي (محلي)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var g in Model.GroupedRows)
+                            {
+                                <tr>
+                                    <td class="fw-bold">@g.GroupName</td>
+                                    <td>@g.Count</td>
+                                    <td>@g.OriginalLocal.ToString("N2")</td>
+                                    <td class="text-success">@g.CollectedLocal.ToString("N2")</td>
+                                    <td class="text-danger">@g.ReturnedLocal.ToString("N2")</td>
+                                    <td class="fw-bold">@g.RemainingLocal.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else if (Model.IsHistory)
+                {
+                    <table class="table table-bordered table-hover mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>العملية</th>
+                                <th>من حالة</th>
+                                <th>إلى حالة</th>
+                                <th>المبلغ</th>
+                                <th>المرجع</th>
+                                <th>الحساب</th>
+                                <th>ملاحظات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var h in Model.HistoryRows)
+                            {
+                                <tr>
+                                    <td>@h.OperationDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="fw-bold">@h.OperationTypeText</td>
+                                    <td>@h.OldStatusText</td>
+                                    <td>@h.NewStatusText</td>
+                                    <td>@h.AmountForeign.ToString("N2")</td>
+                                    <td>@h.ReferenceNumber</td>
+                                    <td>@h.AccountName</td>
+                                    <td>@h.Notes</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <table class="table table-bordered table-hover mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>رقم الشيك</th>
+                                <th>العميل</th>
+                                <th>البنك المسحوب عليه</th>
+                                <th>الفرع</th>
+                                <th>الاستحقاق</th>
+                                <th>سند القبض</th>
+                                <th>الأصلية</th>
+                                <th>المحصل</th>
+                                <th>المرتجع</th>
+                                <th>المتبقي</th>
+                                <th>الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.ChequeRows)
+                            {
+                                <tr>
+                                    <td><a asp-controller="Cheques" asp-action="Details" asp-route-id="@c.Id" class="fw-bold">@c.ChequeNumber</a></td>
+                                    <td>@(c.CustomerCode != null ? $"{c.CustomerCode} - {c.CustomerName}" : c.DrawerName)</td>
+                                    <td>@c.BankName</td>
+                                    <td>@c.BranchName</td>
+                                    <td>@c.DueDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@c.VoucherNumber</td>
+                                    <td>@c.OriginalAmountForeign.ToString("N2") @c.CurrencyCode</td>
+                                    <td class="text-success">@c.CollectedAmountForeign.ToString("N2")</td>
+                                    <td class="text-danger">@c.ReturnedAmountForeign.ToString("N2")</td>
+                                    <td class="fw-bold">@c.RemainingAmountForeign.ToString("N2")</td>
+                                    <td><span class="badge bg-secondary">@c.StatusText</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+</div>

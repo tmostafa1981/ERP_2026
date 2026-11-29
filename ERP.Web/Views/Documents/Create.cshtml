@@ -12,6 +12,15 @@
 }
 
 <div class="container-fluid px-4 py-3" id="docApp" v-cloak>
+    @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
+    {
+        EntityKind = ERP.Application.DTOs.TransactionEntityKind.UniversalDocument,
+        CurrentId = null,
+        TransactionTypeId = Model.Id,
+        Mode = "Create",
+        TransactionTypeName = Model.LocalizedName,
+        BranchName = ViewBag.CurrentBranchName as string
+    })
     <form id="afForm" style="display:none">
         @Html.AntiForgeryToken()
     </form>
@@ -150,7 +159,10 @@
                         </select>
                         <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end font-monospace fw-bold" 
                                :class="{ 'border-danger bg-danger-subtle': isRateError }"
-                               style="max-width: 105px;" v-model.number="header.exchangeRate" placeholder="معامل الصرف" readonly title="معامل تحويل العملة (يتم تحديثه آلياً حسب تاريخ المستند)">
+                               style="max-width: 105px;" v-model.number="header.exchangeRate" placeholder="معامل الصرف"
+                               @(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "" : "readonly")
+                               @@input="isRateError = !(header.exchangeRate > 0)"
+                               title="@(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "معامل تحويل العملة (يمكنك تعديله يدوياً)" : "معامل تحويل العملة (يتم تحديثه آلياً حسب تاريخ المستند)")">
                     </div>
                     <div class="mt-1 small" v-if="rateStatusMessage">
                         <span :class="isRateError ? 'text-danger fw-bold' : 'text-muted'">
@@ -418,7 +430,9 @@
                             <th style="width: 35px;">#</th>
                             <th style="min-width: 220px;">نوع البند (Adjustment Type)</th>
                             <th style="min-width: 220px;">الحساب المحاسبي المرتبط (Account)</th>
-                            <th style="width: 140px;">النسبة (Percentage %)</th>
+                            <th style="width: 130px;">العملة</th>
+                            <th style="width: 110px;">المعامل</th>
+                            <th style="width: 130px;">النسبة (%)</th>
                             <th style="width: 160px;">القيمة / المبلغ (Amount)</th>
                             <th style="min-width: 200px;">ملاحظات / بيان (Notes)</th>
                             <th style="width: 45px;">حذف</th>
@@ -437,6 +451,15 @@
                             <td class="text-start">
                                 <span class="badge bg-light text-dark border font-monospace me-1">{{ adj.glAccountCode }}</span>
                                 <span class="small fw-semibold">{{ adj.glAccountName }}</span>
+                            </td>
+                            <td>
+                                <select class="form-select form-select-sm font-monospace" v-model.number="adj.currencyId" @@change="onAdjustmentCurrencyChange(adj)">
+                                    <option v-for="curr in currenciesList" :key="curr.id" :value="curr.id">{{ curr.code }}</option>
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" step="any" min="0.000001" class="form-control form-control-sm text-end font-monospace"
+                                       v-model.number="adj.exchangeRate" />
                             </td>
                             <td>
                                 <div class="input-group input-group-sm">
@@ -464,7 +487,7 @@
                             </td>
                         </tr>
                         <tr v-if="adjustments.length === 0">
-                            <td colspan="7" class="text-muted py-2 small">
+                            <td colspan="9" class="text-muted py-2 small">
                                 لا توجد مصاريف أو خصومات إضافية مضافة على هذا المستند. اضغط "إضافة مصروف / خصم" لإضافة بند.
                             </td>
                         </tr>
@@ -1006,6 +1029,8 @@
                 const currenciesList = reactive(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(currencies, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
                 const allowedAdjustmentsList = ref(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(allowedAdjustments, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
                 const taxRatesList = ref(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(taxRates, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })));
+                const defaultTaxSource = '@(SystemFormat.GetCurrentSettings().DefaultTaxSource ?? "Party")';
+                const selectedPartyTaxRate = ref(0);
 
                 const isTaxSupported = computed(() => {
                     return !!(currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0);
@@ -1041,7 +1066,7 @@
                         quantity: 1,
                         unitPrice: 0,
                         discountAmount: 0,
-                        taxRate: 0,
+                        taxRate: (isTaxSupported.value && defaultTaxSource === 'Party') ? selectedPartyTaxRate.value : 0,
                         lineTotal: 0,
                         notes: '',
                         warehouseId: null,
@@ -1183,6 +1208,8 @@
                         calculationMethod: first.calculationMethod,
                         percentage: first.calculationMethod === 2 ? (first.defaultValue || 0) : null,
                         amount: first.calculationMethod === 1 ? (first.defaultValue || 0) : 0,
+                        currencyId: first.currencyId || header.currencyId,
+                        exchangeRate: first.currencyId ? (first.exchangeRate || 1) : (header.exchangeRate || 1),
                         glAccountId: first.glAccountId,
                         glAccountCode: first.glAccountCode || first.code,
                         glAccountName: first.glAccountName || '',
@@ -1207,6 +1234,8 @@
                     adj.name = opt.localizedName || opt.nameAr;
                     adj.adjustmentType = opt.adjustmentType;
                     adj.calculationMethod = opt.calculationMethod;
+                    adj.currencyId = opt.currencyId || header.currencyId;
+                    adj.exchangeRate = opt.currencyId ? (opt.exchangeRate || 1) : (header.exchangeRate || 1);
                     adj.glAccountId = opt.glAccountId;
                     adj.glAccountCode = opt.glAccountCode || opt.code;
                     adj.glAccountName = opt.glAccountName || '';
@@ -1218,6 +1247,21 @@
                         adj.amount = opt.defaultValue || 0;
                     }
                     recalcTotals();
+                }
+
+                function onAdjustmentCurrencyChange(adj) {
+                    if (!adj.currencyId || !header.documentDate) return;
+                    fetch(`@Url.Action("GetRate", "CurrencyRates")?currencyId=${adj.currencyId}&documentDate=${header.documentDate}`)
+                        .then(r => r.json())
+                        .then(res => {
+                            if (res && res.success && res.rate > 0) {
+                                adj.exchangeRate = res.rate;
+                            } else {
+                                const c = currenciesList.find(x => x.id === adj.currencyId);
+                                if (c && c.exchangeRate > 0) adj.exchangeRate = c.exchangeRate;
+                            }
+                        })
+                        .catch(() => {});
                 }
 
                 function onAdjustmentPercentChange(adj) {
@@ -1333,6 +1377,13 @@
                 function applyParty(party) {
                     if (!party) return;
                     header.partyId = party.id;
+                    selectedPartyTaxRate.value = (party.taxRate !== null && party.taxRate !== undefined) ? Number(party.taxRate) : 0;
+                    if (isTaxSupported.value && defaultTaxSource === 'Party') {
+                        lines.value.forEach(l => {
+                            l.taxRate = selectedPartyTaxRate.value;
+                            calcLine(l);
+                        });
+                    }
                     if (party.currencyId) {
                         header.currencyId = party.currencyId;
                         fetchRateForCurrency(party.currencyId, header.documentDate);
@@ -1415,7 +1466,11 @@
                     line.unitId = item.unitId || 1;
                     line.unitPrice = (currentType.module === 1 ? item.salesPrice : item.purchasePrice) || 0;
                     if (isTaxSupported.value) {
-                        line.taxRate = (item.taxRate !== null && item.taxRate !== undefined) ? Number(item.taxRate) : 0;
+                        if (defaultTaxSource === 'Item') {
+                            line.taxRate = (item.taxRate !== null && item.taxRate !== undefined) ? Number(item.taxRate) : 0;
+                        } else {
+                            line.taxRate = selectedPartyTaxRate.value;
+                        }
                     } else {
                         line.taxRate = 0;
                     }
@@ -1888,6 +1943,8 @@
                             calculationMethod: a.calculationMethod,
                             percentage: a.percentage,
                             amount: a.amount,
+                            currencyId: a.currencyId,
+                            exchangeRate: a.exchangeRate,
                             glAccountId: a.glAccountId,
                             notes: a.notes
                         })),
@@ -1966,6 +2023,7 @@
                     addAdjustmentRow,
                     removeAdjustmentRow,
                     onAdjustmentSelectChange,
+                    onAdjustmentCurrencyChange,
                     onAdjustmentPercentChange,
                     onAdjustmentAmountChange,
                     onTypeChange,

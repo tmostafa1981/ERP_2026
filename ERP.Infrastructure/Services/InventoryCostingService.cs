@@ -95,10 +95,36 @@ namespace ERP.Infrastructure.Services
             };
         }
 
-        public async Task<(bool Success, string Message)> ProcessReceiptCostAsync(DocumentHeader doc, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Canonical same-day ordering: Inbound/Additions (0) always precede Outbound/Issues (1).
+        /// </summary>
+        private static int GetMovementSortPriority(DocumentHeader doc)
+        {
+            var eff = doc.InventoryEffect != InventoryEffect.None
+                ? doc.InventoryEffect
+                : (doc.TransactionType?.InventoryEffect ?? InventoryEffect.None);
+            bool isSalesReturn = doc.TransactionType?.Module == TransactionModule.Sales &&
+                                 doc.TransactionType.BaseNature == DocumentBaseNature.Return;
+            return (eff == InventoryEffect.ReceiveStock || isSalesReturn) ? 0 : 1;
+        }
+
+        private static int GetHistorySortPriority(ItemCostHistory h)
+        {
+            return h.MovementType switch
+            {
+                CostMovementType.OpeningBalance => 0,
+                CostMovementType.Purchase => 0,
+                CostMovementType.SalesReturn => 0,
+                CostMovementType.TransferIn => 0,
+                CostMovementType.AdjustmentPlus => 0,
+                _ => 1
+            };
+        }
+
+        private async Task ComputeReceiptLineAcquisitionCostsAsync(DocumentHeader doc, CancellationToken cancellationToken)
         {
             if (doc.Lines == null || !doc.Lines.Any())
-                return (true, "لا توجد سطور للمعالجة.");
+                return;
 
             decimal rate = doc.ExchangeRate <= 0 ? 1.0m : doc.ExchangeRate;
             var tt = doc.TransactionType ?? (doc.TransactionTypeId > 0 ? await _context.TransactionTypes.FindAsync(new object[] { doc.TransactionTypeId }, cancellationToken) : null);
@@ -186,6 +212,61 @@ namespace ERP.Infrastructure.Services
                 line.UnitCost = unitCostLocal;
                 line.TotalCost = lineAcquisitionCostLocal;
 
+                // If serialized items exist, assign unit cost to individual serials
+                if (line.Serials != null && line.Serials.Any())
+                {
+                    var serialStrings = line.Serials.Select(s => s.SerialNumber.Trim()).ToList();
+                    var serialEntities = await _context.ItemSerialNumbers
+                        .Where(s => s.ItemId == line.ItemId && serialStrings.Contains(s.SerialNumber))
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var s in serialEntities)
+                    {
+                        s.UnitCost = unitCostLocal;
+                    }
+                }
+            }
+        }
+
+        public async Task<(bool Success, string Message)> ProcessReceiptCostAsync(DocumentHeader doc, CancellationToken cancellationToken = default)
+        {
+            if (doc.Lines == null || !doc.Lines.Any())
+                return (true, "لا توجد سطور للمعالجة.");
+
+            var tt = doc.TransactionType ?? (doc.TransactionTypeId > 0 ? await _context.TransactionTypes.FindAsync(new object[] { doc.TransactionTypeId }, cancellationToken) : null);
+            bool isSalesReturn = tt != null &&
+                                tt.Module == TransactionModule.Sales &&
+                                tt.BaseNature == DocumentBaseNature.Return;
+
+            await ComputeReceiptLineAcquisitionCostsAsync(doc, cancellationToken);
+
+            // Prevent duplicate history entries for the same document
+            if (doc.Id > 0)
+            {
+                var existingDocHistories = await _context.ItemCostHistories
+                    .IgnoreQueryFilters()
+                    .Where(h => h.DocumentHeaderId == doc.Id)
+                    .ToListAsync(cancellationToken);
+                if (existingDocHistories.Count > 0)
+                    _context.ItemCostHistories.RemoveRange(existingDocHistories);
+            }
+
+            foreach (var line in doc.Lines)
+            {
+                var item = line.Item ?? await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken);
+                if (item == null || item.IsService)
+                    continue;
+
+                int whId = line.WarehouseId ?? doc.WarehouseId ?? doc.TransactionType?.DefaultWarehouseId ?? 0;
+                if (whId <= 0) continue;
+
+                decimal conv = line.ConversionRate > 0 ? line.ConversionRate : 1.0m;
+                decimal baseQty = line.Quantity * conv;
+                if (baseQty <= 0) continue;
+
+                decimal unitCostLocal = line.UnitCost;
+                decimal lineAcquisitionCostLocal = line.TotalCost;
+
                 // Load or create ItemWarehouseCost
                 var costRecord = await _context.ItemWarehouseCosts
                     .FirstOrDefaultAsync(c => c.ItemId == line.ItemId && c.WarehouseId == whId && c.BranchId == doc.BranchId, cancellationToken);
@@ -245,20 +326,6 @@ namespace ERP.Infrastructure.Services
                     CreatedAt = DateTime.UtcNow
                 };
                 _context.ItemCostHistories.Add(history);
-
-                // If serialized items exist, assign unit cost to individual serials
-                if (line.Serials != null && line.Serials.Any())
-                {
-                    var serialStrings = line.Serials.Select(s => s.SerialNumber.Trim()).ToList();
-                    var serialEntities = await _context.ItemSerialNumbers
-                        .Where(s => s.ItemId == line.ItemId && serialStrings.Contains(s.SerialNumber))
-                        .ToListAsync(cancellationToken);
-
-                    foreach (var s in serialEntities)
-                    {
-                        s.UnitCost = unitCostLocal;
-                    }
-                }
             }
 
             await _context.SaveChangesAsync(cancellationToken);
@@ -273,6 +340,17 @@ namespace ERP.Infrastructure.Services
             bool isPurchaseReturn = doc.TransactionType != null &&
                                     doc.TransactionType.Module == TransactionModule.Purchase &&
                                     doc.TransactionType.BaseNature == DocumentBaseNature.Return;
+
+            // Prevent duplicate history entries for the same document
+            if (doc.Id > 0)
+            {
+                var existingDocHistories = await _context.ItemCostHistories
+                    .IgnoreQueryFilters()
+                    .Where(h => h.DocumentHeaderId == doc.Id)
+                    .ToListAsync(cancellationToken);
+                if (existingDocHistories.Count > 0)
+                    _context.ItemCostHistories.RemoveRange(existingDocHistories);
+            }
 
             decimal totalCogs = 0m;
 
@@ -561,8 +639,34 @@ namespace ERP.Infrastructure.Services
             if (purchaseDoc == null)
                 return (false, "فاتورة الشراء غير موجودة.", null);
 
-            // Recompute acquisition cost of the purchase invoice itself
-            await ProcessReceiptCostAsync(purchaseDoc, cancellationToken);
+            // Recompute acquisition cost of the modified document itself only if it is a posted inbound document
+            if (purchaseDoc.Status == DocumentStatus.Posted && GetMovementSortPriority(purchaseDoc) == 0)
+            {
+                await ComputeReceiptLineAcquisitionCostsAsync(purchaseDoc, cancellationToken);
+            }
+
+            // Determine earliest affected date (handles document date edits)
+            var earliestExistingDate = await _context.ItemCostHistories
+                .IgnoreQueryFilters()
+                .Where(h => h.DocumentHeaderId == purchaseDoc.Id)
+                .Select(h => (DateTime?)h.MovementDate)
+                .MinAsync(cancellationToken);
+
+            DateTime fromDate = purchaseDoc.DocumentDate.Date;
+            if (earliestExistingDate.HasValue && earliestExistingDate.Value.Date < fromDate)
+            {
+                fromDate = earliestExistingDate.Value.Date;
+            }
+
+            // Remove any stale histories directly tied to this document (e.g., if unposted or lines removed)
+            var staleDocHistories = await _context.ItemCostHistories
+                .IgnoreQueryFilters()
+                .Where(h => h.DocumentHeaderId == purchaseDoc.Id)
+                .ToListAsync(cancellationToken);
+            if (staleDocHistories.Count > 0)
+            {
+                _context.ItemCostHistories.RemoveRange(staleDocHistories);
+            }
 
             string batchNumber = $"RECALC-{DateTime.UtcNow:yyyyMMddHHmmss}-{purchaseDoc.Id}";
             var summary = new CostRecalculationSummaryDto
@@ -577,7 +681,7 @@ namespace ERP.Infrastructure.Services
             int affectedSalesCount = 0;
             int affectedTransfersCount = 0;
 
-            // For each item in the modified purchase invoice
+            // For each item in the modified document
             var distinctItemWhPairs = purchaseDoc.Lines
                 .Where(l => l.Item == null || !l.Item.IsService)
                 .Select(l => new { l.ItemId, WarehouseId = l.WarehouseId ?? purchaseDoc.WarehouseId ?? purchaseDoc.TransactionType?.DefaultWarehouseId ?? 0 })
@@ -590,31 +694,47 @@ namespace ERP.Infrastructure.Services
                 int itemId = pair.ItemId;
                 int whId = pair.WarehouseId;
 
-                // Load all posted documents affecting this item in this warehouse from the purchase document date onwards
+                // Load all posted documents affecting this item in this warehouse from fromDate onwards
                 var candidateDocs = await _context.DocumentHeaders
                     .IgnoreQueryFilters()
                     .Include(h => h.Lines).ThenInclude(l => l.Item)
                     .Include(h => h.TransactionType)
                     .Where(h => h.BranchId == purchaseDoc.BranchId &&
                                 h.Status == DocumentStatus.Posted &&
-                                h.DocumentDate >= purchaseDoc.DocumentDate &&
+                                h.DocumentDate >= fromDate &&
                                 h.Lines.Any(l => l.ItemId == itemId))
-                    .OrderBy(h => h.DocumentDate)
-                    .ThenBy(h => h.Id)
                     .ToListAsync(cancellationToken);
 
                 var affectedDocs = candidateDocs
                     .Where(h => h.Lines.Any(l => l.ItemId == itemId && (l.WarehouseId ?? h.WarehouseId ?? h.TransactionType?.DefaultWarehouseId ?? 0) == whId))
+                    .OrderBy(h => h.DocumentDate.Date)
+                    .ThenBy(GetMovementSortPriority)
+                    .ThenBy(h => h.Id)
                     .ToList();
 
-                // Load initial state before purchase invoice date
-                var lastHistoryBefore = await _context.ItemCostHistories
+                // Load initial state before fromDate
+                var priorHistories = await _context.ItemCostHistories
                     .IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Where(h => h.ItemId == itemId && h.WarehouseId == whId && h.BranchId == purchaseDoc.BranchId && h.MovementDate < purchaseDoc.DocumentDate)
-                    .OrderByDescending(h => h.MovementDate)
+                    .Where(h => h.ItemId == itemId && h.WarehouseId == whId && h.BranchId == purchaseDoc.BranchId && h.MovementDate < fromDate)
+                    .ToListAsync(cancellationToken);
+
+                var lastHistoryBefore = priorHistories
+                    .OrderByDescending(h => h.MovementDate.Date)
+                    .ThenByDescending(GetHistorySortPriority)
+                    .ThenByDescending(h => h.DocumentHeaderId)
                     .ThenByDescending(h => h.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
+                    .FirstOrDefault();
+
+                // Remove all existing histories for this item/warehouse from fromDate onwards so they are rebuilt cleanly without duplicates
+                var historiesToRebuild = await _context.ItemCostHistories
+                    .IgnoreQueryFilters()
+                    .Where(h => h.ItemId == itemId && h.WarehouseId == whId && h.BranchId == purchaseDoc.BranchId && h.MovementDate >= fromDate)
+                    .ToListAsync(cancellationToken);
+                if (historiesToRebuild.Count > 0)
+                {
+                    _context.ItemCostHistories.RemoveRange(historiesToRebuild);
+                }
 
                 decimal runningQty = lastHistoryBefore?.PostQuantity ?? 0m;
                 decimal runningTotalCost = lastHistoryBefore?.PostTotalCost ?? 0m;
@@ -625,33 +745,68 @@ namespace ERP.Infrastructure.Services
                     var linesForItem = doc.Lines.Where(l => l.ItemId == itemId && (l.WarehouseId ?? doc.WarehouseId ?? doc.TransactionType?.DefaultWarehouseId) == whId).ToList();
 
                     bool isDocClosedPeriod = !(await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate)).IsAllowed;
+                    var eff = doc.InventoryEffect != InventoryEffect.None
+                        ? doc.InventoryEffect
+                        : (doc.TransactionType?.InventoryEffect ?? InventoryEffect.None);
+                    bool isSalesReturn = doc.TransactionType?.Module == TransactionModule.Sales && doc.TransactionType.BaseNature == DocumentBaseNature.Return;
 
-                    if (doc.TransactionType?.InventoryEffect == InventoryEffect.ReceiveStock ||
-                        (doc.TransactionType?.Module == TransactionModule.Sales && doc.TransactionType.BaseNature == DocumentBaseNature.Return))
+                    if (eff == InventoryEffect.ReceiveStock || isSalesReturn)
                     {
                         // Inbound movement
                         foreach (var l in linesForItem)
                         {
                             decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
                             decimal qtyBase = l.Quantity * conv;
-                            decimal lineCost = l.TotalCost; // already recalculated in ProcessReceiptCostAsync
+                            if (qtyBase <= 0) continue;
+
+                            decimal lineCost = l.TotalCost > 0
+                                ? l.TotalCost
+                                : Math.Round(((l.Quantity * l.UnitPrice) - l.DiscountAmount) * (doc.ExchangeRate > 0 ? doc.ExchangeRate : 1.0m), 4);
                             decimal unitCost = qtyBase > 0 ? Math.Round(lineCost / qtyBase, 4) : 0m;
+
+                            decimal preQty = runningQty;
+                            decimal preTotal = runningTotalCost;
+                            decimal preAvg = runningAvgCost;
 
                             runningQty += qtyBase;
                             runningTotalCost += lineCost;
                             runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : unitCost;
+
+                            _context.ItemCostHistories.Add(new ItemCostHistory
+                            {
+                                BranchId = doc.BranchId,
+                                WarehouseId = whId,
+                                ItemId = itemId,
+                                DocumentHeaderId = doc.Id,
+                                DocumentLineId = l.Id > 0 ? l.Id : null,
+                                MovementType = isSalesReturn ? CostMovementType.SalesReturn : CostMovementType.Purchase,
+                                MovementDate = doc.DocumentDate,
+                                Quantity = qtyBase,
+                                UnitCost = unitCost,
+                                TotalCost = lineCost,
+                                PreQuantity = preQty,
+                                PreTotalCost = preTotal,
+                                PreAverageCost = preAvg,
+                                PostQuantity = runningQty,
+                                PostTotalCost = runningTotalCost,
+                                PostAverageCost = runningAvgCost,
+                                Notes = $"استلام مخزني مستند ({doc.DocumentNumber})",
+                                CreatedAt = DateTime.UtcNow
+                            });
                         }
                     }
-                    else if (doc.TransactionType?.InventoryEffect == InventoryEffect.IssueStock)
+                    else if (eff == InventoryEffect.IssueStock)
                     {
                         // Outbound movement (Sales Invoice or Purchase Return)
-                        bool isSales = doc.TransactionType.Module == TransactionModule.Sales;
+                        bool isSales = doc.TransactionType?.Module == TransactionModule.Sales;
                         if (isSales) affectedSalesCount++;
 
                         foreach (var l in linesForItem)
                         {
                             decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
                             decimal qtyBase = l.Quantity * conv;
+                            if (qtyBase <= 0) continue;
+
                             decimal origUnitCost = l.UnitCost;
                             decimal origTotalCost = l.TotalCost;
 
@@ -659,12 +814,37 @@ namespace ERP.Infrastructure.Services
                             decimal newTotalCost = Math.Round(qtyBase * newUnitCost, 4);
                             decimal diff = newTotalCost - origTotalCost;
 
+                            decimal preQty = runningQty;
+                            decimal preTotal = runningTotalCost;
+                            decimal preAvg = runningAvgCost;
+
                             l.UnitCost = newUnitCost;
                             l.TotalCost = newTotalCost;
 
                             runningQty = Math.Max(0m, runningQty - qtyBase);
                             runningTotalCost = Math.Max(0m, runningTotalCost - newTotalCost);
-                            runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : newUnitCost;
+
+                            _context.ItemCostHistories.Add(new ItemCostHistory
+                            {
+                                BranchId = doc.BranchId,
+                                WarehouseId = whId,
+                                ItemId = itemId,
+                                DocumentHeaderId = doc.Id,
+                                DocumentLineId = l.Id > 0 ? l.Id : null,
+                                MovementType = isSales ? CostMovementType.SalesIssue : CostMovementType.PurchaseReturn,
+                                MovementDate = doc.DocumentDate,
+                                Quantity = qtyBase,
+                                UnitCost = newUnitCost,
+                                TotalCost = newTotalCost,
+                                PreQuantity = preQty,
+                                PreTotalCost = preTotal,
+                                PreAverageCost = preAvg,
+                                PostQuantity = runningQty,
+                                PostTotalCost = runningTotalCost,
+                                PostAverageCost = runningAvgCost,
+                                Notes = $"صرف مخزني مستند ({doc.DocumentNumber})",
+                                CreatedAt = DateTime.UtcNow
+                            });
 
                             if (Math.Abs(diff) > 0.0001m)
                             {
@@ -734,24 +914,67 @@ namespace ERP.Infrastructure.Services
                         {
                             decimal conv = l.ConversionRate > 0 ? l.ConversionRate : 1.0m;
                             decimal qtyBase = l.Quantity * conv;
+                            if (qtyBase <= 0) continue;
+
                             decimal newUnitCost = runningAvgCost;
                             decimal newTotalCost = Math.Round(qtyBase * newUnitCost, 4);
+
+                            decimal preQty = runningQty;
+                            decimal preTotal = runningTotalCost;
+                            decimal preAvg = runningAvgCost;
 
                             l.UnitCost = newUnitCost;
                             l.TotalCost = newTotalCost;
 
                             runningQty = Math.Max(0m, runningQty - qtyBase);
                             runningTotalCost = Math.Max(0m, runningTotalCost - newTotalCost);
-                            runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : newUnitCost;
+
+                            _context.ItemCostHistories.Add(new ItemCostHistory
+                            {
+                                BranchId = doc.BranchId,
+                                WarehouseId = whId,
+                                ItemId = itemId,
+                                DocumentHeaderId = doc.Id,
+                                DocumentLineId = l.Id > 0 ? l.Id : null,
+                                MovementType = CostMovementType.TransferOut,
+                                MovementDate = doc.DocumentDate,
+                                Quantity = qtyBase,
+                                UnitCost = newUnitCost,
+                                TotalCost = newTotalCost,
+                                PreQuantity = preQty,
+                                PreTotalCost = preTotal,
+                                PreAverageCost = preAvg,
+                                PostQuantity = runningQty,
+                                PostTotalCost = runningTotalCost,
+                                PostAverageCost = runningAvgCost,
+                                Notes = $"تحويل مخزني صادر مستند ({doc.DocumentNumber})",
+                                CreatedAt = DateTime.UtcNow
+                            });
                         }
                     }
                 }
 
-                // Update final ItemWarehouseCost
+                // Update or create final ItemWarehouseCost
                 var costRecord = await _context.ItemWarehouseCosts
                     .FirstOrDefaultAsync(c => c.ItemId == itemId && c.WarehouseId == whId && c.BranchId == purchaseDoc.BranchId, cancellationToken);
 
-                if (costRecord != null)
+                if (costRecord == null)
+                {
+                    costRecord = new ItemWarehouseCost
+                    {
+                        BranchId = purchaseDoc.BranchId,
+                        WarehouseId = whId,
+                        ItemId = itemId,
+                        CurrentQuantity = runningQty,
+                        TotalCost = runningTotalCost,
+                        MovingAverageCost = runningAvgCost,
+                        LastUpdatedDate = DateTime.UtcNow,
+                        LastDocumentId = affectedDocs.LastOrDefault()?.Id ?? purchaseDoc.Id,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _context.ItemWarehouseCosts.Add(costRecord);
+                }
+                else
                 {
                     costRecord.CurrentQuantity = runningQty;
                     costRecord.TotalCost = runningTotalCost;
@@ -866,26 +1089,31 @@ namespace ERP.Infrastructure.Services
             if (item == null || item.IsService)
                 return (false, "الصنف غير موجود أو صنف خدمي لا يخضع لتكلفة المخزون.", null);
 
-            var docs = await _context.DocumentHeaders
+            var docs = (await _context.DocumentHeaders
                 .IgnoreQueryFilters()
                 .Include(d => d.TransactionType)
                 .Include(d => d.Lines)
                 .Where(d => d.BranchId == branchId &&
                             d.Status == DocumentStatus.Posted &&
                             d.Lines.Any(l => l.ItemId == itemId && (l.WarehouseId ?? d.WarehouseId ?? (d.TransactionType != null ? d.TransactionType.DefaultWarehouseId : null)) == warehouseId))
-                .OrderBy(d => d.DocumentDate)
+                .ToListAsync(cancellationToken))
+                .OrderBy(d => d.DocumentDate.Date)
+                .ThenBy(GetMovementSortPriority)
                 .ThenBy(d => d.Id)
-                .ToListAsync(cancellationToken);
+                .ToList();
 
             if (!docs.Any())
                 return (false, "لا توجد حركات مرحلة لهذا الصنف في المخزن المحدد.", null);
 
-            var histories = await _context.ItemCostHistories
+            // Rebuild ItemCostHistories cleanly from scratch for this item/warehouse/branch to eliminate any duplicate/out-of-order entries
+            var existingHistories = await _context.ItemCostHistories
                 .IgnoreQueryFilters()
                 .Where(h => h.ItemId == itemId && h.WarehouseId == warehouseId && h.BranchId == branchId)
-                .OrderBy(h => h.MovementDate)
-                .ThenBy(h => h.Id)
                 .ToListAsync(cancellationToken);
+            if (existingHistories.Count > 0)
+            {
+                _context.ItemCostHistories.RemoveRange(existingHistories);
+            }
 
             string batchNumber = $"RECALC-ITEM-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpper()}";
             var summary = new CostRecalculationSummaryDto
@@ -936,18 +1164,27 @@ namespace ERP.Infrastructure.Services
                         runningTotalCost += lineCost;
                         runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : unitCost;
 
-                        var hist = histories.FirstOrDefault(h => h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
-                        if (hist != null)
+                        _context.ItemCostHistories.Add(new ItemCostHistory
                         {
-                            hist.UnitCost = unitCost;
-                            hist.TotalCost = lineCost;
-                            hist.PreQuantity = preQty;
-                            hist.PreTotalCost = preTotal;
-                            hist.PreAverageCost = preAvg;
-                            hist.PostQuantity = runningQty;
-                            hist.PostTotalCost = runningTotalCost;
-                            hist.PostAverageCost = runningAvgCost;
-                        }
+                            BranchId = doc.BranchId,
+                            WarehouseId = warehouseId,
+                            ItemId = itemId,
+                            DocumentHeaderId = doc.Id,
+                            DocumentLineId = l.Id > 0 ? l.Id : null,
+                            MovementType = isSalesReturn ? CostMovementType.SalesReturn : CostMovementType.Purchase,
+                            MovementDate = doc.DocumentDate,
+                            Quantity = qtyBase,
+                            UnitCost = unitCost,
+                            TotalCost = lineCost,
+                            PreQuantity = preQty,
+                            PreTotalCost = preTotal,
+                            PreAverageCost = preAvg,
+                            PostQuantity = runningQty,
+                            PostTotalCost = runningTotalCost,
+                            PostAverageCost = runningAvgCost,
+                            Notes = $"استلام مخزني مستند ({doc.DocumentNumber})",
+                            CreatedAt = DateTime.UtcNow
+                        });
                     }
                 }
                 else if (eff == InventoryEffect.IssueStock)
@@ -981,18 +1218,27 @@ namespace ERP.Infrastructure.Services
                         runningQty = Math.Max(0m, runningQty - qtyBase);
                         runningTotalCost = Math.Max(0m, runningTotalCost - newTotalCost);
 
-                        var hist = histories.FirstOrDefault(h => h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
-                        if (hist != null)
+                        _context.ItemCostHistories.Add(new ItemCostHistory
                         {
-                            hist.UnitCost = newUnitCost;
-                            hist.TotalCost = newTotalCost;
-                            hist.PreQuantity = preQty;
-                            hist.PreTotalCost = preTotal;
-                            hist.PreAverageCost = preAvg;
-                            hist.PostQuantity = runningQty;
-                            hist.PostTotalCost = runningTotalCost;
-                            hist.PostAverageCost = runningAvgCost;
-                        }
+                            BranchId = doc.BranchId,
+                            WarehouseId = warehouseId,
+                            ItemId = itemId,
+                            DocumentHeaderId = doc.Id,
+                            DocumentLineId = l.Id > 0 ? l.Id : null,
+                            MovementType = isTransfer ? CostMovementType.TransferOut : (isSales ? CostMovementType.SalesIssue : CostMovementType.PurchaseReturn),
+                            MovementDate = doc.DocumentDate,
+                            Quantity = qtyBase,
+                            UnitCost = newUnitCost,
+                            TotalCost = newTotalCost,
+                            PreQuantity = preQty,
+                            PreTotalCost = preTotal,
+                            PreAverageCost = preAvg,
+                            PostQuantity = runningQty,
+                            PostTotalCost = runningTotalCost,
+                            PostAverageCost = runningAvgCost,
+                            Notes = isTransfer ? $"تحويل مخزني صادر مستند ({doc.DocumentNumber})" : $"صرف مخزني مستند ({doc.DocumentNumber})",
+                            CreatedAt = DateTime.UtcNow
+                        });
 
                         if (!isTransfer && Math.Abs(diff) > 0.0001m)
                         {
@@ -1170,16 +1416,18 @@ namespace ERP.Infrastructure.Services
             if (!targetBranchIds.Any())
                 return (false, "لا توجد فروع نشطة مطابقة.", null);
 
-            var docs = await _context.DocumentHeaders
+            var docs = (await _context.DocumentHeaders
                 .IgnoreQueryFilters()
                 .Include(d => d.TransactionType)
                 .Include(d => d.Lines)
                 .Where(d => d.FiscalYearId == fy.Id &&
                             targetBranchIds.Contains(d.BranchId) &&
                             d.Status == DocumentStatus.Posted)
-                .OrderBy(d => d.DocumentDate)
+                .ToListAsync(cancellationToken))
+                .OrderBy(d => d.DocumentDate.Date)
+                .ThenBy(GetMovementSortPriority)
                 .ThenBy(d => d.Id)
-                .ToListAsync(cancellationToken);
+                .ToList();
 
             if (!docs.Any())
                 return (false, $"لا توجد مستندات مرحلة في السنة المالية ({fy.Name}).", null);
@@ -1243,8 +1491,21 @@ namespace ERP.Infrastructure.Services
 
                 // Starting balance from the end of prior fiscal years (before fy.StartDate)
                 var priorHist = histories
-                    .Where(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.MovementDate < fy.StartDate)
-                    .LastOrDefault();
+                    .Where(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.MovementDate < fy.StartDate.Date)
+                    .OrderByDescending(h => h.MovementDate.Date)
+                    .ThenByDescending(GetHistorySortPriority)
+                    .ThenByDescending(h => h.DocumentHeaderId)
+                    .ThenByDescending(h => h.Id)
+                    .FirstOrDefault();
+
+                // Remove existing histories for this pair in the current fiscal year so they are rebuilt cleanly without duplicates
+                var fyHistoriesForPair = histories
+                    .Where(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.MovementDate >= fy.StartDate.Date)
+                    .ToList();
+                if (fyHistoriesForPair.Count > 0)
+                {
+                    _context.ItemCostHistories.RemoveRange(fyHistoriesForPair);
+                }
 
                 decimal runningQty = priorHist?.PostQuantity ?? 0m;
                 decimal runningTotalCost = priorHist?.PostTotalCost ?? 0m;
@@ -1288,18 +1549,27 @@ namespace ERP.Infrastructure.Services
                             runningTotalCost += lineCost;
                             runningAvgCost = runningQty > 0 ? Math.Round(runningTotalCost / runningQty, 4) : unitCost;
 
-                            var hist = histories.FirstOrDefault(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
-                            if (hist != null)
+                            _context.ItemCostHistories.Add(new ItemCostHistory
                             {
-                                hist.UnitCost = unitCost;
-                                hist.TotalCost = lineCost;
-                                hist.PreQuantity = preQty;
-                                hist.PreTotalCost = preTotal;
-                                hist.PreAverageCost = preAvg;
-                                hist.PostQuantity = runningQty;
-                                hist.PostTotalCost = runningTotalCost;
-                                hist.PostAverageCost = runningAvgCost;
-                            }
+                                BranchId = doc.BranchId,
+                                WarehouseId = pair.WarehouseId,
+                                ItemId = pair.ItemId,
+                                DocumentHeaderId = doc.Id,
+                                DocumentLineId = l.Id > 0 ? l.Id : null,
+                                MovementType = isSalesReturn ? CostMovementType.SalesReturn : CostMovementType.Purchase,
+                                MovementDate = doc.DocumentDate,
+                                Quantity = qtyBase,
+                                UnitCost = unitCost,
+                                TotalCost = lineCost,
+                                PreQuantity = preQty,
+                                PreTotalCost = preTotal,
+                                PreAverageCost = preAvg,
+                                PostQuantity = runningQty,
+                                PostTotalCost = runningTotalCost,
+                                PostAverageCost = runningAvgCost,
+                                Notes = $"استلام مخزني مستند ({doc.DocumentNumber})",
+                                CreatedAt = DateTime.UtcNow
+                            });
                         }
                     }
                     else if (eff == InventoryEffect.IssueStock)
@@ -1333,18 +1603,27 @@ namespace ERP.Infrastructure.Services
                             runningQty = Math.Max(0m, runningQty - qtyBase);
                             runningTotalCost = Math.Max(0m, runningTotalCost - newTotalCost);
 
-                            var hist = histories.FirstOrDefault(h => h.ItemId == pair.ItemId && h.WarehouseId == pair.WarehouseId && h.BranchId == pair.BranchId && h.DocumentHeaderId == doc.Id && (h.DocumentLineId == l.Id || h.DocumentLineId == null));
-                            if (hist != null)
+                            _context.ItemCostHistories.Add(new ItemCostHistory
                             {
-                                hist.UnitCost = newUnitCost;
-                                hist.TotalCost = newTotalCost;
-                                hist.PreQuantity = preQty;
-                                hist.PreTotalCost = preTotal;
-                                hist.PreAverageCost = preAvg;
-                                hist.PostQuantity = runningQty;
-                                hist.PostTotalCost = runningTotalCost;
-                                hist.PostAverageCost = runningAvgCost;
-                            }
+                                BranchId = doc.BranchId,
+                                WarehouseId = pair.WarehouseId,
+                                ItemId = pair.ItemId,
+                                DocumentHeaderId = doc.Id,
+                                DocumentLineId = l.Id > 0 ? l.Id : null,
+                                MovementType = isTransfer ? CostMovementType.TransferOut : (isSales ? CostMovementType.SalesIssue : CostMovementType.PurchaseReturn),
+                                MovementDate = doc.DocumentDate,
+                                Quantity = qtyBase,
+                                UnitCost = newUnitCost,
+                                TotalCost = newTotalCost,
+                                PreQuantity = preQty,
+                                PreTotalCost = preTotal,
+                                PreAverageCost = preAvg,
+                                PostQuantity = runningQty,
+                                PostTotalCost = runningTotalCost,
+                                PostAverageCost = runningAvgCost,
+                                Notes = isTransfer ? $"تحويل مخزني صادر مستند ({doc.DocumentNumber})" : $"صرف مخزني مستند ({doc.DocumentNumber})",
+                                CreatedAt = DateTime.UtcNow
+                            });
 
                             if (!isTransfer && Math.Abs(diff) > 0.0001m)
                             {

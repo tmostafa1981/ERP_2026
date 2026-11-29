@@ -4,6 +4,17 @@
     ViewData["Title"] = $"تفاصيل إعادة التقييم - {Model.RevaluationNumber}";
 }
 
+@await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
+{
+    EntityKind = ERP.Application.DTOs.TransactionEntityKind.CurrencyRevaluation,
+    CurrentId = Model.Id,
+    Mode = "Details",
+    DocumentNumber = Model.RevaluationNumber,
+    DocumentDate = Model.RevaluationDate.ToString("yyyy-MM-dd"),
+    TransactionTypeName = "إعادة تقييم عملة",
+    BranchName = Model.BranchName
+})
+
 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
@@ -57,7 +68,11 @@
             <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="approveRevaluation(@Model.Id, '@Model.RevaluationNumber')">
                 <i class="fa-solid fa-check-double me-1"></i> اعتماد وترحيل القيد
             </button>
-            <button type="button" class="btn btn-outline-danger btn-sm px-2" onclick="deleteRevaluation(@Model.Id, '@Model.RevaluationNumber')">
+        }
+
+        @if (CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.Delete"))
+        {
+            <button type="button" class="btn btn-outline-danger btn-sm px-2" onclick="deleteRevaluation(@Model.Id, '@Model.RevaluationNumber', @((int)Model.Status))">
                 <i class="fa-solid fa-trash me-1"></i> حذف
             </button>
         }
@@ -369,10 +384,13 @@
         });
     }
 
-    function deleteRevaluation(id, num) {
+    function deleteRevaluation(id, num, status) {
+        const isPosted = status === 2 || status === 3;
         Swal.fire({
-            title: 'حذف مسودة إعادة التقييم؟',
-            text: `هل أنت متأكد من حذف العملية (${num})؟`,
+            title: 'حذف عملية إعادة التقييم؟',
+            text: isPosted
+                ? `هل أنت متأكد من حذف العملية المعتمدة (${num})؟ سيتم حذف جميع قيود اليومية المرتبطة بها تلقائياً ولا يمكن التراجع عن هذا الإجراء.`
+                : `هل أنت متأكد من حذف العملية (${num})؟`,
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'نعم، حذف',

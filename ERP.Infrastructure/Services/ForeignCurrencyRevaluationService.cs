@@ -516,7 +516,13 @@ namespace ERP.Infrastructure.Services
                                 l.CurrencyId != baseCurr.Id &&
                                 targetBranchIds.Contains(l.JournalEntryHeader.BranchId) &&
                                 !allControlAccountIds.Contains(l.AccountId) &&
-                                l.Account != null && !l.Account.IsGroup && l.Account.IsActive);
+                                l.Account != null && !l.Account.IsGroup && l.Account.IsActive &&
+                                (!l.Account.CurrencyId.HasValue || l.Account.CurrencyId.Value != baseCurr.Id));
+
+                if (filter.AccountId.HasValue && filter.AccountId.Value > 0)
+                {
+                    glLinesQuery = glLinesQuery.Where(l => l.AccountId == filter.AccountId.Value);
+                }
 
                 if (filter.CurrencyId.HasValue && filter.CurrencyId.Value > 0)
                 {
@@ -975,24 +981,34 @@ namespace ERP.Infrastructure.Services
                 using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
                 try
                 {
-                    // Group lines by BranchId to generate independent, perfectly balanced journal entries per branch
-                    var branchGroups = header.Lines.GroupBy(l => l.BranchId).ToList();
+                    // Generate a separate, balanced Journal Entry for EACH revaluation line (not a combined entry)
+                    var linesToPost = header.Lines
+                        .Where(l => l.DifferenceAmount > 0 &&
+                                    (l.DifferenceType == RevaluationDifferenceType.Gain || l.DifferenceType == RevaluationDifferenceType.Loss))
+                        .OrderBy(l => l.LineNumber)
+                        .ToList();
+
                     string fyYear = header.FiscalYear?.Year ?? header.RevaluationDate.Year.ToString();
-
                     int? primaryJournalEntryId = null;
+                    int createdJvCount = 0;
 
-                    foreach (var bg in branchGroups)
+                    foreach (var line in linesToPost)
                     {
-                        int branchId = bg.Key;
-                        var branchLines = bg.ToList();
-
-                        decimal branchGain = branchLines.Where(l => l.DifferenceType == RevaluationDifferenceType.Gain).Sum(l => l.DifferenceAmount);
-                        decimal branchLoss = branchLines.Where(l => l.DifferenceType == RevaluationDifferenceType.Loss).Sum(l => l.DifferenceAmount);
-
-                        if (branchGain == 0 && branchLoss == 0)
+                        int branchId = line.BranchId;
+                        decimal diffAmount = Round4(line.DifferenceAmount);
+                        if (diffAmount <= 0)
                         {
-                            continue; // No net adjustment needed for this branch
+                            continue;
                         }
+
+                        var subType = line.SourceType switch
+                        {
+                            RevaluationSourceType.Customer => SubLedgerType.Customer,
+                            RevaluationSourceType.Vendor => SubLedgerType.Vendor,
+                            _ => SubLedgerType.None
+                        };
+                        int? subId = line.SourceType == RevaluationSourceType.Customer ? line.CustomerId
+                            : (line.SourceType == RevaluationSourceType.Vendor ? line.VendorId : null);
 
                         // Concurrency-safe Journal Entry numbering
                         await _entryNumberLock.WaitAsync();
@@ -1000,6 +1016,8 @@ namespace ERP.Infrastructure.Services
                         try
                         {
                             string jvNumber = await GenerateNextJournalEntryNumberAsync(branchId, header.FiscalYearId, fyYear);
+                            bool isGain = line.DifferenceType == RevaluationDifferenceType.Gain;
+                            string typeLabel = isGain ? "أرباح" : "خسائر";
 
                             jvHeader = new JournalEntryHeader
                             {
@@ -1007,7 +1025,7 @@ namespace ERP.Infrastructure.Services
                                 FiscalYearId = header.FiscalYearId,
                                 EntryNumber = jvNumber,
                                 EntryDate = header.RevaluationDate,
-                                Description = $"قيد فروق إعادة تقييم العملات الأجنبية ({header.RevaluationNumber}) بتاريخ ({header.RevaluationDate:yyyy-MM-dd})",
+                                Description = $"قيد {typeLabel} فروق عملة ({header.RevaluationNumber}) - {line.SourceName} ({line.SourceCode})",
                                 ReferenceNumber = header.RevaluationNumber,
                                 Notes = header.Notes,
                                 Status = JournalEntryStatus.Posted,
@@ -1018,24 +1036,12 @@ namespace ERP.Infrastructure.Services
                                 CreatedAt = DateTime.UtcNow
                             };
 
-                            int jvLineNum = 1;
-
-                            // 1. Lines for GAINS:
-                            // Debit party/account, Credit Unrealized Gain Account
-                            foreach (var line in branchLines.Where(l => l.DifferenceType == RevaluationDifferenceType.Gain && l.DifferenceAmount > 0))
+                            if (isGain)
                             {
-                                var subType = line.SourceType switch
-                                {
-                                    RevaluationSourceType.Customer => SubLedgerType.Customer,
-                                    RevaluationSourceType.Vendor => SubLedgerType.Vendor,
-                                    _ => SubLedgerType.None
-                                };
-                                int? subId = line.SourceType == RevaluationSourceType.Customer ? line.CustomerId
-                                    : (line.SourceType == RevaluationSourceType.Vendor ? line.VendorId : null);
-
+                                // GAIN: Debit party/account, Credit Unrealized Gain Account
                                 jvHeader.Lines.Add(new JournalEntryLine
                                 {
-                                    LineNumber = jvLineNum++,
+                                    LineNumber = 1,
                                     AccountId = line.AccountId,
                                     SubLedgerType = subType,
                                     SubLedgerId = subId,
@@ -1043,49 +1049,15 @@ namespace ERP.Infrastructure.Services
                                     ExchangeRate = line.ExchangeRate,
                                     DebitForeign = 0m, // Foreign balance remains untouched!
                                     CreditForeign = 0m,
-                                    DebitLocal = Round4(line.DifferenceAmount),
+                                    DebitLocal = diffAmount,
                                     CreditLocal = 0m,
                                     Description = $"أرباح تقييم {line.SourceName} ({line.SourceCode}) رصيد {line.ForeignBalance:N2}",
                                     CreatedAt = DateTime.UtcNow
                                 });
-                            }
-
-                            // 2. Lines for LOSSES:
-                            // Credit party/account, Debit Unrealized Loss Account
-                            foreach (var line in branchLines.Where(l => l.DifferenceType == RevaluationDifferenceType.Loss && l.DifferenceAmount > 0))
-                            {
-                                var subType = line.SourceType switch
-                                {
-                                    RevaluationSourceType.Customer => SubLedgerType.Customer,
-                                    RevaluationSourceType.Vendor => SubLedgerType.Vendor,
-                                    _ => SubLedgerType.None
-                                };
-                                int? subId = line.SourceType == RevaluationSourceType.Customer ? line.CustomerId
-                                    : (line.SourceType == RevaluationSourceType.Vendor ? line.VendorId : null);
 
                                 jvHeader.Lines.Add(new JournalEntryLine
                                 {
-                                    LineNumber = jvLineNum++,
-                                    AccountId = line.AccountId,
-                                    SubLedgerType = subType,
-                                    SubLedgerId = subId,
-                                    CurrencyId = line.CurrencyId,
-                                    ExchangeRate = line.ExchangeRate,
-                                    DebitForeign = 0m, // Foreign balance remains untouched!
-                                    CreditForeign = 0m,
-                                    DebitLocal = 0m,
-                                    CreditLocal = Round4(line.DifferenceAmount),
-                                    Description = $"خسائر تقييم {line.SourceName} ({line.SourceCode}) رصيد {line.ForeignBalance:N2}",
-                                    CreatedAt = DateTime.UtcNow
-                                });
-                            }
-
-                            // 3. Offsetting entry for Unrealized Gain (Credit)
-                            if (branchGain > 0)
-                            {
-                                jvHeader.Lines.Add(new JournalEntryLine
-                                {
-                                    LineNumber = jvLineNum++,
+                                    LineNumber = 2,
                                     AccountId = header.UnrealizedGainAccountId,
                                     SubLedgerType = SubLedgerType.None,
                                     SubLedgerId = null,
@@ -1094,18 +1066,17 @@ namespace ERP.Infrastructure.Services
                                     DebitForeign = 0m,
                                     CreditForeign = 0m,
                                     DebitLocal = 0m,
-                                    CreditLocal = Round4(branchGain),
-                                    Description = $"إجمالي أرباح فروق تقييم العملات الأجنبية للفرع",
+                                    CreditLocal = diffAmount,
+                                    Description = $"أرباح فروق تقييم عملة - {line.SourceName} ({line.SourceCode})",
                                     CreatedAt = DateTime.UtcNow
                                 });
                             }
-
-                            // 4. Offsetting entry for Unrealized Loss (Debit)
-                            if (branchLoss > 0)
+                            else
                             {
+                                // LOSS: Debit Unrealized Loss Account, Credit party/account
                                 jvHeader.Lines.Add(new JournalEntryLine
                                 {
-                                    LineNumber = jvLineNum++,
+                                    LineNumber = 1,
                                     AccountId = header.UnrealizedLossAccountId,
                                     SubLedgerType = SubLedgerType.None,
                                     SubLedgerId = null,
@@ -1113,9 +1084,25 @@ namespace ERP.Infrastructure.Services
                                     ExchangeRate = 1.0m,
                                     DebitForeign = 0m,
                                     CreditForeign = 0m,
-                                    DebitLocal = Round4(branchLoss),
+                                    DebitLocal = diffAmount,
                                     CreditLocal = 0m,
-                                    Description = $"إجمالي خسائر فروق تقييم العملات الأجنبية للفرع",
+                                    Description = $"خسائر فروق تقييم عملة - {line.SourceName} ({line.SourceCode})",
+                                    CreatedAt = DateTime.UtcNow
+                                });
+
+                                jvHeader.Lines.Add(new JournalEntryLine
+                                {
+                                    LineNumber = 2,
+                                    AccountId = line.AccountId,
+                                    SubLedgerType = subType,
+                                    SubLedgerId = subId,
+                                    CurrencyId = line.CurrencyId,
+                                    ExchangeRate = line.ExchangeRate,
+                                    DebitForeign = 0m, // Foreign balance remains untouched!
+                                    CreditForeign = 0m,
+                                    DebitLocal = 0m,
+                                    CreditLocal = diffAmount,
+                                    Description = $"خسائر تقييم {line.SourceName} ({line.SourceCode}) رصيد {line.ForeignBalance:N2}",
                                     CreatedAt = DateTime.UtcNow
                                 });
                             }
@@ -1134,6 +1121,7 @@ namespace ERP.Infrastructure.Services
 
                             _context.JournalEntryHeaders.Add(jvHeader);
                             await _context.SaveChangesAsync();
+                            createdJvCount++;
                         }
                         finally
                         {
@@ -1159,9 +1147,9 @@ namespace ERP.Infrastructure.Services
                         entityName: "RevaluationHeader",
                         entityId: header.Id.ToString(),
                         oldValues: new { Status = RevaluationStatus.Draft },
-                        newValues: new { Status = RevaluationStatus.Approved, header.ApprovedAt, header.JournalEntryId });
+                        newValues: new { Status = RevaluationStatus.Approved, header.ApprovedAt, header.JournalEntryId, CreatedJournalEntriesCount = createdJvCount });
 
-                    return (true, $"تم اعتماد عملية التقييم ({header.RevaluationNumber}) وإنشاء قيد اليومية العام بنجاح.", header.JournalEntryId);
+                    return (true, $"تم اعتماد عملية التقييم ({header.RevaluationNumber}) وإنشاء وترحيل ({createdJvCount}) قيد يومية منفصل بنجاح.", header.JournalEntryId);
                 }
                 catch (Exception ex)
                 {
@@ -1336,24 +1324,102 @@ namespace ERP.Infrastructure.Services
             if (header == null)
                 return (false, "عملية إعادة التقييم غير موجودة.");
 
-            if (header.Status == RevaluationStatus.Approved)
-                return (false, "لا يمكن حذف عملية إعادة تقييم معتمدة ومرحلة. يجب عكس القيد أولاً.");
-
             var (isAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(header.RevaluationDate);
             if (!isAllowed)
                 return (false, periodError ?? "لا يمكن حذف عملية داخل فترة مالية مغلقة.");
 
-            var oldValues = new { header.Id, header.RevaluationNumber, header.Status, header.TotalGain, header.TotalLoss };
+            if (header.ReversalDate.HasValue)
+            {
+                var (isRevAllowed, revPeriodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(header.ReversalDate.Value);
+                if (!isRevAllowed)
+                    return (false, revPeriodError ?? "لا يمكن حذف عملية مرتبطة بقيد عكسي داخل فترة مالية مغلقة.");
+            }
 
-            _context.RevaluationHeaders.Remove(header);
-            await _context.SaveChangesAsync();
+            var oldValues = new
+            {
+                header.Id,
+                header.RevaluationNumber,
+                header.Status,
+                header.TotalGain,
+                header.TotalLoss,
+                header.JournalEntryId,
+                header.ReversalJournalEntryId
+            };
+
+            int deletedJvsCount = 0;
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var deleteResult = await strategy.ExecuteAsync(async () =>
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+                try
+                {
+                    // Collect all linked Journal Entries (original + reversal + any separate per-line entries)
+                    var linkedJvIds = new HashSet<int>();
+                    if (header.JournalEntryId.HasValue) linkedJvIds.Add(header.JournalEntryId.Value);
+                    if (header.ReversalJournalEntryId.HasValue) linkedJvIds.Add(header.ReversalJournalEntryId.Value);
+
+                    var linkedJvs = await _context.JournalEntryHeaders
+                        .IgnoreQueryFilters()
+                        .Include(j => j.Lines)
+                        .Where(j =>
+                            (j.SourceDocumentType == SourceDocumentType.CurrencyRevaluation && j.SourceDocumentId == header.Id) ||
+                            linkedJvIds.Contains(j.Id))
+                        .ToListAsync();
+
+                    // Clear FK references on RevaluationHeader first to avoid FK constraint conflicts
+                    if (header.JournalEntryId.HasValue || header.ReversalJournalEntryId.HasValue)
+                    {
+                        header.JournalEntryId = null;
+                        header.ReversalJournalEntryId = null;
+                        await _context.SaveChangesAsync();
+                    }
+
+                    if (linkedJvs.Any())
+                    {
+                        foreach (var jv in linkedJvs)
+                        {
+                            if (jv.Lines.Any())
+                            {
+                                _context.JournalEntryLines.RemoveRange(jv.Lines);
+                            }
+                        }
+                        _context.JournalEntryHeaders.RemoveRange(linkedJvs);
+                        deletedJvsCount = linkedJvs.Count;
+                    }
+
+                    if (header.Lines.Any())
+                    {
+                        _context.RevaluationLines.RemoveRange(header.Lines);
+                    }
+                    _context.RevaluationHeaders.Remove(header);
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                    return (true, string.Empty);
+                }
+                catch (Exception ex)
+                {
+                    await transaction.RollbackAsync();
+                    return (false, "فشل حذف عملية إعادة التقييم: " + ex.Message);
+                }
+            });
+
+            if (!deleteResult.Item1)
+            {
+                return (false, deleteResult.Item2);
+            }
 
             await _audit.LogDeleteAsync(SC_Code, SC_Name, SC_Module,
                 entityName: "RevaluationHeader",
                 entityId: id.ToString(),
                 oldValues: oldValues);
 
-            return (true, $"تم حذف عملية إعادة التقييم ({header.RevaluationNumber}) بنجاح.");
+            string msg = deletedJvsCount > 0
+                ? $"تم حذف عملية إعادة التقييم ({header.RevaluationNumber}) مع حذف ({deletedJvsCount}) قيد محاسبي مرتبط بنجاح."
+                : $"تم حذف عملية إعادة التقييم ({header.RevaluationNumber}) بنجاح.";
+
+            return (true, msg);
         }
 
         public async Task<RevaluationDetailsDto?> GetRevaluationByIdAsync(int id)

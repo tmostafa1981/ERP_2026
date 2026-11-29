@@ -396,16 +396,35 @@ namespace ERP.Web.Controllers
             if (cashAccount != null && cashAccount.CurrencyId.HasValue && cashAccount.CurrencyId.Value != model.CurrencyId)
             {
                 var cashCurr = await _context.Currencies.FindAsync(cashAccount.CurrencyId.Value);
-                return Json(new { success = false, message = $"حساب الخزينة/البنك ({cashAccount.Code}) مقيد بعملة ({cashCurr?.Code}) ولا يقبل حركة بعملة السند." });
+                // Allow a local/base-currency (e.g. EGP) cash/bank account to settle a foreign-currency voucher at its local equivalent
+                if (cashCurr == null || !cashCurr.IsBaseCurrency)
+                {
+                    return Json(new { success = false, message = $"حساب الخزينة/البنك ({cashAccount.Code}) مقيد بعملة ({cashCurr?.Code}) ولا يقبل حركة بعملة السند." });
+                }
             }
 
-            // Resolve exchange rate for VoucherDate
-            var rateResult = await _rateService.ResolveExchangeRateAsync(model.CurrencyId, model.VoucherDate);
-            if (!rateResult.Success)
+            // Resolve exchange rate for VoucherDate (allow manual override if user has MasterData.CurrencyRates.Override)
+            bool canOverrideRate = _currentUser.HasPermission("MasterData.CurrencyRates.Override");
+            var voucherCurrency = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == model.CurrencyId);
+            bool isBaseCurrency = voucherCurrency != null && voucherCurrency.IsBaseCurrency;
+
+            if (isBaseCurrency)
             {
-                return Json(new { success = false, message = rateResult.Message });
+                model.ExchangeRate = 1.0m;
             }
-            model.ExchangeRate = rateResult.Rate;
+            else if (canOverrideRate && model.ExchangeRate > 0)
+            {
+                // Keep authorized user's manual exchange rate
+            }
+            else
+            {
+                var rateResult = await _rateService.ResolveExchangeRateAsync(model.CurrencyId, model.VoucherDate);
+                if (!rateResult.Success)
+                {
+                    return Json(new { success = false, message = rateResult.Message });
+                }
+                model.ExchangeRate = rateResult.Rate;
+            }
 
             // Clean lines and compute amounts
             int lineNum = 1;
@@ -432,7 +451,7 @@ namespace ERP.Web.Controllers
                     }
                     if (line.ChequeStatus == ChequeStatus.None && model.VoucherType == VoucherType.Receipt)
                     {
-                        line.ChequeStatus = ChequeStatus.UnderCollection;
+                        line.ChequeStatus = ChequeStatus.InPortfolio;
                     }
                 }
                 else
@@ -488,6 +507,7 @@ namespace ERP.Web.Controllers
                     }
 
                     model.JournalEntryHeaderId = jvResult.JournalEntryId;
+                    await SyncChequesForReceiptVoucherAsync(model);
                     await _context.SaveChangesAsync();
 
                     await _audit.LogCreateAsync(SC_Code, SC_Name, SC_Module,
@@ -720,6 +740,9 @@ namespace ERP.Web.Controllers
             if (existing.FiscalYear == null || existing.FiscalYear.IsClosed)
                 return Json(new { success = false, message = "لا يمكن تعديل سند في سنة مالية مغلقة." });
 
+            if (await HasOperatedChequesAsync(existing.Id))
+                return Json(new { success = false, message = "لا يمكن تعديل هذا السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });
+
             // Validate Payment Method Permissions for existing lines (to edit/replace them) and new lines
             var allMethods = existing.Lines.Select(l => l.PaymentMethod)
                 .Concat(model.Lines.Select(l => l.PaymentMethod))
@@ -786,11 +809,27 @@ namespace ERP.Web.Controllers
             if (cashAccount != null && cashAccount.CurrencyId.HasValue && cashAccount.CurrencyId.Value != model.CurrencyId)
             {
                 var cashCurr = await _context.Currencies.FindAsync(cashAccount.CurrencyId.Value);
-                return Json(new { success = false, message = $"حساب الخزينة/البنك ({cashAccount.Code}) مقيد بعملة ({cashCurr?.Code}) ولا يقبل حركة بعملة السند." });
+                // Allow a local/base-currency (e.g. EGP) cash/bank account to settle a foreign-currency voucher at its local equivalent
+                if (cashCurr == null || !cashCurr.IsBaseCurrency)
+                {
+                    return Json(new { success = false, message = $"حساب الخزينة/البنك ({cashAccount.Code}) مقيد بعملة ({cashCurr?.Code}) ولا يقبل حركة بعملة السند." });
+                }
             }
 
+            bool canOverrideRate = _currentUser.HasPermission("MasterData.CurrencyRates.Override");
+            var voucherCurrency = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == model.CurrencyId);
+            bool isBaseCurrency = voucherCurrency != null && voucherCurrency.IsBaseCurrency;
+
             decimal targetExchangeRate = existing.ExchangeRate;
-            if (model.VoucherDate != existing.VoucherDate || model.CurrencyId != existing.CurrencyId)
+            if (isBaseCurrency)
+            {
+                targetExchangeRate = 1.0m;
+            }
+            else if (canOverrideRate && model.ExchangeRate > 0)
+            {
+                targetExchangeRate = model.ExchangeRate;
+            }
+            else if (model.VoucherDate != existing.VoucherDate || model.CurrencyId != existing.CurrencyId)
             {
                 var rateResult = await _rateService.ResolveExchangeRateAsync(model.CurrencyId, model.VoucherDate);
                 if (!rateResult.Success)
@@ -830,6 +869,13 @@ namespace ERP.Web.Controllers
                 existing.ReferenceNumber = model.ReferenceNumber?.Trim();
                 existing.Notes = model.Notes?.Trim();
                 existing.UpdatedAt = DateTime.UtcNow;
+
+                // Remove existing cheques (only unoperated cheques reach here) and existing lines
+                var oldCheques = await _context.Cheques.Where(c => c.VoucherHeaderId == existing.Id).ToListAsync();
+                if (oldCheques.Any())
+                {
+                    _context.Cheques.RemoveRange(oldCheques);
+                }
 
                 // Remove existing lines and replace with new lines
                 _context.VoucherLines.RemoveRange(existing.Lines);
@@ -886,7 +932,7 @@ namespace ERP.Web.Controllers
                         }
                         newLine.DrawerName = line.DrawerName?.Trim();
                         newLine.ChequeStatus = line.ChequeStatus == ChequeStatus.None && existing.VoucherType == VoucherType.Receipt
-                            ? ChequeStatus.UnderCollection
+                            ? ChequeStatus.InPortfolio
                             : line.ChequeStatus;
                     }
                     else
@@ -925,6 +971,7 @@ namespace ERP.Web.Controllers
                 }
 
                 existing.JournalEntryHeaderId = jvResult.JournalEntryId;
+                await SyncChequesForReceiptVoucherAsync(existing);
                 await _context.SaveChangesAsync();
 
                 await _audit.LogUpdateAsync(SC_Code, SC_Name, SC_Module,
@@ -1039,6 +1086,15 @@ namespace ERP.Web.Controllers
                 return (false, "حساب الخزينة أو البنك غير محدد.", null);
 
             var cashBankAccount = voucher.CashBankAccount ?? await _context.GLAccounts.FindAsync(voucher.CashBankAccountId);
+            bool cashLineUsesBaseCurr = false;
+            if (cashBankAccount != null && cashBankAccount.CurrencyId.HasValue && cashBankAccount.CurrencyId.Value != voucher.CurrencyId)
+            {
+                var cashCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cashBankAccount.CurrencyId.Value);
+                cashLineUsesBaseCurr = cashCurr != null && cashCurr.IsBaseCurrency;
+            }
+            int cashLineCurrencyId = cashLineUsesBaseCurr ? cashBankAccount!.CurrencyId!.Value : voucher.CurrencyId;
+            decimal cashLineExchangeRate = cashLineUsesBaseCurr ? 1.0m : voucher.ExchangeRate;
+            decimal cashLineForeignAmount = cashLineUsesBaseCurr ? voucher.TotalAmountLocal : voucher.TotalAmountForeign;
 
             string jvTypeDesc = voucher.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف";
             var jvHeader = new JournalEntryHeader
@@ -1070,9 +1126,9 @@ namespace ERP.Web.Controllers
                     LineNumber = jvLineNum++,
                     AccountId = voucher.CashBankAccountId,
                     SubLedgerType = SubLedgerType.None,
-                    CurrencyId = voucher.CurrencyId,
-                    ExchangeRate = voucher.ExchangeRate,
-                    DebitForeign = voucher.TotalAmountForeign,
+                    CurrencyId = cashLineCurrencyId,
+                    ExchangeRate = cashLineExchangeRate,
+                    DebitForeign = cashLineForeignAmount,
                     DebitLocal = voucher.TotalAmountLocal,
                     CreditForeign = 0,
                     CreditLocal = 0,
@@ -1143,11 +1199,11 @@ namespace ERP.Web.Controllers
                     LineNumber = jvLineNum++,
                     AccountId = voucher.CashBankAccountId,
                     SubLedgerType = SubLedgerType.None,
-                    CurrencyId = voucher.CurrencyId,
-                    ExchangeRate = voucher.ExchangeRate,
+                    CurrencyId = cashLineCurrencyId,
+                    ExchangeRate = cashLineExchangeRate,
                     DebitForeign = 0,
                     DebitLocal = 0,
-                    CreditForeign = voucher.TotalAmountForeign,
+                    CreditForeign = cashLineForeignAmount,
                     CreditLocal = voucher.TotalAmountLocal,
                     Description = $"صرف من {cashBankAccount?.LocalizedName ?? "الخزينة/البنك"}",
                     CreatedAt = DateTime.UtcNow
@@ -1254,6 +1310,17 @@ namespace ERP.Web.Controllers
                     int jvLineNum = 1;
                     var jvLines = new List<JournalEntryLine>();
 
+                    var postCashAcc = voucher.CashBankAccount ?? await _context.GLAccounts.FindAsync(voucher.CashBankAccountId);
+                    bool postCashUsesBase = false;
+                    if (postCashAcc != null && postCashAcc.CurrencyId.HasValue && postCashAcc.CurrencyId.Value != voucher.CurrencyId)
+                    {
+                        var postCashCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == postCashAcc.CurrencyId.Value);
+                        postCashUsesBase = postCashCurr != null && postCashCurr.IsBaseCurrency;
+                    }
+                    int postCashCurrencyId = postCashUsesBase ? postCashAcc!.CurrencyId!.Value : voucher.CurrencyId;
+                    decimal postCashRate = postCashUsesBase ? 1.0m : voucher.ExchangeRate;
+                    decimal postCashForeign = postCashUsesBase ? voucher.TotalAmountLocal : voucher.TotalAmountForeign;
+
                     if (voucher.VoucherType == VoucherType.Receipt)
                     {
                         // ── Receipt Voucher: Debit Cash/Bank, Credit Detail Lines ──
@@ -1262,9 +1329,9 @@ namespace ERP.Web.Controllers
                             LineNumber = jvLineNum++,
                             AccountId = voucher.CashBankAccountId,
                             SubLedgerType = SubLedgerType.None,
-                            CurrencyId = voucher.CurrencyId,
-                            ExchangeRate = voucher.ExchangeRate,
-                            DebitForeign = voucher.TotalAmountForeign,
+                            CurrencyId = postCashCurrencyId,
+                            ExchangeRate = postCashRate,
+                            DebitForeign = postCashForeign,
                             DebitLocal = voucher.TotalAmountLocal,
                             CreditForeign = 0,
                             CreditLocal = 0,
@@ -1336,11 +1403,11 @@ namespace ERP.Web.Controllers
                             LineNumber = jvLineNum++,
                             AccountId = voucher.CashBankAccountId,
                             SubLedgerType = SubLedgerType.None,
-                            CurrencyId = voucher.CurrencyId,
-                            ExchangeRate = voucher.ExchangeRate,
+                            CurrencyId = postCashCurrencyId,
+                            ExchangeRate = postCashRate,
                             DebitForeign = 0,
                             DebitLocal = 0,
-                            CreditForeign = voucher.TotalAmountForeign,
+                            CreditForeign = postCashForeign,
                             CreditLocal = voucher.TotalAmountLocal,
                             Description = $"صرف من {voucher.CashBankAccount?.LocalizedName ?? "الخزينة/البنك"}",
                             CreatedAt = DateTime.UtcNow
@@ -1369,6 +1436,7 @@ namespace ERP.Web.Controllers
                     voucher.PostedByUserId = _currentUser.UserId;
                     voucher.UpdatedAt = DateTime.UtcNow;
 
+                    await SyncChequesForReceiptVoucherAsync(voucher);
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
 
@@ -1448,6 +1516,9 @@ namespace ERP.Web.Controllers
                     if (voucher.FiscalYear == null || voucher.FiscalYear.IsClosed)
                         return Json(new { success = false, message = "لا يمكن إلغاء ترحيل سند في سنة مالية مغلقة." });
 
+                    if (await HasOperatedChequesAsync(voucher.Id))
+                        return Json(new { success = false, message = "لا يمكن إلغاء ترحيل السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });
+
                     // Find and remove generated Journal Entry
                     if (voucher.JournalEntryHeaderId.HasValue)
                     {
@@ -1513,6 +1584,12 @@ namespace ERP.Web.Controllers
             if (!isPeriodAllowed)
                 return Json(new { success = false, message = periodError });
 
+            if (await HasOperatedChequesAsync(voucher.Id))
+                return Json(new { success = false, message = "لا يمكن إلغاء السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });
+
+            if (await HasOperatedChequesAsync(voucher.Id))
+                return Json(new { success = false, message = "لا يمكن حذف السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });
+
             // Validate Payment Method Delete permissions
             var deleteMethods = voucher.Lines.Select(l => l.PaymentMethod).Distinct();
             var deletePmCheck = await _pmPermService.ValidateVoucherLinesPermissionAsync(
@@ -1540,6 +1617,10 @@ namespace ERP.Web.Controllers
                         }
                         voucher.JournalEntryHeaderId = null;
                     }
+
+                    var linkedCheques = await _context.Cheques.Where(c => c.VoucherHeaderId == voucher.Id).ToListAsync();
+                    if (linkedCheques.Any())
+                        _context.Cheques.RemoveRange(linkedCheques);
 
                     _context.VoucherHeaders.Remove(voucher);
                     await _context.SaveChangesAsync();
@@ -1589,6 +1670,12 @@ namespace ERP.Web.Controllers
             if (!isPeriodAllowed)
                 return Json(new { success = false, message = periodError });
 
+            if (await HasOperatedChequesAsync(voucher.Id))
+                return Json(new { success = false, message = "لا يمكن إلغاء السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });
+
+            if (await HasOperatedChequesAsync(voucher.Id))
+                return Json(new { success = false, message = "لا يمكن حذف السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });
+
             // Validate Payment Method Delete/Cancel permissions
             var cancelMethods = voucher.Lines.Select(l => l.PaymentMethod).Distinct();
             var cancelPmCheck = await _pmPermService.ValidateVoucherLinesPermissionAsync(
@@ -1618,6 +1705,36 @@ namespace ERP.Web.Controllers
                     var oldStatus = voucher.Status;
                     voucher.Status = VoucherStatus.Cancelled;
                     voucher.UpdatedAt = DateTime.UtcNow;
+
+                    var linkedCheques = await _context.Cheques.Where(c => c.VoucherHeaderId == voucher.Id).ToListAsync();
+                    foreach (var chq in linkedCheques)
+                    {
+                        var prevStatus = chq.Status;
+                        chq.Status = ChequeStatus.Cancelled;
+                        chq.CancelledAt = DateTime.UtcNow;
+                        chq.CancelledByUserId = _currentUser.UserId;
+                        chq.CancellationReason = "إلغاء سند القبض";
+                        chq.UpdatedAt = DateTime.UtcNow;
+                        chq.UpdatedByUserId = _currentUser.UserId;
+
+                        _context.ChequeHistories.Add(new ChequeHistory
+                        {
+                            ChequeId = chq.Id,
+                            BranchId = chq.BranchId,
+                            OperationDate = DateTime.UtcNow,
+                            OperationType = ChequeOperationType.Cancelled,
+                            OldStatus = prevStatus,
+                            NewStatus = ChequeStatus.Cancelled,
+                            AmountForeign = chq.RemainingAmountForeign,
+                            AmountLocal = chq.RemainingAmountLocal,
+                            ReferenceType = "ReceiptVoucher",
+                            ReferenceId = voucher.Id,
+                            ReferenceNumber = voucher.VoucherNumber,
+                            Notes = "إلغاء الشيك تبعاً لإلغاء سند القبض",
+                            CreatedAt = DateTime.UtcNow,
+                            CreatedByUserId = _currentUser.UserId
+                        });
+                    }
 
                     await _context.SaveChangesAsync();
 
@@ -1741,6 +1858,149 @@ namespace ERP.Web.Controllers
                 .OrderBy(a => a.Code)
                 .AsNoTracking()
                 .ToListAsync();
+        }
+
+        private async Task<bool> HasOperatedChequesAsync(int voucherHeaderId)
+        {
+            return await _context.Cheques
+                .AnyAsync(c => c.VoucherHeaderId == voucherHeaderId &&
+                    (c.CollectedAmountForeign > 0 ||
+                     c.ReturnedAmountForeign > 0 ||
+                     c.CurrentDepositId != null ||
+                     c.DepositLines.Any() ||
+                     c.Collections.Any() ||
+                     c.Returns.Any() ||
+                     c.Status == ChequeStatus.Deposited ||
+                     c.Status == ChequeStatus.PartiallyCollected ||
+                     c.Status == ChequeStatus.FullyCollected ||
+                     c.Status == ChequeStatus.Returned));
+        }
+
+        private async Task SyncChequesForReceiptVoucherAsync(VoucherHeader voucher)
+        {
+            if (voucher.VoucherType != VoucherType.Receipt) return;
+
+            var chequeLines = voucher.Lines
+                .Where(l => l.PaymentMethod == VoucherPaymentMethod.Cheque && l.Id > 0)
+                .ToList();
+
+            if (!chequeLines.Any()) return;
+
+            var lineIds = chequeLines.Select(l => l.Id).ToList();
+            var existingCheques = await _context.Cheques
+                .Where(c => lineIds.Contains(c.VoucherLineId))
+                .ToDictionaryAsync(c => c.VoucherLineId);
+
+            foreach (var line in chequeLines)
+            {
+                if (existingCheques.TryGetValue(line.Id, out var existing))
+                {
+                    if (existing.Status == ChequeStatus.Received && voucher.Status == VoucherStatus.Posted)
+                    {
+                        existing.Status = ChequeStatus.InPortfolio;
+                        line.ChequeStatus = ChequeStatus.InPortfolio;
+                        _context.ChequeHistories.Add(new ChequeHistory
+                        {
+                            ChequeId = existing.Id,
+                            BranchId = existing.BranchId,
+                            OperationDate = voucher.VoucherDate,
+                            OperationType = ChequeOperationType.PlacedInPortfolio,
+                            OldStatus = ChequeStatus.Received,
+                            NewStatus = ChequeStatus.InPortfolio,
+                            AmountForeign = existing.OriginalAmountForeign,
+                            AmountLocal = existing.OriginalAmountLocal,
+                            ReferenceType = "ReceiptVoucher",
+                            ReferenceId = voucher.Id,
+                            ReferenceNumber = voucher.VoucherNumber,
+                            JournalEntryHeaderId = voucher.JournalEntryHeaderId,
+                            AccountId = voucher.CashBankAccountId,
+                            Notes = "إيداع الشيك في حافظة الشيكات عند ترحيل سند القبض",
+                            CreatedAt = DateTime.UtcNow,
+                            CreatedByUserId = _currentUser.UserId
+                        });
+                    }
+                    continue;
+                }
+
+                var initialStatus = voucher.Status == VoucherStatus.Posted
+                    ? ChequeStatus.InPortfolio
+                    : ChequeStatus.Received;
+                line.ChequeStatus = initialStatus;
+
+                var cheque = new Cheque
+                {
+                    BranchId = voucher.BranchId,
+                    FiscalYearId = voucher.FiscalYearId,
+                    VoucherHeaderId = voucher.Id,
+                    VoucherLineId = line.Id,
+                    CustomerId = line.LineType == VoucherLineType.Customer ? line.SubLedgerId : null,
+                    CustomerAccountId = line.AccountId,
+                    ReceivedAccountId = voucher.CashBankAccountId,
+                    ChequeNumber = line.ChequeNumber ?? string.Empty,
+                    ChequeDate = line.ChequeDate,
+                    DueDate = line.DueDate ?? voucher.VoucherDate,
+                    BankId = line.BankId,
+                    BankName = line.BankName,
+                    DrawerName = line.DrawerName,
+                    CurrencyId = voucher.CurrencyId,
+                    ExchangeRate = voucher.ExchangeRate,
+                    OriginalAmountForeign = line.AmountForeign,
+                    OriginalAmountLocal = line.AmountLocal,
+                    CollectedAmountForeign = 0m,
+                    CollectedAmountLocal = 0m,
+                    ReturnedAmountForeign = 0m,
+                    ReturnedAmountLocal = 0m,
+                    RemainingAmountForeign = line.AmountForeign,
+                    RemainingAmountLocal = line.AmountLocal,
+                    Status = initialStatus,
+                    Notes = line.Notes ?? line.Description,
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedByUserId = _currentUser.UserId
+                };
+
+                cheque.Histories.Add(new ChequeHistory
+                {
+                    BranchId = voucher.BranchId,
+                    OperationDate = voucher.VoucherDate,
+                    OperationType = ChequeOperationType.Received,
+                    OldStatus = ChequeStatus.None,
+                    NewStatus = ChequeStatus.Received,
+                    AmountForeign = line.AmountForeign,
+                    AmountLocal = line.AmountLocal,
+                    ReferenceType = "ReceiptVoucher",
+                    ReferenceId = voucher.Id,
+                    ReferenceNumber = voucher.VoucherNumber,
+                    JournalEntryHeaderId = voucher.JournalEntryHeaderId,
+                    AccountId = voucher.CashBankAccountId,
+                    Notes = $"استلام شيك رقم {cheque.ChequeNumber} بموجب سند قبض {voucher.VoucherNumber}",
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedByUserId = _currentUser.UserId
+                });
+
+                if (initialStatus == ChequeStatus.InPortfolio)
+                {
+                    cheque.Histories.Add(new ChequeHistory
+                    {
+                        BranchId = voucher.BranchId,
+                        OperationDate = voucher.VoucherDate,
+                        OperationType = ChequeOperationType.PlacedInPortfolio,
+                        OldStatus = ChequeStatus.Received,
+                        NewStatus = ChequeStatus.InPortfolio,
+                        AmountForeign = line.AmountForeign,
+                        AmountLocal = line.AmountLocal,
+                        ReferenceType = "ReceiptVoucher",
+                        ReferenceId = voucher.Id,
+                        ReferenceNumber = voucher.VoucherNumber,
+                        JournalEntryHeaderId = voucher.JournalEntryHeaderId,
+                        AccountId = voucher.CashBankAccountId,
+                        Notes = "إدراج الشيك في حافظة الشيكات",
+                        CreatedAt = DateTime.UtcNow,
+                        CreatedByUserId = _currentUser.UserId
+                    });
+                }
+
+                _context.Cheques.Add(cheque);
+            }
         }
 
         private static SubLedgerType MapLineType(VoucherLineType lineType)

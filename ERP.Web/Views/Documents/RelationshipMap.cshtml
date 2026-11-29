@@ -1,0 +1,346 @@
+@model ERP.Application.DTOs.DocumentRelationshipMapDto?
+@using ERP.Domain.Enums
+@{
+    ViewData["Title"] = Model != null
+        ? $"خريطة علاقات المستند - {Model.RootDocumentNumber}"
+        : "خريطة علاقات ومسار المستندات";
+
+    var stageTitles = new Dictionary<int, (string Title, string Icon, string Color)>
+    {
+        { 0, ("عروض الأسعار", "fa-file-lines", "secondary") },
+        { 1, ("أمر الشغل / الطلب", "fa-clipboard-list", "primary") },
+        { 2, ("أذون الاستلام / التسليم", "fa-truck-ramp-box", "info") },
+        { 3, ("الفواتير", "fa-file-invoice-dollar", "success") },
+        { 4, ("المرتجعات", "fa-rotate-left", "warning") },
+        { 5, ("مستندات أخرى", "fa-file", "dark") }
+    };
+
+    var activeStages = Model?.Nodes.Select(n => n.StageColumn).Distinct().OrderBy(s => s).ToList() ?? new List<int>();
+}
+
+<style>
+    .rel-map-canvas {
+        position: relative;
+        min-height: 440px;
+        background: radial-gradient(#e2e8f0 1px, transparent 1px);
+        background-size: 20px 20px;
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 24px;
+        overflow-x: auto;
+    }
+    .rel-svg-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 1;
+    }
+    .rel-stages-grid {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: row;
+        gap: 64px;
+        align-items: flex-start;
+        min-width: max-content;
+    }
+    .rel-stage-col {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        min-width: 245px;
+        max-width: 265px;
+    }
+    .rel-stage-header {
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 6px 12px;
+        border-radius: 6px;
+        background: #fff;
+        border: 1px solid #dee2e6;
+        text-align: center;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .rel-node-card {
+        background: #fff;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+        overflow: hidden;
+    }
+    .rel-node-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+    }
+    .rel-node-current {
+        border: 2.5px solid #f59e0b !important;
+        box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18), 0 6px 16px rgba(15, 23, 42, 0.14) !important;
+    }
+    .rel-node-header {
+        padding: 6px 10px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .rel-node-body {
+        padding: 9px 11px;
+        font-size: 0.8rem;
+    }
+    .rel-status-bar {
+        height: 4px;
+        width: 100%;
+    }
+    @@media print {
+        .d-print-none { display: none !important; }
+        .erp-sidebar, .erp-topbar, .erp-footer { display: none !important; }
+        .erp-main { margin: 0 !important; padding: 0 !important; }
+        .rel-map-canvas { background: #fff !important; border: 1px solid #ccc !important; }
+    }
+</style>
+
+<div class="container-fluid px-4 py-3">
+    <!-- Top Header & Search -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 d-print-none">
+        <div>
+            <h4 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-diagram-project text-primary me-2"></i>
+                خريطة علاقات ومسار المستندات (Relationship Map)
+            </h4>
+            <span class="text-muted small">تتبع مرئي متكامل من أمر الشغل / الطلب حتى أذون الاستلام والتسليم والفواتير والمرتجعات</span>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <form method="get" asp-action="RelationshipMap" class="d-flex gap-1">
+                <input type="text" name="documentNumber" value="@(Model?.RootDocumentNumber ?? ViewBag.SearchDocumentNumber)" class="form-control form-control-sm font-monospace" placeholder="ابحث برقم المستند..." style="min-width: 190px;" />
+                <button type="submit" class="btn btn-primary btn-sm fw-bold">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+            </form>
+            @if (Model != null)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="window.print()">
+                    <i class="fa-solid fa-print me-1"></i> طباعة
+                </button>
+                <a asp-action="Details" asp-route-id="@Model.RootDocumentId" class="btn btn-outline-primary btn-sm fw-bold">
+                    <i class="fa-solid fa-file-lines me-1"></i> فتح المستند
+                </a>
+            }
+            <a asp-action="Index" class="btn btn-outline-dark btn-sm fw-bold">
+                <i class="fa-solid fa-arrow-right me-1"></i> سجل المستندات
+            </a>
+        </div>
+    </div>
+
+    @if (ViewBag.NotFoundMessage != null)
+    {
+        <div class="alert alert-warning text-center py-4 shadow-sm border-0">
+            <i class="fa-solid fa-triangle-exclamation fa-2x mb-2 d-block"></i>
+            @ViewBag.NotFoundMessage
+        </div>
+    }
+    else if (Model == null)
+    {
+        <div class="alert alert-info text-center py-5 shadow-sm border-0">
+            <i class="fa-solid fa-diagram-project fa-3x text-primary mb-3 d-block"></i>
+            <h5 class="fw-bold">أدخل رقم المستند في الأعلى لعرض خريطة المسار الكاملة</h5>
+            <p class="text-muted small mb-0">أو افتح الخريطة مباشرة من أي مستند في سجل المستندات والحركات.</p>
+        </div>
+    }
+    else
+    {
+        <!-- Party Card & Legend -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            @if (!string.IsNullOrWhiteSpace(Model.PartyName))
+            {
+                <div class="card border-0 shadow-sm border-start border-4 border-primary">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted fw-bold">@Model.PartyType</div>
+                        <div class="fw-bold text-dark">
+                            <span class="font-monospace text-primary me-1">@Model.PartyCode</span>
+                            — @Model.PartyName
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div></div>
+            }
+
+            <div class="d-flex flex-wrap gap-2 small">
+                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-warning me-1" style="width:9px;height:9px;"></span> المستند الحالي</span>
+                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-success me-1" style="width:9px;height:9px;"></span> مكتمل التحويل</span>
+                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-primary me-1" style="width:9px;height:9px;"></span> محول جزئياً</span>
+                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-danger me-1" style="width:9px;height:9px;"></span> غير محول / مفتوح</span>
+                <span class="badge bg-secondary">إجمالي المستندات بالمسار: @Model.Nodes.Count</span>
+            </div>
+        </div>
+
+        <!-- Relationship Map Canvas -->
+        <div class="rel-map-canvas" id="relMapCanvas">
+            <svg class="rel-svg-layer" id="relSvgLayer">
+                <defs>
+                    <marker id="relArrowHead" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+                        <polygon points="0 0, 9 3.5, 0 7" fill="#3b82f6" />
+                    </marker>
+                </defs>
+            </svg>
+
+            <div class="rel-stages-grid" id="relStagesGrid">
+                @foreach (var stage in activeStages)
+                {
+                    var stageMeta = stageTitles.ContainsKey(stage) ? stageTitles[stage] : ("أخرى", "fa-file", "secondary");
+                    var stageNodes = Model.Nodes.Where(n => n.StageColumn == stage).ToList();
+
+                    <div class="rel-stage-col">
+                        <div class="rel-stage-header text-@stageMeta.Item3">
+                            <i class="fa-solid @stageMeta.Item2 me-1"></i> @stageMeta.Item1 (@stageNodes.Count)
+                        </div>
+
+                        @foreach (var node in stageNodes)
+                        {
+                            string headerBg = node.BaseNature switch
+                            {
+                                DocumentBaseNature.Order => "bg-primary-subtle text-primary",
+                                DocumentBaseNature.IssueVoucher or DocumentBaseNature.ReceiptVoucher => "bg-info-subtle text-info-emphasis",
+                                DocumentBaseNature.Invoice => "bg-success-subtle text-success",
+                                DocumentBaseNature.Return => "bg-warning-subtle text-warning-emphasis",
+                                _ => "bg-light text-dark"
+                            };
+
+                            string statusColor = node.Status == DocumentStatus.Cancelled
+                                ? "bg-secondary"
+                                : node.ConversionStatus == DocumentConversionStatus.FullyConverted
+                                    ? "bg-success"
+                                    : node.ConversionStatus == DocumentConversionStatus.PartiallyConverted
+                                        ? "bg-primary"
+                                        : "bg-danger";
+
+                            <div class="rel-node-card @(node.IsCurrent ? "rel-node-current" : "")"
+                                 id="rel-node-@node.DocumentId"
+                                 data-doc-id="@node.DocumentId">
+                                <div class="rel-node-header @headerBg">
+                                    <span class="text-truncate" title="@node.TransactionTypeName">@node.TransactionTypeName</span>
+                                    @if (node.Status == DocumentStatus.Cancelled)
+                                    {
+                                        <span class="badge bg-danger ms-1" style="font-size:0.65rem;">ملغي</span>
+                                    }
+                                    else if (node.ConversionStatus == DocumentConversionStatus.FullyConverted)
+                                    {
+                                        <i class="fa-solid fa-lock text-success ms-1" title="مكتمل / مغلق"></i>
+                                    }
+                                    else if (node.ConversionStatus == DocumentConversionStatus.PartiallyConverted)
+                                    {
+                                        <i class="fa-solid fa-circle-half-stroke text-primary ms-1" title="محول جزئياً"></i>
+                                    }
+                                </div>
+                                <div class="rel-node-body">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        @if (node.CanView)
+                                        {
+                                            <a asp-action="Details" asp-route-id="@node.DocumentId" target="_blank" class="fw-bold font-monospace text-primary text-decoration-none">
+                                                @node.DocumentNumber <i class="fa-solid fa-up-right-from-square ms-1" style="font-size:0.68rem;"></i>
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="fw-bold font-monospace text-dark">@node.DocumentNumber</span>
+                                        }
+                                        <span class="text-muted font-monospace" style="font-size:0.75rem;">@SystemFormat.FormatDate(node.DocumentDate)</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="badge bg-light text-secondary border font-monospace">@node.CurrencyCode</span>
+                                        <span class="fw-bold font-monospace text-dark dir-ltr">@SystemFormat.FormatAmount(node.TotalAmountNet)</span>
+                                    </div>
+                                    @if (node.JournalEntryId.HasValue && !string.IsNullOrEmpty(node.JournalEntryNumber))
+                                    {
+                                        <div class="mt-1 pt-1 border-top d-flex justify-content-between align-items-center" style="font-size:0.72rem;">
+                                            <span class="text-muted">القيد:</span>
+                                            <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@node.JournalEntryId.Value" target="_blank" class="font-monospace text-decoration-none">
+                                                @node.JournalEntryNumber
+                                            </a>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="rel-status-bar @statusColor"></div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (Model != null)
+{
+    @section Scripts {
+        <script>
+            const relEdges = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                Model.Edges.Select(e => new { source = e.SourceDocumentId, target = e.TargetDocumentId })));
+
+            function drawRelationshipArrows() {
+                const canvas = document.getElementById('relMapCanvas');
+                const svg = document.getElementById('relSvgLayer');
+                const grid = document.getElementById('relStagesGrid');
+                if (!canvas || !svg || !grid) return;
+
+                svg.setAttribute('width', Math.max(canvas.clientWidth, grid.scrollWidth + 48));
+                svg.setAttribute('height', Math.max(canvas.clientHeight, grid.scrollHeight + 48));
+
+                // Clear old paths while keeping <defs>
+                svg.querySelectorAll('path.rel-edge-path').forEach(p => p.remove());
+
+                const canvasRect = canvas.getBoundingClientRect();
+                const scrollLeft = canvas.scrollLeft;
+                const scrollTop = canvas.scrollTop;
+
+                relEdges.forEach(edge => {
+                    const srcEl = document.getElementById('rel-node-' + edge.source);
+                    const tgtEl = document.getElementById('rel-node-' + edge.target);
+                    if (!srcEl || !tgtEl) return;
+
+                    const sRect = srcEl.getBoundingClientRect();
+                    const tRect = tgtEl.getBoundingClientRect();
+
+                    // Determine horizontal direction (supports both RTL and LTR layouts cleanly)
+                    const sCenterX = sRect.left + sRect.width / 2;
+                    const tCenterX = tRect.left + tRect.width / 2;
+
+                    let x1, x2;
+                    if (tCenterX >= sCenterX) {
+                        x1 = sRect.right - canvasRect.left + scrollLeft;
+                        x2 = tRect.left - canvasRect.left + scrollLeft;
+                    } else {
+                        x1 = sRect.left - canvasRect.left + scrollLeft;
+                        x2 = tRect.right - canvasRect.left + scrollLeft;
+                    }
+
+                    const y1 = (sRect.top + sRect.height / 2) - canvasRect.top + scrollTop;
+                    const y2 = (tRect.top + tRect.height / 2) - canvasRect.top + scrollTop;
+                    const dx = (x2 - x1) * 0.5;
+
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    path.setAttribute('class', 'rel-edge-path');
+                    path.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
+                    path.setAttribute('fill', 'none');
+                    path.setAttribute('stroke', '#3b82f6');
+                    path.setAttribute('stroke-width', '2');
+                    path.setAttribute('marker-end', 'url(#relArrowHead)');
+                    svg.appendChild(path);
+                });
+            }
+
+            window.addEventListener('load', drawRelationshipArrows);
+            window.addEventListener('resize', drawRelationshipArrows);
+            setTimeout(drawRelationshipArrows, 150);
+        </script>
+    }
+}

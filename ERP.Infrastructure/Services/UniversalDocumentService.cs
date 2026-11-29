@@ -157,7 +157,22 @@ namespace ERP.Infrastructure.Services
             if (!isCurrValid)
                 return (false, currError ?? "خطأ في التحقق من عملة وسعر صرف المستند.", null, null);
 
-            dto.ExchangeRate = resolvedRate;
+            bool canOverrideRate = _currentUser.HasPermission("MasterData.CurrencyRates.Override");
+            var selectedCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == dto.CurrencyId);
+            bool isBaseCurr = selectedCurr != null && selectedCurr.IsBaseCurrency;
+
+            if (isBaseCurr)
+            {
+                dto.ExchangeRate = 1.0m;
+            }
+            else if (canOverrideRate && dto.ExchangeRate > 0)
+            {
+                // Keep user's manually overridden exchange rate
+            }
+            else
+            {
+                dto.ExchangeRate = resolvedRate;
+            }
 
             var header = new DocumentHeader
             {
@@ -346,6 +361,11 @@ namespace ERP.Infrastructure.Services
                     if (adjAmount <= 0) continue;
 
                     int adjGlAccId = a.GLAccountId > 0 ? a.GLAccountId : masterAdj.GLAccountId;
+                    int? adjCurrencyId = a.CurrencyId ?? masterAdj.CurrencyId ?? header.CurrencyId;
+                    decimal docRate = header.ExchangeRate <= 0 ? 1m : header.ExchangeRate;
+                    decimal adjRate = (a.ExchangeRate > 0)
+                        ? a.ExchangeRate
+                        : (adjCurrencyId == header.CurrencyId ? docRate : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m));
 
                     var adjLine = new DocumentAdjustmentLine
                     {
@@ -355,7 +375,9 @@ namespace ERP.Infrastructure.Services
                         CalculationMethod = a.CalculationMethod,
                         Percentage = a.Percentage,
                         Amount = adjAmount,
-                        AmountLocal = Math.Round(adjAmount * (header.ExchangeRate <= 0 ? 1m : header.ExchangeRate), 4),
+                        AmountLocal = Math.Round(adjAmount * docRate, 4),
+                        CurrencyId = adjCurrencyId,
+                        ExchangeRate = adjRate,
                         GLAccountId = adjGlAccId,
                         Notes = a.Notes?.Trim(),
                         CreatedAt = DateTime.UtcNow
@@ -465,7 +487,24 @@ namespace ERP.Infrastructure.Services
                     {
                         if (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return))
                         {
-                            await _costingService.ProcessReceiptCostAsync(header);
+                            var receiptItemIds = header.Lines.Select(l => l.ItemId).Distinct().ToList();
+                            var hasSameDayOrLaterDocs = receiptItemIds.Count > 0 && await _context.DocumentHeaders
+                                .IgnoreQueryFilters()
+                                .AsNoTracking()
+                                .AnyAsync(h => h.Id != header.Id &&
+                                               h.BranchId == header.BranchId &&
+                                               h.Status == DocumentStatus.Posted &&
+                                               h.DocumentDate >= header.DocumentDate.Date &&
+                                               h.Lines.Any(l => receiptItemIds.Contains(l.ItemId)));
+
+                            if (hasSameDayOrLaterDocs)
+                            {
+                                await _costingService.RecalculateCostsAfterPurchaseModificationAsync(header.Id, userId);
+                            }
+                            else
+                            {
+                                await _costingService.ProcessReceiptCostAsync(header);
+                            }
                         }
                         else if (tt.InventoryEffect == InventoryEffect.IssueStock || (tt.Module == TransactionModule.Purchase && tt.BaseNature == DocumentBaseNature.Return))
                         {
@@ -558,17 +597,49 @@ namespace ERP.Infrastructure.Services
             // Strict Inventory Availability Validation on Edit (excluding current document's prior consumption/reservation)
             if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock))
             {
-                bool allowNegative = ResolveAllowNegativeStock(dto);
-                var (isAvail, availMsg, _) = await _availabilityService.ValidateDocumentAvailabilityAsync(
-                    dto, excludeDocumentId: header.Id, allowNegativeStock: allowNegative);
-                if (!isAvail)
-                    return (false, availMsg);
+                if (dto.BranchId <= 0) dto.BranchId = header.BranchId;
+                if (dto.TransactionTypeId <= 0) dto.TransactionTypeId = header.TransactionTypeId;
+
+                bool requiresAvailabilityCheck = true;
+                if (header.Status == DocumentStatus.Posted && dto.Lines != null && header.Lines.Any())
+                {
+                    var existingQtyByItemWh = header.Lines
+                        .GroupBy(l => (l.ItemId, WhId: l.WarehouseId ?? header.WarehouseId ?? tt.DefaultWarehouseId ?? 0))
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m)));
+
+                    var newQtyByItemWh = dto.Lines
+                        .GroupBy(l => (l.ItemId, WhId: l.WarehouseId ?? dto.WarehouseId ?? tt.DefaultWarehouseId ?? 0))
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m)));
+
+                    // If no item/warehouse increased its quantity compared to the already-posted document (e.g. price-only edit),
+                    // skip availability blocking so price/tax/notes edits are always permitted.
+                    bool anyQuantityIncreased = newQtyByItemWh.Any(kvp =>
+                        !existingQtyByItemWh.TryGetValue(kvp.Key, out var oldQty) || kvp.Value > oldQty);
+
+                    requiresAvailabilityCheck = anyQuantityIncreased;
+                }
+
+                if (requiresAvailabilityCheck)
+                {
+                    bool allowNegative = ResolveAllowNegativeStock(dto);
+                    var (isAvail, availMsg, _) = await _availabilityService.ValidateDocumentAvailabilityAsync(
+                        dto, excludeDocumentId: header.Id, allowNegativeStock: allowNegative);
+                    if (!isAvail)
+                        return (false, availMsg);
+                }
             }
 
             // Currency & Exchange Rate Validation on Edit
             string? updPartyTypeStr = dto.PartyType == DocumentPartyType.Customer ? "Customer" : (dto.PartyType == DocumentPartyType.Vendor ? "Vendor" : null);
             int targetCurrId = dto.CurrencyId > 0 ? dto.CurrencyId : header.CurrencyId;
             decimal targetRate = header.ExchangeRate;
+            bool canOverrideRate = _currentUser.HasPermission("MasterData.CurrencyRates.Override");
+            var targetCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == targetCurrId);
+            bool isTargetBaseCurr = targetCurr != null && targetCurr.IsBaseCurrency;
 
             if (dto.DocumentDate != header.DocumentDate || targetCurrId != header.CurrencyId || dto.PartyId != header.PartyId)
             {
@@ -583,7 +654,15 @@ namespace ERP.Infrastructure.Services
                 if (!isUpdCurrValid)
                     return (false, updCurrError ?? "خطأ في التحقق من عملة وسعر صرف المستند.");
 
-                targetRate = updResolvedRate;
+                targetRate = isTargetBaseCurr ? 1.0m : ((canOverrideRate && dto.ExchangeRate > 0) ? dto.ExchangeRate : updResolvedRate);
+            }
+            else if (!isTargetBaseCurr && canOverrideRate && dto.ExchangeRate > 0 && dto.ExchangeRate != header.ExchangeRate)
+            {
+                targetRate = dto.ExchangeRate;
+            }
+            else if (isTargetBaseCurr)
+            {
+                targetRate = 1.0m;
             }
 
             // Purchase Quantity Reduction Validation: prevent reducing quantities below consumed amounts in subsequent issues
@@ -943,6 +1022,11 @@ namespace ERP.Infrastructure.Services
 
                                 if (adjAmount <= 0) continue;
                                 int adjGlAccId = a.GLAccountId > 0 ? a.GLAccountId : masterAdj.GLAccountId;
+                                int? adjCurrencyId = a.CurrencyId ?? masterAdj.CurrencyId ?? header.CurrencyId;
+                                decimal docRate = header.ExchangeRate <= 0 ? 1m : header.ExchangeRate;
+                                decimal adjRate = (a.ExchangeRate > 0)
+                                    ? a.ExchangeRate
+                                    : (adjCurrencyId == header.CurrencyId ? docRate : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m));
 
                                 var adjLine = new DocumentAdjustmentLine
                                 {
@@ -953,7 +1037,9 @@ namespace ERP.Infrastructure.Services
                                     CalculationMethod = a.CalculationMethod,
                                     Percentage = a.Percentage,
                                     Amount = adjAmount,
-                                    AmountLocal = Math.Round(adjAmount * (header.ExchangeRate <= 0 ? 1m : header.ExchangeRate), 4),
+                                    AmountLocal = Math.Round(adjAmount * docRate, 4),
+                                    CurrencyId = adjCurrencyId,
+                                    ExchangeRate = adjRate,
                                     GLAccountId = adjGlAccId,
                                     Notes = a.Notes?.Trim(),
                                     CreatedAt = DateTime.UtcNow
@@ -1055,17 +1141,14 @@ namespace ERP.Infrastructure.Services
                     // Process Inventory Costing updates & chronological replay if applicable
                     if (header.Status == DocumentStatus.Posted && tt.AffectsInventory)
                     {
-                        if (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return))
+                        if (tt.InventoryEffect == InventoryEffect.ReceiveStock ||
+                            tt.InventoryEffect == InventoryEffect.IssueStock ||
+                            (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return) ||
+                            (tt.Module == TransactionModule.Purchase && tt.BaseNature == DocumentBaseNature.Return))
                         {
-                            await _costingService.ProcessReceiptCostAsync(header);
-                            if (tt.Module == TransactionModule.Purchase && tt.BaseNature != DocumentBaseNature.Return)
-                            {
-                                await _costingService.RecalculateCostsAfterPurchaseModificationAsync(header.Id, userId);
-                            }
-                        }
-                        else if (tt.InventoryEffect == InventoryEffect.IssueStock || (tt.Module == TransactionModule.Purchase && tt.BaseNature == DocumentBaseNature.Return))
-                        {
-                            await _costingService.ProcessIssueCostAsync(header);
+                            // Single chronological replay (Date -> Additions first -> Issues -> Id)
+                            // Recomputes line costs, rebuilds ItemCostHistories cleanly without duplicates, and updates ItemWarehouseCosts
+                            await _costingService.RecalculateCostsAfterPurchaseModificationAsync(header.Id, userId);
                         }
                         else if (tt.Module == TransactionModule.Transfer)
                         {
@@ -1142,7 +1225,27 @@ namespace ERP.Infrastructure.Services
 
             var tt = header.TransactionType;
 
-            // 3. Serial validation: Cannot delete a receiving document if any received serial is sold or used
+            // 3. Prevent deletion if this document is referenced as a source by downstream documents
+            bool hasDownstreamConversions = await _context.DocumentConversionLinks
+                .AnyAsync(l => l.SourceDocumentId == documentId);
+            if (hasDownstreamConversions)
+            {
+                return (false, $"لا يمكن حذف المستند ({header.DocumentNumber}) لأنه تم تحويله إلى مستندات أخرى لاحقة. يجب حذف أو إلغاء المستندات المحوّل إليها أولاً.");
+            }
+
+            var lineIds = await _context.DocumentLines
+                .Where(l => l.DocumentHeaderId == documentId)
+                .Select(l => l.Id)
+                .ToListAsync();
+
+            bool hasDownstreamLineLinks = lineIds.Any() && await _context.DocumentLineLinks
+                .AnyAsync(l => lineIds.Contains(l.SourceDocumentLineId));
+            if (hasDownstreamLineLinks)
+            {
+                return (false, $"لا يمكن حذف المستند ({header.DocumentNumber}) لأن بعض بنوده مرتبطة بمستندات أخرى لاحقة. يجب حذف المستندات المحوّل إليها أولاً.");
+            }
+
+            // 4. Serial validation: Cannot delete a receiving document if any received serial is sold or used
             if (tt != null && tt.InventoryEffect == InventoryEffect.ReceiveStock)
             {
                 var receivedSerials = await _context.ItemSerialNumbers
@@ -1193,6 +1296,102 @@ namespace ERP.Infrastructure.Services
                         header.JournalEntryHeaderId = null;
                     }
 
+                    // 1. Revert converted quantities on upstream source lines if this document was created from conversion
+                    if (lineIds.Any())
+                    {
+                        var incomingLineLinks = await _context.DocumentLineLinks
+                            .Include(ll => ll.SourceDocumentLine)
+                            .Where(ll => lineIds.Contains(ll.TargetDocumentLineId))
+                            .ToListAsync();
+
+                        if (incomingLineLinks.Any())
+                        {
+                            var affectedSourceHeaderIds = new HashSet<int>();
+                            foreach (var link in incomingLineLinks)
+                            {
+                                if (link.SourceDocumentLine != null)
+                                {
+                                    link.SourceDocumentLine.ConvertedQuantity = Math.Max(0m, link.SourceDocumentLine.ConvertedQuantity - link.ConvertedQuantity);
+                                    affectedSourceHeaderIds.Add(link.SourceDocumentLine.DocumentHeaderId);
+                                }
+                            }
+                            _context.DocumentLineLinks.RemoveRange(incomingLineLinks);
+                            await _context.SaveChangesAsync();
+
+                            // Re-evaluate upstream source headers' conversion status
+                            foreach (var srcHeaderId in affectedSourceHeaderIds)
+                            {
+                                var srcHeader = await _context.DocumentHeaders
+                                    .Include(h => h.Lines)
+                                    .FirstOrDefaultAsync(h => h.Id == srcHeaderId);
+                                if (srcHeader != null && srcHeader.Lines.Any())
+                                {
+                                    bool anyConverted = srcHeader.Lines.Any(l => l.ConvertedQuantity > 0);
+                                    bool allFullyConverted = srcHeader.Lines.All(l => l.RemainingQuantity == 0);
+
+                                    if (allFullyConverted)
+                                        srcHeader.ConversionStatus = DocumentConversionStatus.FullyConverted;
+                                    else if (anyConverted)
+                                        srcHeader.ConversionStatus = DocumentConversionStatus.PartiallyConverted;
+                                    else
+                                        srcHeader.ConversionStatus = DocumentConversionStatus.Unconverted;
+                                }
+                            }
+                        }
+
+                        // Remove conversion links where this document is the target
+                        var incomingDocLinks = await _context.DocumentConversionLinks
+                            .Where(c => c.TargetDocumentId == documentId)
+                            .ToListAsync();
+                        if (incomingDocLinks.Any())
+                        {
+                            _context.DocumentConversionLinks.RemoveRange(incomingDocLinks);
+                        }
+
+                        // Detach / nullify ItemCostHistories and CostAdjustmentRecords FKs
+                        var linkedHistories = await _context.ItemCostHistories
+                            .Where(h => h.DocumentHeaderId == documentId || (h.DocumentLineId.HasValue && lineIds.Contains(h.DocumentLineId.Value)))
+                            .ToListAsync();
+                        foreach (var h in linkedHistories)
+                        {
+                            h.DocumentLineId = null;
+                        }
+                        if (linkedHistories.Any(h => h.DocumentHeaderId == documentId))
+                        {
+                            _context.ItemCostHistories.RemoveRange(linkedHistories.Where(h => h.DocumentHeaderId == documentId));
+                        }
+
+                        var linkedCostAdjustments = await _context.CostAdjustmentRecords
+                            .Where(r => r.SourceDocumentHeaderId == documentId || r.AffectedDocumentHeaderId == documentId || (r.AffectedDocumentLineId.HasValue && lineIds.Contains(r.AffectedDocumentLineId.Value)))
+                            .ToListAsync();
+                        foreach (var r in linkedCostAdjustments)
+                        {
+                            r.AffectedDocumentLineId = null;
+                        }
+                        if (linkedCostAdjustments.Any(r => r.SourceDocumentHeaderId == documentId || r.AffectedDocumentHeaderId == documentId))
+                        {
+                            _context.CostAdjustmentRecords.RemoveRange(linkedCostAdjustments.Where(r => r.SourceDocumentHeaderId == documentId || r.AffectedDocumentHeaderId == documentId));
+                        }
+
+                        // Detach LastDocumentId from ItemWarehouseCost
+                        var linkedWarehouseCosts = await _context.ItemWarehouseCosts
+                            .Where(c => c.LastDocumentId == documentId)
+                            .ToListAsync();
+                        foreach (var c in linkedWarehouseCosts)
+                        {
+                            c.LastDocumentId = null;
+                        }
+
+                        // Detach PurchaseDocumentHeaderId from FixedAssets
+                        var linkedAssets = await _context.FixedAssets
+                            .Where(a => a.PurchaseDocumentHeaderId == documentId)
+                            .ToListAsync();
+                        foreach (var a in linkedAssets)
+                        {
+                            a.PurchaseDocumentHeaderId = null;
+                        }
+                    }
+
                     var oldValues = new
                     {
                         header.Id,
@@ -1236,6 +1435,7 @@ namespace ERP.Infrastructure.Services
                 .Include(h => h.Lines).ThenInclude(l => l.Serials)
                 .Include(h => h.Lines).ThenInclude(l => l.Item)
                 .Include(h => h.Adjustments).ThenInclude(a => a.DocumentAdjustment)
+                .Include(h => h.Adjustments).ThenInclude(a => a.Currency)
                 .Include(h => h.Adjustments).ThenInclude(a => a.GLAccount)
                 .FirstOrDefaultAsync(h => h.Id == documentId);
 
@@ -1354,6 +1554,25 @@ namespace ERP.Infrastructure.Services
                 doc.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
 
+                // If posting a receipt on the same date as (or before) existing posted movements, replay chronologically (Date -> Additions first -> Issues)
+                if (tt.AffectsInventory && (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return)))
+                {
+                    var receiptItemIds = doc.Lines.Select(l => l.ItemId).Distinct().ToList();
+                    var hasSameDayOrLaterDocs = receiptItemIds.Count > 0 && await _context.DocumentHeaders
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .AnyAsync(h => h.Id != doc.Id &&
+                                       h.BranchId == doc.BranchId &&
+                                       h.Status == DocumentStatus.Posted &&
+                                       h.DocumentDate >= doc.DocumentDate.Date &&
+                                       h.Lines.Any(l => receiptItemIds.Contains(l.ItemId)));
+
+                    if (hasSameDayOrLaterDocs)
+                    {
+                        await _costingService.RecalculateCostsAfterPurchaseModificationAsync(doc.Id, userId);
+                    }
+                }
+
                 await _audit.LogAsync(new AuditLogEntry
                 {
                     Action = AuditAction.Post,
@@ -1454,8 +1673,8 @@ namespace ERP.Infrastructure.Services
 
             await _context.SaveChangesAsync();
 
-            // Recompute inventory costs after purchase unposting if applicable
-            if (tt.InventoryEffect == InventoryEffect.ReceiveStock && tt.Module == TransactionModule.Purchase)
+            // Recompute inventory costs after unposting any inventory-affecting document
+            if (tt.AffectsInventory && (tt.InventoryEffect == InventoryEffect.ReceiveStock || tt.InventoryEffect == InventoryEffect.IssueStock))
             {
                 await _costingService.RecalculateCostsAfterPurchaseModificationAsync(doc.Id, userId);
             }
@@ -1490,6 +1709,7 @@ namespace ERP.Infrastructure.Services
                 .Include(h => h.Lines).ThenInclude(l => l.CostCenter)
                 .Include(h => h.Lines).ThenInclude(l => l.Serials)
                 .Include(h => h.Adjustments).ThenInclude(a => a.DocumentAdjustment)
+                .Include(h => h.Adjustments).ThenInclude(a => a.Currency)
                 .Include(h => h.Adjustments).ThenInclude(a => a.GLAccount)
                 .FirstOrDefaultAsync(h => h.Id == documentId);
 
@@ -1605,6 +1825,9 @@ namespace ERP.Infrastructure.Services
                     Percentage = a.Percentage,
                     Amount = a.Amount,
                     AmountLocal = a.AmountLocal,
+                    CurrencyId = a.CurrencyId,
+                    CurrencyCode = a.Currency?.Code,
+                    ExchangeRate = a.ExchangeRate,
                     GLAccountId = a.GLAccountId,
                     GLAccountCode = a.GLAccount?.Code,
                     GLAccountName = a.GLAccount?.LocalizedName,

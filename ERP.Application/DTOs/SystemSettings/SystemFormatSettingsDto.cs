@@ -19,6 +19,7 @@ namespace ERP.Application.DTOs.SystemSettings
         public string ThousandsSeparator { get; set; } = ","; // ",", ".", " ", ""
         public string DefaultCulture { get; set; } = "ar-EG";
         public string ExcessDecimalsPolicy { get; set; } = "Round"; // "Round" or "Reject"
+        public string DefaultTaxSource { get; set; } = "Party"; // "Party" (Customer/Vendor) or "Item"
 
         public bool IsCompanyOverride { get; set; }
 
@@ -47,6 +48,7 @@ namespace ERP.Application.DTOs.SystemSettings
             ThousandsSeparator = ",",
             DefaultCulture = "ar-EG",
             ExcessDecimalsPolicy = "Round",
+            DefaultTaxSource = "Party",
             IsCompanyOverride = false
         };
     }

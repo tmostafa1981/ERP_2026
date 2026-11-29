@@ -75,6 +75,8 @@
                                     <th style="width: 130px;">طريقة الحساب</th>
                                     <th style="width: 110px;">القيمة الافتراضية</th>
                                     <th>حساب الأستاذ العام المرتبط</th>
+                                    <th style="width: 100px;">العملة</th>
+                                    <th style="width: 110px;">معامل الصرف</th>
                                     <th style="width: 90px;">خاضع للضريبة</th>
                                     <th style="width: 90px;">الحالة</th>
                                     <th style="width: 100px;">إجراءات</th>
@@ -132,6 +134,19 @@
                                             <span class="fw-semibold">@item.GLAccountName</span>
                                         </td>
                                         <td>
+                                            @if (!string.IsNullOrEmpty(item.CurrencyCode))
+                                            {
+                                                <span class="badge bg-info-subtle text-info border font-monospace">@item.CurrencyCode</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">عملة المستند</span>
+                                            }
+                                        </td>
+                                        <td class="font-monospace fw-bold">
+                                            @(item.CurrencyId.HasValue ? item.ExchangeRate.ToString("0.######") : "-")
+                                        </td>
+                                        <td>
                                             @if (item.IsTaxable)
                                             {
                                                 <span class="badge bg-warning-subtle text-dark border">نعم</span>
@@ -160,6 +175,8 @@
                                                     data-type="@((int)item.AdjustmentType)"
                                                     data-calcmethod="@((int)item.CalculationMethod)"
                                                     data-defaultval="@item.DefaultValue"
+                                                    data-currencyid="@item.CurrencyId"
+                                                    data-exchangerate="@item.ExchangeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                                     data-glaccountid="@item.GLAccountId"
                                                     data-glaccountdisplay="@($"{item.GLAccountCode} - {item.GLAccountName}")"
                                                     data-istaxable="@item.IsTaxable.ToString().ToLower()"
@@ -179,7 +196,7 @@
                                 @if (!Model.Any())
                                 {
                                     <tr>
-                                        <td colspan="11" class="text-muted py-4">لا توجد مصاريف أو خصومات مسجلة حالياً.</td>
+                                        <td colspan="13" class="text-muted py-4">لا توجد مصاريف أو خصومات مسجلة حالياً.</td>
                                     </tr>
                                 }
                             </tbody>
@@ -246,6 +263,9 @@
     </div>
 </div>
 
+@{
+    var currencies = ViewBag.Currencies as IEnumerable<ERP.Domain.Entities.Currency> ?? Enumerable.Empty<ERP.Domain.Entities.Currency>();
+}
 <!-- Modal: Create Adjustment -->
 <div class="modal fade" id="createAdjustmentModal" tabindex="-1" data-bs-focus="false">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -288,6 +308,21 @@
                             <label class="form-label small fw-bold">القيمة الافتراضية:</label>
                             <input type="number" step="0.01" min="0" name="DefaultValue" class="form-control form-control-sm font-monospace" value="0.00" />
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">العملة:</label>
+                            <select name="CurrencyId" id="createCurrencyId" class="form-select form-select-sm">
+                                <option value="">-- عملة المستند (افتراضي) --</option>
+                                @foreach (var curr in currencies)
+                                {
+                                    <option value="@curr.Id" data-rate="@curr.ExchangeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@curr.Code - @curr.NameAr</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">معامل الصرف:</label>
+                            <input type="number" step="any" min="0.000001" name="ExchangeRate" id="createExchangeRate" class="form-control form-control-sm font-monospace" value="1" />
+                        </div>
+                        <div class="col-md-4"></div>
                         <div class="col-md-8">
                             <label class="form-label small fw-bold">حساب الأستاذ العام المرتبط <span class="text-danger">*</span>:</label>
                             <div class="erp-lookup-picker"
@@ -361,6 +396,21 @@
                             <label class="form-label small fw-bold">القيمة الافتراضية:</label>
                             <input type="number" step="0.01" min="0" name="DefaultValue" id="editDefaultVal" class="form-control form-control-sm font-monospace" />
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">العملة:</label>
+                            <select name="CurrencyId" id="editCurrencyId" class="form-select form-select-sm">
+                                <option value="">-- عملة المستند (افتراضي) --</option>
+                                @foreach (var curr in currencies)
+                                {
+                                    <option value="@curr.Id" data-rate="@curr.ExchangeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@curr.Code - @curr.NameAr</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">معامل الصرف:</label>
+                            <input type="number" step="any" min="0.000001" name="ExchangeRate" id="editExchangeRate" class="form-control form-control-sm font-monospace" value="1" />
+                        </div>
+                        <div class="col-md-4"></div>
                         <div class="col-md-8">
                             <label class="form-label small fw-bold">حساب الأستاذ العام المرتبط <span class="text-danger">*</span>:</label>
                             <div class="erp-lookup-picker"
@@ -408,6 +458,8 @@
                     document.getElementById('editType').value = btn.dataset.type;
                     document.getElementById('editCalcMethod').value = btn.dataset.calcmethod;
                     document.getElementById('editDefaultVal').value = btn.dataset.defaultval;
+                    document.getElementById('editCurrencyId').value = btn.dataset.currencyid || '';
+                    document.getElementById('editExchangeRate').value = btn.dataset.exchangerate || '1';
                     if (window.ErpLookup && window.ErpLookup.setPickerValue) {
                         window.ErpLookup.setPickerValue('#editGLAccountPicker', btn.dataset.glaccountid, btn.dataset.glaccountdisplay);
                     } else {
@@ -420,6 +472,34 @@
                     new bootstrap.Modal(document.getElementById('editAdjustmentModal')).show();
                 });
             });
+
+            // Auto-fetch exchange rate when currency changes in Create / Edit modals
+            async function bindCurrencyRateLookup(selectId, rateInputId) {
+                const sel = document.getElementById(selectId);
+                const rateInput = document.getElementById(rateInputId);
+                if (!sel || !rateInput) return;
+
+                sel.addEventListener('change', async () => {
+                    const currId = sel.value;
+                    if (!currId) {
+                        rateInput.value = '1';
+                        return;
+                    }
+                    const today = new Date().toISOString().split('T')[0];
+                    try {
+                        const res = await fetch(`/CurrencyRates/GetRate?currencyId=${currId}&documentDate=${today}`);
+                        const json = await res.json();
+                        if (json && json.success && json.rate > 0) {
+                            rateInput.value = json.rate;
+                            return;
+                        }
+                    } catch { }
+                    const opt = sel.options[sel.selectedIndex];
+                    rateInput.value = (opt && opt.dataset.rate) ? opt.dataset.rate : '1';
+                });
+            }
+            bindCurrencyRateLookup('createCurrencyId', 'createExchangeRate');
+            bindCurrencyRateLookup('editCurrencyId', 'editExchangeRate');
 
             // Transaction Type Configuration Handlers
             const selType = document.getElementById('selTransactionType');

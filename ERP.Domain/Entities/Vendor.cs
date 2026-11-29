@@ -19,6 +19,7 @@ namespace ERP.Domain.Entities
         public string? CommercialRegister { get; set; }
         public string? TaxPayerType { get; set; }
         public int? CurrencyId { get; set; }
+        public int? TaxRateId { get; set; }
         public int? PartyGroupId { get; set; }
         public string? Phone { get; set; }
         public string? Mobile { get; set; }
@@ -36,6 +37,7 @@ namespace ERP.Domain.Entities
         public Governorate? Governorate { get; set; }
         public City? City { get; set; }
         public Currency? Currency { get; set; }
+        public TaxRate? TaxRate { get; set; }
         public PartyGroup? PartyGroup { get; set; }
         public GLAccount? FinancialAccount { get; set; }
 

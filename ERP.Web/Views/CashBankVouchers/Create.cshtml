@@ -68,6 +68,16 @@
 </style>
 
 <div id="voucherApp" v-cloak class="container-fluid py-3">
+    @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
+    {
+        EntityKind = ERP.Application.DTOs.TransactionEntityKind.CashBankVoucher,
+        CurrentId = null,
+        VoucherType = (int)type,
+        FiscalYearId = fiscalYear?.Id,
+        Mode = "Create",
+        TransactionTypeName = isReceipt ? "سند قبض" : "سند صرف",
+        BranchName = ViewBag.CurrentBranchName as string
+    })
     <!-- Header Title & Breadcrumb -->
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
@@ -171,7 +181,10 @@
                     <label class="form-label small fw-bold">سعر الصرف:</label>
                     <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end font-monospace fw-bold" 
                            :class="{ 'border-danger bg-danger-subtle': isRateError }"
-                           v-model.number="header.exchangeRate" readonly title="سعر الصرف المعتمد حسب تاريخ السند" />
+                           v-model.number="header.exchangeRate"
+                           @(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "" : "readonly")
+                           @@input="recalcTotals()"
+                           title="@(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "سعر الصرف (يمكنك تعديله يدوياً)" : "سعر الصرف المعتمد حسب تاريخ السند")" />
                     <div class="mt-1 small" v-if="rateStatusMessage">
                         <span :class="isRateError ? 'text-danger fw-bold' : 'text-muted'" style="font-size: 11px;">
                             {{ rateStatusMessage }}

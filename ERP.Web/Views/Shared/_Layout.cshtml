@@ -447,6 +447,18 @@
                             {
                                 <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Payment" })" class="erp-nav-link"><i class="fa-solid fa-arrow-up nav-icon text-danger"></i><span class="nav-text">سند صرف جديد</span></a></li>
                             }
+                            @if (CurrentUserContext.HasPermission("Cash.Cheque.View"))
+                            {
+                                <li><a href="@Url.Action("Index", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-money-check-dollar nav-icon text-primary"></i><span class="nav-text">إدارة الشيكات</span></a></li>
+                            }
+                            @if (CurrentUserContext.HasPermission("Cash.Cheque.Deposit"))
+                            {
+                                <li><a href="@Url.Action("Deposit", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon text-info"></i><span class="nav-text">إيداع شيكات بالبنك</span></a></li>
+                            }
+                            @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
+                            {
+                                <li><a href="@Url.Action("Collect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-hand-holding-dollar nav-icon text-success"></i><span class="nav-text">تحصيل الشيكات</span></a></li>
+                            }
                         </ul>
                     </li>
                 }
@@ -933,6 +945,7 @@
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="~/js/erp-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/transaction-navigation.js" asp-append-version="true"></script>
 
     <script>
         $(document).ready(function () {

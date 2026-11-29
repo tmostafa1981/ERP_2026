@@ -37,6 +37,7 @@ namespace ERP.Infrastructure.Services
             public const string ThousandsSeparator = "Format.ThousandsSeparator";
             public const string DefaultCulture = "Format.DefaultCulture";
             public const string ExcessDecimalsPolicy = "Format.ExcessDecimalsPolicy";
+            public const string DefaultTaxSource = "Format.DefaultTaxSource";
         }
 
         public SystemFormatService(
@@ -164,6 +165,9 @@ namespace ERP.Infrastructure.Services
             if (merged.TryGetValue(Keys.ExcessDecimalsPolicy, out var pol) && (pol == "Round" || pol == "Reject"))
                 settings.ExcessDecimalsPolicy = pol;
 
+            if (merged.TryGetValue(Keys.DefaultTaxSource, out var taxSrc) && (taxSrc == "Party" || taxSrc == "Item"))
+                settings.DefaultTaxSource = taxSrc;
+
             return settings;
         }
 
@@ -221,7 +225,8 @@ namespace ERP.Infrastructure.Services
                 (Keys.DecimalSeparator, dto.DecimalSeparator, "string"),
                 (Keys.ThousandsSeparator, dto.ThousandsSeparator, "string"),
                 (Keys.DefaultCulture, string.IsNullOrWhiteSpace(dto.DefaultCulture) ? "ar-EG" : dto.DefaultCulture.Trim(), "string"),
-                (Keys.ExcessDecimalsPolicy, dto.ExcessDecimalsPolicy == "Reject" ? "Reject" : "Round", "string")
+                (Keys.ExcessDecimalsPolicy, dto.ExcessDecimalsPolicy == "Reject" ? "Reject" : "Round", "string"),
+                (Keys.DefaultTaxSource, dto.DefaultTaxSource == "Item" ? "Item" : "Party", "string")
             };
 
             var existingRows = await _context.SystemSettings

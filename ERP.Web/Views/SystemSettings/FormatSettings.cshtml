@@ -135,6 +135,13 @@
                                 <option value="Reject" selected="@(Model.ExcessDecimalsPolicy == "Reject")">رفض الإدخال برسالة (Reject)</option>
                             </select>
                         </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-primary">مصدر نسبة الضريبة الافتراضي في الفواتير</label>
+                            <select class="form-select form-select-sm fmt-input border-primary" id="DefaultTaxSource">
+                                <option value="Party" selected="@(Model.DefaultTaxSource != "Item")">من العميل / المورد (الافتراضي — وتُخفى من شاشة الأصناف)</option>
+                                <option value="Item" selected="@(Model.DefaultTaxSource == "Item")">من الصنف (تُظهر وتؤخذ من شاشة الأصناف)</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -213,6 +220,7 @@
                 dateFormat: document.getElementById('DateFormat').value,
                 timeFormat: document.getElementById('TimeFormat').value,
                 decimalSeparator: document.getElementById('DecimalSeparator').value,
+                defaultTaxSource: document.getElementById('DefaultTaxSource')?.value || 'Party',
                 thousandsSeparator: document.getElementById('ThousandsSeparator').value,
                 defaultCulture: document.getElementById('DefaultCulture').value,
                 excessDecimalsPolicy: document.getElementById('ExcessDecimalsPolicy').value

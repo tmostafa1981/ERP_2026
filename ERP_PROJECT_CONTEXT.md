@@ -408,4 +408,30 @@ Each voucher line can target:
 | **Phase 8** | Inventory & Costing | Stock Transactions, Costing Methods (FIFO/Weighted Avg), Transfers, Adjustments | Upcoming |
 
 ---
+
+## 17. Cheque Lifecycle Module (استكمال دورة حياة الشيكات)
+
+### 17.1 Domain Entities & Statuses
+* **`Cheque`** (`Cheques`): يمثل الشيك المستلم من سند القبض (`VoucherHeaderId`, `VoucherLineId`) ويتتبع `OriginalAmountForeign/Local`, `CollectedAmountForeign/Local`, `ReturnedAmountForeign/Local`, `RemainingAmountForeign/Local`, `ReceivedAccountId`, `DepositBankAccountId`, `Status`, `RowVersion`.
+* **`ChequeStatus`**:
+  1. `Received (1)`: مستلم (سند قبض مسودة)
+  2. `InPortfolio (2)`: في حافظة الشيكات
+  3. `Deposited (3)`: مودع بالبنك (دون تحصيل فعلي بعد)
+  4. `PartiallyCollected (4)`: تحصيل جزئي
+  5. `FullyCollected (5)`: محصل بالكامل
+  6. `Returned (6)`: مرتجع
+  7. `Cancelled (7)`: ملغي
+* **Operation Tables**: `ChequeDeposits`, `ChequeDepositLines`, `ChequeCollections`, `ChequeReturns`, `ChequeHistories` (جميعها معزولة بالفرع وتخضع لـ `FiscalPeriodService` و`AuditLogs`).
+
+### 17.2 Accounting Treatment (المعالجة المحاسبية)
+1. **استلام الشيك (سند القبض)**: يُخفض حساب العميل عند استلام الشيك في سند القبض (`Debit: حافظة الشيكات 11010301` / `Credit: حساب العميل`). **ممنوع تكرار تخفيض مديونية العميل عند التحصيل**.
+2. **إيداع الشيك بالبنك (`SourceDocumentType.ChequeDeposit`)**: قيد تحويل داخلي (`Debit: شيكات تحت التحصيل 11010302` / `Credit: حافظة الشيكات 11010301`) دون التأثير على رصيد البنك الفعلي.
+3. **تحصيل الشيك كلياً أو جزئياً (`SourceDocumentType.ChequeCollection`)**: قيد مستقل لكل عملية تحصيل بقيمة الجزء المحصل (`Debit: البنك أو الخزينة المختارة` / `Credit: شيكات تحت التحصيل أو الحافظة`).
+4. **ارتجاع الشيك (`SourceDocumentType.ChequeReturn`)**: قيد عكسي مستقل يعيد المبلغ المرتجع من البنك/الخزينة إلى الحساب الوسيط، مع إعادة فتح الرصيد القابل للتحصيل عند الطلب، ومنع ارتجاع مبلغ أكبر من المحصل فعلياً.
+
+### 17.3 Permissions & Reports
+* **Permissions**: `Cash.Cheque.View`, `Cash.Cheque.Deposit`, `Cash.Cheque.Collect`, `Cash.Cheque.PartialCollect`, `Cash.Cheque.Return`, `Cash.Cheque.Cancel`, `Cash.Cheque.ViewHistory`, `Cash.Cheque.Print`, `Cash.Cheque.Export`.
+* **Reports**: التقارير الـ 12 مدمجة في `ReportsController.ChequeReports` و`ExportChequeReports`.
+
+---
 *This document is the official authoritative architectural blueprint for ERP 2026. All new modules, entities, endpoints, and database migrations must strictly adhere to the rules, naming conventions, and security patterns set forth herein.*

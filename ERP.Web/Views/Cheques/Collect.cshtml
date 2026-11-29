@@ -1,0 +1,181 @@
+@model List<ERP.Application.DTOs.ChequeListItemDto>
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
+@{
+    ViewData["Title"] = "تحصيل الشيكات (الكامل والجزئي)";
+    var bankAccounts = ViewBag.BankAccounts as List<ERP.Domain.Entities.GLAccount> ?? new List<ERP.Domain.Entities.GLAccount>();
+    var cashboxAccounts = ViewBag.CashboxAccounts as List<ERP.Domain.Entities.GLAccount> ?? new List<ERP.Domain.Entities.GLAccount>();
+    int selectedChequeId = ViewBag.SelectedChequeId ?? 0;
+    bool canPartial = CurrentUserContext.HasPermission("Cash.Cheque.PartialCollect");
+}
+
+<div class="container-fluid py-3">
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="mb-0 text-success">
+                <i class="fa-solid fa-hand-holding-dollar me-2"></i> تحصيل الشيكات (الكامل والجزئي)
+            </h4>
+        </div>
+        <a asp-action="Index" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-right me-1"></i> رجوع لإدارة الشيكات
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-bold small">الشيك المراد تحصيله <span class="text-danger">*</span></label>
+                    <select id="chequeId" class="form-select form-select-sm" required>
+                        <option value="">-- اختر الشيك --</option>
+                        @foreach (var c in Model)
+                        {
+                            <option value="@c.Id"
+                                    data-original="@c.OriginalAmountForeign"
+                                    data-collected="@c.CollectedAmountForeign"
+                                    data-remaining="@c.RemainingAmountForeign"
+                                    data-currency="@c.CurrencyCode"
+                                    selected="@(c.Id == selectedChequeId ? "selected" : null)">
+                                @c.ChequeNumber | @(c.CustomerCode != null ? $"{c.CustomerCode} - {c.CustomerName}" : c.DrawerName) | متبقي: @c.RemainingAmountForeign.ToString("N2") @c.CurrencyCode (@c.StatusText)
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">تاريخ التحصيل <span class="text-danger">*</span></label>
+                    <input type="date" id="collectionDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">طريقة التحصيل <span class="text-danger">*</span></label>
+                    <select id="collectionMethod" class="form-select form-select-sm">
+                        <option value="1">تحصيل على البنك</option>
+                        <option value="2">تحصيل على الخزينة</option>
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">القيمة الأصلية</label>
+                    <input type="text" id="lblOriginal" class="form-control form-control-sm bg-light fw-bold" readonly />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">السابق تحصيله</label>
+                    <input type="text" id="lblCollected" class="form-control form-control-sm bg-light text-success fw-bold" readonly />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">المتبقي للتحصيل</label>
+                    <input type="text" id="lblRemaining" class="form-control form-control-sm bg-light text-primary fw-bold" readonly />
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">مبلغ التحصيل <span class="text-danger">*</span></label>
+                    <input type="number" step="0.01" min="0.01" id="amountForeign" class="form-control form-control-sm fw-bold" @(canPartial ? "" : "readonly") required />
+                </div>
+                <div class="col-md-3" id="bankSelectGroup">
+                    <label class="form-label fw-bold small">الحساب البنكي <span class="text-danger">*</span></label>
+                    <select id="bankAccountId" class="form-select form-select-sm">
+                        <option value="">-- اختر الحساب البنكي --</option>
+                        @foreach (var acc in bankAccounts)
+                        {
+                            <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3 d-none" id="cashboxSelectGroup">
+                    <label class="form-label fw-bold small">الخزينة <span class="text-danger">*</span></label>
+                    <select id="cashboxAccountId" class="form-select form-select-sm">
+                        <option value="">-- اختر الخزينة --</option>
+                        @foreach (var acc in cashboxAccounts)
+                        {
+                            <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label fw-bold small">ملاحظات</label>
+                    <input type="text" id="notes" class="form-control form-control-sm" placeholder="ملاحظات عملية التحصيل..." />
+                </div>
+
+                <div class="col-12 text-end">
+                    <button type="button" id="btnSubmitCollect" class="btn btn-success px-4">
+                        <i class="fa-solid fa-check me-1"></i> حفظ وترحيل التحصيل
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function syncChequeSummary() {
+            const opt = $('#chequeId option:selected');
+            if (!opt.val()) {
+                $('#lblOriginal, #lblCollected, #lblRemaining, #amountForeign').val('');
+                return;
+            }
+            const orig = parseFloat(opt.data('original')) || 0;
+            const col = parseFloat(opt.data('collected')) || 0;
+            const rem = parseFloat(opt.data('remaining')) || 0;
+            const curr = opt.data('currency') || '';
+            $('#lblOriginal').val(`${orig.toFixed(2)} ${curr}`);
+            $('#lblCollected').val(`${col.toFixed(2)} ${curr}`);
+            $('#lblRemaining').val(`${rem.toFixed(2)} ${curr}`);
+            $('#amountForeign').val(rem.toFixed(2));
+        }
+
+        $('#chequeId').change(syncChequeSummary);
+        $(document).ready(syncChequeSummary);
+
+        $('#collectionMethod').change(function () {
+            if ($(this).val() === '1') {
+                $('#bankSelectGroup').removeClass('d-none');
+                $('#cashboxSelectGroup').addClass('d-none');
+            } else {
+                $('#bankSelectGroup').addClass('d-none');
+                $('#cashboxSelectGroup').removeClass('d-none');
+            }
+        });
+
+        $('#btnSubmitCollect').click(function () {
+            const btn = $(this);
+            const chequeId = parseInt($('#chequeId').val() || '0');
+            const method = parseInt($('#collectionMethod').val());
+            const targetAccountId = method === 1 ? parseInt($('#bankAccountId').val() || '0') : parseInt($('#cashboxAccountId').val() || '0');
+            const amount = parseFloat($('#amountForeign').val() || '0');
+
+            if (!chequeId) { alert('يرجى اختيار الشيك.'); return; }
+            if (!targetAccountId) { alert('يرجى اختيار الحساب البنكي أو الخزينة.'); return; }
+            if (amount <= 0) { alert('يرجى إدخال مبلغ تحصيل أكبر من الصفر.'); return; }
+
+            btn.prop('disabled', true);
+            const token = $('input[name="__RequestVerificationToken"]').val();
+            fetch('@Url.Action("Collect", "Cheques")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify({
+                    chequeId: chequeId,
+                    collectionDate: $('#collectionDate').val(),
+                    collectionMethod: method,
+                    targetAccountId: targetAccountId,
+                    amountForeign: amount,
+                    notes: $('#notes').val()
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                alert(res.message);
+                if (res.success) {
+                    window.location.href = '@Url.Action("Details", "Cheques")/' + chequeId;
+                } else {
+                    btn.prop('disabled', false);
+                }
+            })
+            .catch(() => {
+                alert('حدث خطأ أثناء الاتصال بالخادم.');
+                btn.prop('disabled', false);
+            });
+        });
+    </script>
+}

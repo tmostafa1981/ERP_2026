@@ -767,6 +767,7 @@ namespace ERP.Infrastructure.Data
                 ("Sales.SalesInvoice.Cancel", "Sales", "SalesInvoice", "Cancel", "إلغاء فاتورة مبيعات", "Cancel Sales Invoice", 36),
                 ("Sales.SalesInvoice.Post", "Sales", "SalesInvoice", "Post", "ترحيل فاتورة مبيعات", "Post Sales Invoice", 37),
                 ("Sales.SalesInvoice.Export", "Sales", "SalesInvoice", "Export", "تصدير فواتير المبيعات", "Export Sales Invoices", 38),
+                ("Documents.Invoice.QuickFullReturn", "Sales", "SalesInvoice", "QuickFullReturn", "تحويل الفاتورة إلى مرتجع كامل بضغطة واحدة", "Quick Full Return from Invoice", 39),
 
                 // Purchases
                 ("Purchases.PurchaseInvoice.View", "Purchases", "PurchaseInvoice", "View", "عرض فواتير المشتريات", "View Purchase Invoices", 40),
@@ -850,6 +851,17 @@ namespace ERP.Infrastructure.Data
                 ("Cash.PaymentVoucher.Cancel", "Cash", "PaymentVoucher", "Cancel", "إلغاء سند صرف", "Cancel Payment Voucher", 86),
                 ("Cash.PaymentVoucher.Print", "Cash", "PaymentVoucher", "Print", "طباعة سند صرف", "Print Payment Voucher", 87),
 
+                // Cheques Lifecycle (إدارة ومتابعة الشيكات)
+                ("Cash.Cheque.View", "Cash", "Cheque", "View", "عرض الشيكات", "View Cheques", 88),
+                ("Cash.Cheque.Deposit", "Cash", "Cheque", "Deposit", "إيداع شيك بالبنك", "Deposit Cheque", 89),
+                ("Cash.Cheque.Collect", "Cash", "Cheque", "Collect", "تحصيل شيك", "Collect Cheque", 90),
+                ("Cash.Cheque.PartialCollect", "Cash", "Cheque", "PartialCollect", "تحصيل جزئي للشيك", "Partial Collect Cheque", 91),
+                ("Cash.Cheque.Return", "Cash", "Cheque", "Return", "تسجيل شيك مرتجع", "Return Cheque", 92),
+                ("Cash.Cheque.Cancel", "Cash", "Cheque", "Cancel", "إلغاء شيك", "Cancel Cheque", 93),
+                ("Cash.Cheque.ViewHistory", "Cash", "Cheque", "ViewHistory", "عرض سجل الشيك", "View Cheque History", 94),
+                ("Cash.Cheque.Print", "Cash", "Cheque", "Print", "طباعة عمليات الشيكات", "Print Cheques", 95),
+                ("Cash.Cheque.Export", "Cash", "Cheque", "Export", "تصدير تقارير الشيكات", "Export Cheques", 96),
+
                 // Reports (التقارير المحاسبية)
                 ("Reports.GeneralReports.View", "Reports", "GeneralReports", "View", "عرض فهرس التقارير", "View Reports Catalog", 90),
                 ("Reports.GeneralReports.Print", "Reports", "GeneralReports", "Print", "طباعة التقارير العامة", "Print General Reports", 91),
@@ -931,6 +943,7 @@ namespace ERP.Infrastructure.Data
                 ("MasterData.CurrencyRates.Add", "MasterData", "CurrencyRates", "Add", "إضافة سعر صرف يومي", "Add Daily Exchange Rate", 120),
                 ("MasterData.CurrencyRates.Edit", "MasterData", "CurrencyRates", "Edit", "تعديل سعر صرف يومي", "Edit Daily Exchange Rate", 121),
                 ("MasterData.CurrencyRates.Delete", "MasterData", "CurrencyRates", "Delete", "حذف سعر صرف يومي", "Delete Daily Exchange Rate", 122),
+                ("MasterData.CurrencyRates.Override", "MasterData", "CurrencyRates", "Override", "تعديل معامل/سعر الصرف يدوياً في الحركات", "Override Exchange Rate in Transactions", 123),
 
                 // Customer Categories
                 ("MasterData.CustomerCategories.View", "MasterData", "CustomerCategories", "View", "عرض فئات العملاء", "View Customer Categories", 120),
@@ -1808,6 +1821,7 @@ namespace ERP.Infrastructure.Data
 
             // Seed Chart of Accounts (GLAccounts)
             await SeedChartOfAccountsAsync(context);
+            await EnsureChequeAccountsAndSettingsAsync(context);
 
             // Ensure PartyGroups schema & core currencies
             await EnsurePartyGroupsSchemaAndCurrenciesAsync(context);
@@ -1998,6 +2012,9 @@ namespace ERP.Infrastructure.Data
                 ("110102", "حسابات البنوك الجارية", "Banks Current Accounts", "1101", true, 4, AccountCategory.Assets, AccountNature.Debit, false, SubLedgerType.None, false, false, null),
                 ("11010201", "البنك الأهلي المصري - جاري محلي", "NBE - EGP Account", "110102", false, 5, AccountCategory.Assets, AccountNature.Debit, true, SubLedgerType.Bank, false, false, egpId),
                 ("11010202", "بنك مصر - جاري دولار", "BM - USD Account", "110102", false, 5, AccountCategory.Assets, AccountNature.Debit, true, SubLedgerType.Bank, false, false, usdId),
+                ("110103", "أوراق القبض والشيكات", "Notes Receivable & Cheques", "1101", true, 4, AccountCategory.Assets, AccountNature.Debit, false, SubLedgerType.None, false, false, null),
+                ("11010301", "حافظة الشيكات (أوراق القبض)", "Cheques in Portfolio (Notes Receivable)", "110103", false, 5, AccountCategory.Assets, AccountNature.Debit, false, SubLedgerType.Bank, false, false, null),
+                ("11010302", "شيكات تحت التحصيل بالبنوك", "Cheques Under Collection", "110103", false, 5, AccountCategory.Assets, AccountNature.Debit, false, SubLedgerType.None, false, false, null),
                 ("1102", "العملاء والمدينون", "Accounts Receivable", "11", true, 3, AccountCategory.Assets, AccountNature.Debit, false, SubLedgerType.None, false, false, null),
                 ("110201", "حساب مراقبة العملاء المحليين", "AR - Local Customers Control", "1102", false, 4, AccountCategory.Assets, AccountNature.Debit, true, SubLedgerType.Customer, false, false, null),
                 ("110202", "حساب مراقبة عملاء التصدير", "AR - Export Customers Control", "1102", false, 4, AccountCategory.Assets, AccountNature.Debit, true, SubLedgerType.Customer, false, false, usdId),
@@ -2305,6 +2322,18 @@ namespace ERP.Infrastructure.Data
                             ALTER TABLE Items ADD TaxRateId INT NULL;
                             ALTER TABLE Items ADD CONSTRAINT FK_Items_TaxRates_TaxRateId FOREIGN KEY (TaxRateId) REFERENCES TaxRates(Id);
                         END
+
+                        IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Customers' AND COLUMN_NAME = 'TaxRateId')
+                        BEGIN
+                            ALTER TABLE Customers ADD TaxRateId INT NULL;
+                            ALTER TABLE Customers ADD CONSTRAINT FK_Customers_TaxRates_TaxRateId FOREIGN KEY (TaxRateId) REFERENCES TaxRates(Id);
+                        END
+
+                        IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Vendors' AND COLUMN_NAME = 'TaxRateId')
+                        BEGIN
+                            ALTER TABLE Vendors ADD TaxRateId INT NULL;
+                            ALTER TABLE Vendors ADD CONSTRAINT FK_Vendors_TaxRates_TaxRateId FOREIGN KEY (TaxRateId) REFERENCES TaxRates(Id);
+                        END
                     ");
                 }
                 catch
@@ -2360,6 +2389,102 @@ namespace ERP.Infrastructure.Data
             {
                 // Ignore if tables not yet created
             }
+        }
+
+        private static async Task EnsureChequeAccountsAndSettingsAsync(ErpDbContext context)
+        {
+            var parent1101 = await context.GLAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Code == "1101");
+            if (parent1101 != null)
+            {
+                var parent110103 = await context.GLAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Code == "110103");
+                if (parent110103 == null)
+                {
+                    parent110103 = new GLAccount
+                    {
+                        Code = "110103",
+                        NameAr = "أوراق القبض والشيكات",
+                        NameEn = "Notes Receivable & Cheques",
+                        ParentId = parent1101.Id,
+                        Level = 4,
+                        IsGroup = true,
+                        AccountCategory = AccountCategory.Assets,
+                        AccountNature = AccountNature.Debit,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.None,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    context.GLAccounts.Add(parent110103);
+                    await context.SaveChangesAsync();
+                }
+
+                if (!await context.GLAccounts.IgnoreQueryFilters().AnyAsync(a => a.Code == "11010301"))
+                {
+                    context.GLAccounts.Add(new GLAccount
+                    {
+                        Code = "11010301",
+                        NameAr = "حافظة الشيكات (أوراق القبض)",
+                        NameEn = "Cheques in Portfolio (Notes Receivable)",
+                        ParentId = parent110103.Id,
+                        Level = 5,
+                        IsGroup = false,
+                        AccountCategory = AccountCategory.Assets,
+                        AccountNature = AccountNature.Debit,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.Bank,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                if (!await context.GLAccounts.IgnoreQueryFilters().AnyAsync(a => a.Code == "11010302"))
+                {
+                    context.GLAccounts.Add(new GLAccount
+                    {
+                        Code = "11010302",
+                        NameAr = "شيكات تحت التحصيل بالبنوك",
+                        NameEn = "Cheques Under Collection",
+                        ParentId = parent110103.Id,
+                        Level = 5,
+                        IsGroup = false,
+                        AccountCategory = AccountCategory.Assets,
+                        AccountNature = AccountNature.Debit,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.None,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await context.SaveChangesAsync();
+            }
+
+            if (!await context.SystemSettings.AnyAsync(s => s.SettingKey == "Cheques.PortfolioAccountCode"))
+            {
+                context.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = "Cheques.PortfolioAccountCode",
+                    SettingValue = "11010301",
+                    ValueType = "string",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            if (!await context.SystemSettings.AnyAsync(s => s.SettingKey == "Cheques.UnderCollectionAccountCode"))
+            {
+                context.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = "Cheques.UnderCollectionAccountCode",
+                    SettingValue = "11010302",
+                    ValueType = "string",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            await context.SaveChangesAsync();
         }
     }
 }

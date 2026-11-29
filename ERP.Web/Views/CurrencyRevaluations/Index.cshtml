@@ -205,9 +205,14 @@
                                                         <i class="fa-solid fa-check me-2"></i> اعتماد وترحيل
                                                     </button>
                                                 </li>
+                                            }
+
+                                            @if (CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.Delete"))
+                                            {
+                                                <li><hr class="dropdown-divider"></li>
                                                 <li>
-                                                    <button class="dropdown-item text-danger" onclick="deleteRevaluation(@item.Id, '@item.RevaluationNumber')">
-                                                        <i class="fa-solid fa-trash me-2"></i> حذف المسودة
+                                                    <button class="dropdown-item text-danger" onclick="deleteRevaluation(@item.Id, '@item.RevaluationNumber', @((int)item.Status))">
+                                                        <i class="fa-solid fa-trash me-2"></i> حذف العملية
                                                     </button>
                                                 </li>
                                             }
@@ -348,10 +353,13 @@
         });
     }
 
-    function deleteRevaluation(id, num) {
+    function deleteRevaluation(id, num, status) {
+        const isPosted = status === 2 || status === 3;
         Swal.fire({
-            title: 'حذف مسودة إعادة التقييم؟',
-            text: `هل أنت متأكد من حذف العملية (${num})؟ لا يمكن التراجع عن هذا الإجراء.`,
+            title: 'حذف عملية إعادة التقييم؟',
+            text: isPosted
+                ? `هل أنت متأكد من حذف العملية المعتمدة (${num})؟ سيتم حذف جميع قيود اليومية المرتبطة بها تلقائياً ولا يمكن التراجع عن هذا الإجراء.`
+                : `هل أنت متأكد من حذف العملية (${num})؟ لا يمكن التراجع عن هذا الإجراء.`,
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'نعم، حذف',

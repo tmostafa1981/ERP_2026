@@ -283,6 +283,27 @@ namespace ERP.Web.Controllers
                 .Select(a => new { a.Id, a.Code, Name = a.LocalizedName })
                 .AsNoTracking()
                 .ToListAsync();
+
+            // General GL Accounts eligible for foreign currency revaluation (non-group, non-control, foreign or multi-currency)
+            var baseCurrencyId = await _context.Currencies
+                .Where(c => c.IsBaseCurrency)
+                .Select(c => c.Id)
+                .FirstOrDefaultAsync();
+
+            ViewBag.GeneralAccounts = await _context.GLAccounts
+                .Include(a => a.Currency)
+                .Where(a => a.IsActive && !a.IsGroup && !a.IsControlAccount &&
+                            (!a.CurrencyId.HasValue || a.CurrencyId.Value != baseCurrencyId))
+                .OrderBy(a => a.Code)
+                .Select(a => new
+                {
+                    a.Id,
+                    a.Code,
+                    Name = a.LocalizedName,
+                    CurrencyCode = a.Currency != null ? a.Currency.Code : null
+                })
+                .AsNoTracking()
+                .ToListAsync();
         }
     }
 }

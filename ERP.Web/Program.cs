@@ -114,6 +114,7 @@ builder.Services.AddScoped<ERP.Application.Interfaces.IPaymentMethodPermissionSe
 builder.Services.AddScoped<ERP.Application.Interfaces.ITransactionTypeService, ERP.Infrastructure.Services.TransactionTypeService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.ISerialNumberService, ERP.Infrastructure.Services.SerialNumberService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IUniversalDocumentService, ERP.Infrastructure.Services.UniversalDocumentService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.ITransactionNavigationService, ERP.Infrastructure.Services.TransactionNavigationService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IDocumentConversionService, ERP.Infrastructure.Services.DocumentConversionService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IDocumentAdjustmentService, ERP.Infrastructure.Services.DocumentAdjustmentService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IFiscalPeriodService, ERP.Infrastructure.Services.FiscalPeriodService>();
@@ -130,6 +131,7 @@ builder.Services.AddScoped<ERP.Application.Interfaces.IFixedAssetService, ERP.In
 builder.Services.AddScoped<ERP.Application.Interfaces.IAssetDepreciationService, ERP.Infrastructure.Services.AssetDepreciationService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IFixedAssetReportService, ERP.Infrastructure.Services.FixedAssetReportService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.ISystemFormatService, ERP.Infrastructure.Services.SystemFormatService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.IChequeService, ERP.Infrastructure.Services.ChequeService>();
 
 var app = builder.Build();
 

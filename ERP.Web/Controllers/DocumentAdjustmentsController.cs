@@ -61,8 +61,15 @@ namespace ERP.Web.Controllers
                 })
                 .ToListAsync();
 
+            var currencies = await _context.Currencies
+                .Where(c => c.IsActive)
+                .OrderByDescending(c => c.IsBaseCurrency)
+                .ThenBy(c => c.Code)
+                .ToListAsync();
+
             ViewBag.TransactionTypes = transactionTypes;
             ViewBag.GLAccounts = glAccounts;
+            ViewBag.Currencies = currencies;
 
             return View(adjustments);
         }

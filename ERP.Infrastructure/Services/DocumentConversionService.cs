@@ -16,24 +16,43 @@ namespace ERP.Infrastructure.Services
         private readonly ErpDbContext _context;
         private readonly IUniversalDocumentService _docService;
         private readonly ITransactionTypeService _ttService;
+        private readonly ICurrentUserContext? _currentUser;
 
         public DocumentConversionService(
             ErpDbContext context,
             IUniversalDocumentService docService,
-            ITransactionTypeService ttService)
+            ITransactionTypeService ttService,
+            ICurrentUserContext? currentUser = null)
         {
             _context = context;
             _docService = docService;
             _ttService = ttService;
+            _currentUser = currentUser;
         }
 
         public async Task<bool> CanConvertAsync(int sourceTransactionTypeId, int targetTransactionTypeId)
         {
-            return await _context.TransactionTypeConversions
+            bool explicitRule = await _context.TransactionTypeConversions
                 .AsNoTracking()
                 .AnyAsync(c => c.SourceTransactionTypeId == sourceTransactionTypeId &&
                                c.TargetTransactionTypeId == targetTransactionTypeId &&
                                c.IsActive);
+            if (explicitRule) return true;
+
+            // Allow Invoice -> Return within the same module (e.g., Sales Invoice -> Sales Return, Purchase Invoice -> Purchase Return)
+            var types = await _context.TransactionTypes
+                .AsNoTracking()
+                .Where(t => t.IsActive && (t.Id == sourceTransactionTypeId || t.Id == targetTransactionTypeId))
+                .Select(t => new { t.Id, t.Module, t.BaseNature })
+                .ToListAsync();
+
+            var src = types.FirstOrDefault(t => t.Id == sourceTransactionTypeId);
+            var tgt = types.FirstOrDefault(t => t.Id == targetTransactionTypeId);
+
+            return src != null && tgt != null &&
+                   src.Module == tgt.Module &&
+                   src.BaseNature == DocumentBaseNature.Invoice &&
+                   tgt.BaseNature == DocumentBaseNature.Return;
         }
 
         public async Task<List<TransactionTypeDto>> GetAllowedTargetTypesAsync(int sourceTransactionTypeId)
@@ -148,7 +167,8 @@ namespace ERP.Infrastructure.Services
             if (targetTT == null || !targetTT.IsActive)
                 return (false, "نوع المستند الهدف غير موجود أو غير نشط.", null, null);
 
-            bool canConvert = await _ttService.HasPermissionAsync(userId, targetTT.Id, "convert");
+            bool canConvert = await _ttService.HasPermissionAsync(userId, targetTT.Id, "convert")
+                || (targetTT.BaseNature == DocumentBaseNature.Return && (_currentUser?.HasPermission("Documents.Invoice.QuickFullReturn") ?? false));
             if (!canConvert)
                 return (false, $"غير مصرح لك بإنشاء تحويل إلى ({targetTT.LocalizedName}).", null, null);
 
@@ -253,9 +273,9 @@ namespace ERP.Infrastructure.Services
                 {
                     resolvedTaxRate = 0m;
                 }
-                else if (resolvedTaxRate <= 0)
+                else if (resolvedTaxRate <= 0 && targetTT.BaseNature != DocumentBaseNature.Return)
                 {
-                    // If converting from a tax-exempt document back to a taxable document,
+                    // If converting from a tax-exempt document back to a taxable document (non-return),
                     // recover the original Order's tax rate if linked, or default to 14%
                     var priorLink = await _context.DocumentLineLinks
                         .AsNoTracking()
@@ -271,6 +291,10 @@ namespace ERP.Infrastructure.Services
                     }
                 }
 
+                decimal proportionalDiscount = (targetTT.BaseNature == DocumentBaseNature.Return && sl.Quantity > 0 && sl.DiscountAmount > 0)
+                    ? Math.Round(sl.DiscountAmount * (selection.QuantityToConvert / sl.Quantity), 4)
+                    : 0m;
+
                 newDocDto.Lines.Add(new DocumentLineDto
                 {
                     ItemId = sl.ItemId,
@@ -278,7 +302,7 @@ namespace ERP.Infrastructure.Services
                     ConversionRate = sl.ConversionRate,
                     Quantity = selection.QuantityToConvert,
                     UnitPrice = sl.UnitPrice,
-                    DiscountAmount = 0m,
+                    DiscountAmount = proportionalDiscount,
                     TaxRate = resolvedTaxRate,
                     WarehouseId = chosenWarehouseId ?? sl.WarehouseId,
                     CostCenterId = sl.CostCenterId,
@@ -351,6 +375,175 @@ namespace ERP.Infrastructure.Services
             await _context.SaveChangesAsync();
 
             return (true, $"تم إنشاء المستند بنجاح بالتحويل برقم ({createRes.DocumentNumber}).", targetDocId, createRes.DocumentNumber);
+        }
+
+        public async Task<DocumentRelationshipMapDto?> GetDocumentRelationshipMapAsync(
+            int documentId, string userId, int? allowedBranchId = null, bool hasAllBranches = true)
+        {
+            var rootDoc = await _context.DocumentHeaders
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(d => d.Id == documentId);
+
+            if (rootDoc == null)
+                return null;
+
+            if (!hasAllBranches && allowedBranchId.HasValue && allowedBranchId.Value > 0 && rootDoc.BranchId != allowedBranchId.Value)
+                return null;
+
+            // Load all conversion links for BFS traversal
+            var allLinks = await _context.DocumentConversionLinks
+                .AsNoTracking()
+                .Select(l => new
+                {
+                    l.SourceDocumentId,
+                    l.TargetDocumentId,
+                    l.ConversionDate,
+                    l.Notes
+                })
+                .ToListAsync();
+
+            var visited = new HashSet<int> { documentId };
+            var queue = new Queue<int>();
+            queue.Enqueue(documentId);
+
+            while (queue.Count > 0)
+            {
+                int curr = queue.Dequeue();
+                foreach (var link in allLinks)
+                {
+                    if (link.SourceDocumentId == curr && visited.Add(link.TargetDocumentId))
+                    {
+                        queue.Enqueue(link.TargetDocumentId);
+                    }
+                    else if (link.TargetDocumentId == curr && visited.Add(link.SourceDocumentId))
+                    {
+                        queue.Enqueue(link.SourceDocumentId);
+                    }
+                }
+            }
+
+            var docsQuery = _context.DocumentHeaders
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(d => d.TransactionType)
+                .Include(d => d.Currency)
+                .Include(d => d.JournalEntryHeader)
+                .Where(d => visited.Contains(d.Id));
+
+            if (!hasAllBranches && allowedBranchId.HasValue && allowedBranchId.Value > 0)
+            {
+                docsQuery = docsQuery.Where(d => d.BranchId == allowedBranchId.Value);
+            }
+
+            var docs = await docsQuery.ToListAsync();
+            var visibleDocIds = docs.Select(d => d.Id).ToHashSet();
+
+            // Permission check per TransactionType
+            var ttIds = docs.Select(d => d.TransactionTypeId).Distinct().ToList();
+            var ttPerms = new Dictionary<int, bool>();
+            foreach (var ttId in ttIds)
+            {
+                ttPerms[ttId] = string.IsNullOrEmpty(userId) || await _ttService.HasPermissionAsync(userId, ttId, "view");
+            }
+
+            // Resolve Party info from rootDoc or first doc with PartyId
+            var partyDoc = docs.FirstOrDefault(d => d.Id == documentId && d.PartyId.HasValue)
+                           ?? docs.FirstOrDefault(d => d.PartyId.HasValue);
+
+            string? partyTypeLabel = null;
+            string? partyCode = null;
+            string? partyName = null;
+
+            if (partyDoc != null && partyDoc.PartyId.HasValue)
+            {
+                if (partyDoc.PartyType == DocumentPartyType.Customer)
+                {
+                    var cust = await _context.Customers.IgnoreQueryFilters().AsNoTracking()
+                        .FirstOrDefaultAsync(c => c.Id == partyDoc.PartyId.Value);
+                    if (cust != null)
+                    {
+                        partyTypeLabel = "العميل";
+                        partyCode = cust.Code;
+                        partyName = cust.LocalizedName;
+                    }
+                }
+                else if (partyDoc.PartyType == DocumentPartyType.Vendor)
+                {
+                    var vend = await _context.Vendors.IgnoreQueryFilters().AsNoTracking()
+                        .FirstOrDefaultAsync(v => v.Id == partyDoc.PartyId.Value);
+                    if (vend != null)
+                    {
+                        partyTypeLabel = "المورد";
+                        partyCode = vend.Code;
+                        partyName = vend.LocalizedName;
+                    }
+                }
+            }
+
+            static int ResolveStageColumn(DocumentBaseNature nature) => nature switch
+            {
+                DocumentBaseNature.Quotation => 0,
+                DocumentBaseNature.Order => 1,
+                DocumentBaseNature.IssueVoucher => 2,
+                DocumentBaseNature.ReceiptVoucher => 2,
+                DocumentBaseNature.Transfer => 2,
+                DocumentBaseNature.Adjustment => 2,
+                DocumentBaseNature.Invoice => 3,
+                DocumentBaseNature.Return => 4,
+                _ => 5
+            };
+
+            var nodes = docs.Select(d =>
+            {
+                var nature = d.TransactionType?.BaseNature ?? DocumentBaseNature.Invoice;
+                return new DocumentRelationshipNodeDto
+                {
+                    DocumentId = d.Id,
+                    DocumentNumber = d.DocumentNumber,
+                    DocumentDate = d.DocumentDate,
+                    TransactionTypeName = d.TransactionType?.LocalizedName ?? "",
+                    TransactionTypeCode = d.TransactionType?.Code ?? "",
+                    Module = d.TransactionType?.Module ?? TransactionModule.Sales,
+                    BaseNature = nature,
+                    Status = d.Status,
+                    ConversionStatus = d.ConversionStatus,
+                    TotalAmountNet = d.TotalAmountNet,
+                    CurrencyCode = d.Currency?.Code ?? "EGP",
+                    JournalEntryId = d.JournalEntryHeaderId,
+                    JournalEntryNumber = d.JournalEntryHeader?.EntryNumber,
+                    StageColumn = ResolveStageColumn(nature),
+                    IsCurrent = d.Id == documentId,
+                    CanView = ttPerms.GetValueOrDefault(d.TransactionTypeId, true)
+                };
+            })
+            .OrderBy(n => n.StageColumn)
+            .ThenBy(n => n.DocumentDate)
+            .ThenBy(n => n.DocumentId)
+            .ToList();
+
+            var edges = allLinks
+                .Where(l => visibleDocIds.Contains(l.SourceDocumentId) && visibleDocIds.Contains(l.TargetDocumentId))
+                .Select(l => new DocumentRelationshipEdgeDto
+                {
+                    SourceDocumentId = l.SourceDocumentId,
+                    TargetDocumentId = l.TargetDocumentId,
+                    ConversionDate = l.ConversionDate,
+                    Notes = l.Notes
+                })
+                .DistinctBy(e => (e.SourceDocumentId, e.TargetDocumentId))
+                .ToList();
+
+            return new DocumentRelationshipMapDto
+            {
+                RootDocumentId = rootDoc.Id,
+                RootDocumentNumber = rootDoc.DocumentNumber,
+                PartyType = partyTypeLabel,
+                PartyCode = partyCode,
+                PartyName = partyName,
+                Nodes = nodes,
+                Edges = edges
+            };
         }
     }
 }

@@ -355,6 +355,9 @@
                                         <a asp-action="Details" asp-route-id="@doc.Id" class="btn btn-outline-secondary" title="عرض التفاصيل">
                                             <i class="fa-solid fa-eye"></i>
                                         </a>
+                                        <a asp-action="RelationshipMap" asp-route-id="@doc.Id" class="btn btn-outline-info text-dark" title="خريطة مسار المستند">
+                                            <i class="fa-solid fa-diagram-project"></i>
+                                        </a>
                                         @if (doc.Status == DocumentStatus.Posted)
                                         {
                                             <a asp-action="Edit" asp-route-id="@doc.Id" class="btn btn-outline-primary" title="تعديل المستند">

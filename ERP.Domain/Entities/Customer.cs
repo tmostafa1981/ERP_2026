@@ -20,6 +20,7 @@ namespace ERP.Domain.Entities
         public string? TaxPayerType { get; set; }
         public int? SalesmanId { get; set; }
         public int? CurrencyId { get; set; }
+        public int? TaxRateId { get; set; }
         public int? PartyGroupId { get; set; }
         public string? Phone { get; set; }
         public string? Mobile { get; set; }
@@ -38,6 +39,7 @@ namespace ERP.Domain.Entities
         public City? City { get; set; }
         public Salesman? Salesman { get; set; }
         public Currency? Currency { get; set; }
+        public TaxRate? TaxRate { get; set; }
         public PartyGroup? PartyGroup { get; set; }
         public GLAccount? FinancialAccount { get; set; }
 

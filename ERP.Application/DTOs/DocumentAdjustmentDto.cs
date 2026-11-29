@@ -17,6 +17,11 @@ namespace ERP.Application.DTOs
 
         public decimal? DefaultValue { get; set; }
 
+        public int? CurrencyId { get; set; }
+        public string? CurrencyCode { get; set; }
+        public string? CurrencyName { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
+
         public int GLAccountId { get; set; }
         public string? GLAccountCode { get; set; }
         public string? GLAccountName { get; set; }
@@ -39,6 +44,8 @@ namespace ERP.Application.DTOs
         public AdjustmentCalculationMethod CalculationMethod { get; set; }
 
         public decimal? DefaultValue { get; set; }
+        public int? CurrencyId { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
         public int GLAccountId { get; set; }
 
         public bool IsTaxable { get; set; }
@@ -60,6 +67,8 @@ namespace ERP.Application.DTOs
         public AdjustmentType AdjustmentType { get; set; }
         public AdjustmentCalculationMethod CalculationMethod { get; set; }
         public decimal? DefaultValue { get; set; }
+        public int? CurrencyId { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
         public int GLAccountId { get; set; }
         public string? GLAccountName { get; set; }
         public bool IsAllowed { get; set; }
@@ -83,6 +92,10 @@ namespace ERP.Application.DTOs
         public decimal Amount { get; set; }
         public decimal AmountLocal { get; set; }
 
+        public int? CurrencyId { get; set; }
+        public string? CurrencyCode { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
+
         public int GLAccountId { get; set; }
         public string? GLAccountCode { get; set; }
         public string? GLAccountName { get; set; }
@@ -97,6 +110,8 @@ namespace ERP.Application.DTOs
         public AdjustmentCalculationMethod CalculationMethod { get; set; }
         public decimal? Percentage { get; set; }
         public decimal Amount { get; set; }
+        public int? CurrencyId { get; set; }
+        public decimal? ExchangeRate { get; set; }
         public int? GLAccountId { get; set; }
         public string? Notes { get; set; }
     }

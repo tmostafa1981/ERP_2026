@@ -22,6 +22,9 @@ namespace ERP.Domain.Entities
 
         public decimal? DefaultValue { get; set; } // نسبة أو مبلغ افتراضي
 
+        public int? CurrencyId { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
+
         public int GLAccountId { get; set; }
 
         public bool IsTaxable { get; set; } = false; // خاضع لضريبة القيمة المضافة أو يؤثر في وعاء الضريبة
@@ -31,6 +34,7 @@ namespace ERP.Domain.Entities
         public DateTime? UpdatedAt { get; set; }
 
         // Navigations
+        public Currency? Currency { get; set; }
         public GLAccount? GLAccount { get; set; }
         public ICollection<TransactionTypeAdjustment> AllowedTransactionTypes { get; set; } = new List<TransactionTypeAdjustment>();
         public ICollection<DocumentAdjustmentLine> DocumentLines { get; set; } = new List<DocumentAdjustmentLine>();

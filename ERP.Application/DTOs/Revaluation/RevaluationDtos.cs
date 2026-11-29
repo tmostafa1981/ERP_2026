@@ -10,6 +10,7 @@ namespace ERP.Application.DTOs.Revaluation
         public int CompanyId { get; set; }
         public int? BranchId { get; set; }
         public RevaluationScope Scope { get; set; } = RevaluationScope.All;
+        public int? AccountId { get; set; }
         public int? CurrencyId { get; set; }
         public int? GainAccountId { get; set; }
         public int? LossAccountId { get; set; }
@@ -67,6 +68,7 @@ namespace ERP.Application.DTOs.Revaluation
         public string FiscalYearName { get; set; } = string.Empty;
 
         public RevaluationScope Scope { get; set; } = RevaluationScope.All;
+        public int? AccountId { get; set; }
         public int? CurrencyId { get; set; }
         public string CurrencyName { get; set; } = "كافة العملات الأجنبية";
 
@@ -96,6 +98,7 @@ namespace ERP.Application.DTOs.Revaluation
         public int? BranchId { get; set; }
         public int FiscalYearId { get; set; }
         public RevaluationScope Scope { get; set; } = RevaluationScope.All;
+        public int? AccountId { get; set; }
         public int? CurrencyId { get; set; }
         public int UnrealizedGainAccountId { get; set; }
         public int UnrealizedLossAccountId { get; set; }

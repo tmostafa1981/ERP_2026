@@ -36,7 +36,10 @@ namespace ERP.Infrastructure.Services
             { "Salesman",         "SLM"  },
             { "Warehouse",        "WH"   },
             { "ReceiptVoucher",   "RV"   },
-            { "PaymentVoucher",   "PV"   }
+            { "PaymentVoucher",   "PV"   },
+            { "ChequeDeposit",    "CHD"  },
+            { "ChequeCollection", "CHC"  },
+            { "ChequeReturn",     "CHR"  }
         };
 
         public CodeSequenceService(ErpDbContext context)

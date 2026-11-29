@@ -1,0 +1,237 @@
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
+@{
+    ViewData["Title"] = "إدارة ومتابعة الشيكات (Cheques Management)";
+    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new List<ERP.Domain.Entities.Bank>();
+    var bankAccounts = ViewBag.BankAccounts as List<ERP.Domain.Entities.GLAccount> ?? new List<ERP.Domain.Entities.GLAccount>();
+    string initialStatus = ViewBag.InitialStatus as string ?? "";
+}
+
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" />
+<link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" />
+
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-0 text-primary">
+                <i class="fa-solid fa-money-check-dollar me-2"></i> إدارة ومتابعة الشيكات (Cheques Management)
+            </h4>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0 small">
+                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
+                    <li class="breadcrumb-item">المقبوضات والمدفوعات</li>
+                    <li class="breadcrumb-item active">إدارة الشيكات</li>
+                </ol>
+            </nav>
+        </div>
+        <div class="d-flex gap-2">
+            @if (CurrentUserContext.HasPermission("Cash.Cheque.Deposit"))
+            {
+                <a asp-action="Deposit" class="btn btn-info text-white">
+                    <i class="fa-solid fa-building-columns me-1"></i> إيداع شيكات بالبنك
+                </a>
+            }
+            @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
+            {
+                <a asp-action="Collect" class="btn btn-success">
+                    <i class="fa-solid fa-hand-holding-dollar me-1"></i> تحصيل شيكات
+                </a>
+            }
+            @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
+            {
+                <a asp-controller="CashBankVouchers" asp-action="Create" asp-route-type="Receipt" class="btn btn-outline-primary">
+                    <i class="fa-solid fa-plus me-1"></i> سند قبض جديد
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- Filters Card -->
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">رقم الشيك</label>
+                    <input type="text" id="filterChequeNumber" class="form-control form-control-sm" placeholder="رقم الشيك..." />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">العميل (كود/اسم)</label>
+                    <input type="text" id="filterCustomer" class="form-control form-control-sm" placeholder="اسم أو كود العميل..." />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">البنك المسحوب عليه</label>
+                    <select id="filterBankId" class="form-select form-select-sm">
+                        <option value="">-- الكل --</option>
+                        @foreach (var b in banks)
+                        {
+                            <option value="@b.Id">@b.Code - @b.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">الحالة</label>
+                    <select id="filterStatus" class="form-select form-select-sm">
+                        <option value="">-- الكل --</option>
+                        <option value="1">مستلم</option>
+                        <option value="2">في حافظة الشيكات</option>
+                        <option value="3">مودع بالبنك</option>
+                        <option value="4">تحصيل جزئي</option>
+                        <option value="5">محصل بالكامل</option>
+                        <option value="6">مرتجع</option>
+                        <option value="7">ملغي</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">البنك المودع به</label>
+                    <select id="filterDepositBankAccountId" class="form-select form-select-sm">
+                        <option value="">-- الكل --</option>
+                        @foreach (var acc in bankAccounts)
+                        {
+                            <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">رقم سند القبض</label>
+                    <input type="text" id="filterVoucherNumber" class="form-control form-control-sm" placeholder="RV-..." />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">تاريخ الشيك من</label>
+                    <input type="date" id="filterChequeDateFrom" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">تاريخ الشيك إلى</label>
+                    <input type="date" id="filterChequeDateTo" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">الاستحقاق من</label>
+                    <input type="date" id="filterDueDateFrom" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold mb-1">الاستحقاق إلى</label>
+                    <input type="date" id="filterDueDateTo" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                    <button type="button" id="btnSearch" class="btn btn-primary btn-sm px-3">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i> بحث
+                    </button>
+                    <button type="button" id="btnReset" class="btn btn-outline-secondary btn-sm px-3">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة تعيين
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Grid -->
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="chequesTable" class="table table-hover table-bordered align-middle w-100 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم الشيك</th>
+                            <th>العميل</th>
+                            <th>البنك المسحوب عليه</th>
+                            <th>تاريخ الشيك</th>
+                            <th>تاريخ الاستحقاق</th>
+                            <th>سند القبض</th>
+                            <th>البنك المودع به</th>
+                            <th>القيمة الأصلية</th>
+                            <th>المحصل</th>
+                            <th>المرتجع</th>
+                            <th>المتبقي</th>
+                            <th>الحالة</th>
+                            <th>إجراءات</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script>
+        $(document).ready(function () {
+            const initialStatus = '@initialStatus';
+            if (initialStatus) {
+                $('#filterStatus').val(initialStatus);
+            }
+
+            const statusBadge = function (status, text) {
+                const map = {
+                    1: 'bg-secondary',
+                    2: 'bg-primary',
+                    3: 'bg-info text-dark',
+                    4: 'bg-warning text-dark',
+                    5: 'bg-success',
+                    6: 'bg-danger',
+                    7: 'bg-dark'
+                };
+                return `<span class="badge ${map[status] || 'bg-secondary'}">${text}</span>`;
+            };
+
+            const table = $('#chequesTable').DataTable({
+                processing: true,
+                serverSide: true,
+                searching: true,
+                pageLength: 25,
+                ordering: false,
+                language: {
+                    url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/ar.json'
+                },
+                ajax: {
+                    url: '@Url.Action("LoadTableData", "Cheques")',
+                    type: 'POST',
+                    data: function (d) {
+                        d.chequeNumber = $('#filterChequeNumber').val();
+                        d.customerSearch = $('#filterCustomer').val();
+                        d.bankId = $('#filterBankId').val();
+                        d.status = $('#filterStatus').val();
+                        d.depositBankAccountId = $('#filterDepositBankAccountId').val();
+                        d.voucherNumber = $('#filterVoucherNumber').val();
+                        d.chequeDateFrom = $('#filterChequeDateFrom').val();
+                        d.chequeDateTo = $('#filterChequeDateTo').val();
+                        d.dueDateFrom = $('#filterDueDateFrom').val();
+                        d.dueDateTo = $('#filterDueDateTo').val();
+                    }
+                },
+                columns: [
+                    { data: 'chequeNumber', render: (d, t, r) => `<a href="@Url.Action("Details", "Cheques")/${r.id}" class="fw-bold text-primary">${d}</a>` },
+                    { data: 'customerDisplay' },
+                    { data: 'bankName' },
+                    { data: 'chequeDate' },
+                    { data: 'dueDate' },
+                    { data: 'voucherNumber', render: (d, t, r) => `<a href="@Url.Action("Details", "CashBankVouchers")/${r.voucherHeaderId}" target="_blank">${d}</a>` },
+                    { data: 'depositBankAccountName' },
+                    { data: 'originalAmountForeign', render: (d, t, r) => `${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${r.currencyCode}` },
+                    { data: 'collectedAmountForeign', render: d => `<span class="text-success fw-bold">${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>` },
+                    { data: 'returnedAmountForeign', render: d => `<span class="text-danger">${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>` },
+                    { data: 'remainingAmountForeign', render: d => `<span class="fw-bold">${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>` },
+                    { data: 'status', render: (d, t, r) => statusBadge(d, r.statusText) },
+                    {
+                        data: 'id',
+                        render: function (id, t, r) {
+                            let btns = `<a href="@Url.Action("Details", "Cheques")/${id}" class="btn btn-sm btn-outline-primary me-1" title="تفاصيل"><i class="fa-solid fa-eye"></i></a>`;
+                            if (r.remainingAmountForeign > 0 && (r.status === 2 || r.status === 3 || r.status === 4)) {
+                                btns += `<a href="@Url.Action("Collect", "Cheques")/${id}" class="btn btn-sm btn-outline-success me-1" title="تحصيل"><i class="fa-solid fa-hand-holding-dollar"></i></a>`;
+                            }
+                            if (r.status !== 7 && (r.collectedAmountForeign > 0 || r.status === 2 || r.status === 3)) {
+                                btns += `<a href="@Url.Action("Return", "Cheques")/${id}" class="btn btn-sm btn-outline-danger" title="مرتجع"><i class="fa-solid fa-rotate-left"></i></a>`;
+                            }
+                            return btns;
+                        }
+                    }
+                ]
+            });
+
+            $('#btnSearch').click(() => table.ajax.reload());
+            $('#btnReset').click(function () {
+                $('.card-body input, .card-body select').val('');
+                table.ajax.reload();
+            });
+        });
+    </script>
+}

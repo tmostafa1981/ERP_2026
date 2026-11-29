@@ -398,13 +398,28 @@ namespace ERP.Web.Controllers
                     }
                 }
 
-                // Resolve exchange rate for line.CurrencyId on model.EntryDate
-                var rateRes = await _rateService.ResolveExchangeRateAsync(line.CurrencyId, model.EntryDate);
-                if (!rateRes.Success)
+                // Resolve exchange rate for line.CurrencyId on model.EntryDate (allow override if authorized)
+                bool canOverrideLineRate = _currentUser.HasPermission("MasterData.CurrencyRates.Override");
+                var lineCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == line.CurrencyId);
+                bool isLineBaseCurr = lineCurr != null && lineCurr.IsBaseCurrency;
+
+                if (isLineBaseCurr)
                 {
-                    return Json(new { success = false, message = $"السطر {line.LineNumber}: {rateRes.Message}" });
+                    line.ExchangeRate = 1.0m;
                 }
-                line.ExchangeRate = rateRes.Rate;
+                else if (canOverrideLineRate && line.ExchangeRate > 0)
+                {
+                    // Keep authorized user's manual exchange rate
+                }
+                else
+                {
+                    var rateRes = await _rateService.ResolveExchangeRateAsync(line.CurrencyId, model.EntryDate);
+                    if (!rateRes.Success)
+                    {
+                        return Json(new { success = false, message = $"السطر {line.LineNumber}: {rateRes.Message}" });
+                    }
+                    line.ExchangeRate = rateRes.Rate;
+                }
 
                 line.DebitLocal = NumberRound(line.DebitForeign * line.ExchangeRate);
                 line.CreditLocal = NumberRound(line.CreditForeign * line.ExchangeRate);
@@ -761,8 +776,20 @@ namespace ERP.Web.Controllers
                     }
                 }
 
+                bool canOverrideLineRate = _currentUser.HasPermission("MasterData.CurrencyRates.Override");
+                var lineCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == line.CurrencyId);
+                bool isLineBaseCurr = lineCurr != null && lineCurr.IsBaseCurrency;
+
                 decimal lineRate = line.ExchangeRate;
-                if (model.EntryDate != existing.EntryDate || lineRate <= 0)
+                if (isLineBaseCurr)
+                {
+                    lineRate = 1.0m;
+                }
+                else if (canOverrideLineRate && lineRate > 0)
+                {
+                    // Keep authorized user's manual exchange rate
+                }
+                else
                 {
                     var rateRes = await _rateService.ResolveExchangeRateAsync(line.CurrencyId, model.EntryDate);
                     if (!rateRes.Success)

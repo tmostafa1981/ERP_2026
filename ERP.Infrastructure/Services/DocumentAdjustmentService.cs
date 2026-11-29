@@ -24,6 +24,7 @@ namespace ERP.Infrastructure.Services
             var query = _context.DocumentAdjustments
                 .AsNoTracking()
                 .Include(a => a.GLAccount)
+                .Include(a => a.Currency)
                 .AsQueryable();
 
             if (activeOnly)
@@ -43,6 +44,10 @@ namespace ERP.Infrastructure.Services
                 AdjustmentType = a.AdjustmentType,
                 CalculationMethod = a.CalculationMethod,
                 DefaultValue = a.DefaultValue,
+                CurrencyId = a.CurrencyId,
+                CurrencyCode = a.Currency?.Code,
+                CurrencyName = a.Currency?.NameAr,
+                ExchangeRate = a.ExchangeRate,
                 GLAccountId = a.GLAccountId,
                 GLAccountCode = a.GLAccount?.Code,
                 GLAccountName = a.GLAccount?.LocalizedName,
@@ -56,6 +61,7 @@ namespace ERP.Infrastructure.Services
             var a = await _context.DocumentAdjustments
                 .AsNoTracking()
                 .Include(x => x.GLAccount)
+                .Include(x => x.Currency)
                 .FirstOrDefaultAsync(x => x.Id == id);
 
             if (a == null) return null;
@@ -70,6 +76,10 @@ namespace ERP.Infrastructure.Services
                 AdjustmentType = a.AdjustmentType,
                 CalculationMethod = a.CalculationMethod,
                 DefaultValue = a.DefaultValue,
+                CurrencyId = a.CurrencyId,
+                CurrencyCode = a.Currency?.Code,
+                CurrencyName = a.Currency?.NameAr,
+                ExchangeRate = a.ExchangeRate,
                 GLAccountId = a.GLAccountId,
                 GLAccountCode = a.GLAccount?.Code,
                 GLAccountName = a.GLAccount?.LocalizedName,
@@ -95,6 +105,8 @@ namespace ERP.Infrastructure.Services
                 AdjustmentType = dto.AdjustmentType,
                 CalculationMethod = dto.CalculationMethod,
                 DefaultValue = dto.DefaultValue,
+                CurrencyId = dto.CurrencyId,
+                ExchangeRate = dto.ExchangeRate > 0 ? dto.ExchangeRate : 1.0m,
                 GLAccountId = dto.GLAccountId,
                 IsTaxable = dto.IsTaxable,
                 IsActive = dto.IsActive,
@@ -121,6 +133,8 @@ namespace ERP.Infrastructure.Services
             entity.AdjustmentType = dto.AdjustmentType;
             entity.CalculationMethod = dto.CalculationMethod;
             entity.DefaultValue = dto.DefaultValue;
+            entity.CurrencyId = dto.CurrencyId;
+            entity.ExchangeRate = dto.ExchangeRate > 0 ? dto.ExchangeRate : 1.0m;
             entity.GLAccountId = dto.GLAccountId;
             entity.IsTaxable = dto.IsTaxable;
             entity.IsActive = dto.IsActive;
@@ -157,6 +171,8 @@ namespace ERP.Infrastructure.Services
                 .AsNoTracking()
                 .Include(ta => ta.DocumentAdjustment)
                     .ThenInclude(da => da!.GLAccount)
+                .Include(ta => ta.DocumentAdjustment)
+                    .ThenInclude(da => da!.Currency)
                 .Where(ta => ta.TransactionTypeId == transactionTypeId && ta.IsActive && ta.DocumentAdjustment!.IsActive)
                 .OrderBy(ta => ta.DocumentAdjustment!.AdjustmentType)
                 .ThenBy(ta => ta.DocumentAdjustment!.Code)
@@ -172,6 +188,10 @@ namespace ERP.Infrastructure.Services
                 AdjustmentType = ta.DocumentAdjustment.AdjustmentType,
                 CalculationMethod = ta.DocumentAdjustment.CalculationMethod,
                 DefaultValue = ta.DocumentAdjustment.DefaultValue,
+                CurrencyId = ta.DocumentAdjustment.CurrencyId,
+                CurrencyCode = ta.DocumentAdjustment.Currency?.Code,
+                CurrencyName = ta.DocumentAdjustment.Currency?.NameAr,
+                ExchangeRate = ta.DocumentAdjustment.ExchangeRate,
                 GLAccountId = ta.DocumentAdjustment.GLAccountId,
                 GLAccountCode = ta.DocumentAdjustment.GLAccount?.Code,
                 GLAccountName = ta.DocumentAdjustment.GLAccount?.LocalizedName,

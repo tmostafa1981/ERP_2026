@@ -1053,5 +1053,99 @@ namespace ERP.Tests.Unit
             Assert.Equal(adjJv.TotalDebitLocal, adjJv.TotalCreditLocal);
             Assert.Equal(1000m, adjJv.TotalDebitLocal);
         }
+
+        [Fact]
+        public async Task SameDayReceiptsAlwaysPrecedeIssues_AndNoDuplicateCostHistories()
+        {
+            var dbName = Guid.NewGuid().ToString();
+            using var context = CreateDbContext(dbName);
+            await SeedBaseDataAsync(context);
+
+            var auditMock = new Mock<IAuditService>();
+            var fiscalService = new FiscalPeriodService(context, auditMock.Object);
+            var costingService = new InventoryCostingService(context, auditMock.Object, fiscalService);
+            var userMock = new Mock<ICurrentUserContext>();
+            userMock.Setup(u => u.HasAllBranches).Returns(true);
+            userMock.Setup(u => u.BranchId).Returns(1);
+            var reportService = new InventoryReportService(context, userMock.Object);
+
+            var ttPurch = await context.TransactionTypes.FindAsync(1);
+            var ttSale = await context.TransactionTypes.FindAsync(2);
+            var sameDay = new DateTime(2026, 11, 24);
+
+            // 1. GR-1: +5 @ 250 USD * 55 = 13,750 / unit (Total 68,750)
+            var gr1 = new DocumentHeader
+            {
+                Id = 301, BranchId = 1, WarehouseId = 1, FiscalYearId = 1, TransactionTypeId = 1, TransactionType = ttPurch,
+                DocumentNumber = "GR-3-2026-00011", DocumentDate = sameDay, CurrencyId = 1, ExchangeRate = 55m,
+                Status = DocumentStatus.Posted, InventoryEffect = InventoryEffect.ReceiveStock,
+                Lines = new List<DocumentLine> { new DocumentLine { Id = 3011, ItemId = 1, UnitId = 1, WarehouseId = 1, Quantity = 5m, ConversionRate = 1m, UnitPrice = 250m } }
+            };
+            // 2. GR-2: +15 @ 250 USD * 55 + 300 USD additions = 14,850 / unit (Total 222,750)
+            var gr2 = new DocumentHeader
+            {
+                Id = 302, BranchId = 1, WarehouseId = 1, FiscalYearId = 1, TransactionTypeId = 1, TransactionType = ttPurch,
+                DocumentNumber = "GR-3-2026-00012", DocumentDate = sameDay, CurrencyId = 1, ExchangeRate = 55m, TotalAdditions = 300m,
+                Status = DocumentStatus.Posted, InventoryEffect = InventoryEffect.ReceiveStock,
+                Lines = new List<DocumentLine> { new DocumentLine { Id = 3021, ItemId = 1, UnitId = 1, WarehouseId = 1, Quantity = 15m, ConversionRate = 1m, UnitPrice = 250m } }
+            };
+            // 3. DN-1: -10 entered BEFORE GR-3 on the same day
+            var dn1 = new DocumentHeader
+            {
+                Id = 303, BranchId = 1, WarehouseId = 1, FiscalYearId = 1, TransactionTypeId = 2, TransactionType = ttSale,
+                DocumentNumber = "DN-3-2026-00007", DocumentDate = sameDay, CurrencyId = 1, ExchangeRate = 55m,
+                Status = DocumentStatus.Posted, InventoryEffect = InventoryEffect.IssueStock,
+                Lines = new List<DocumentLine> { new DocumentLine { Id = 3031, ItemId = 1, UnitId = 1, WarehouseId = 1, Quantity = 10m, ConversionRate = 1m, UnitPrice = 300m } }
+            };
+            // 4. GR-3: +15 @ 250 USD * 55 + 4.5 USD additions = 13,766.50 / unit (Total 206,497.50)
+            var gr3 = new DocumentHeader
+            {
+                Id = 304, BranchId = 1, WarehouseId = 1, FiscalYearId = 1, TransactionTypeId = 1, TransactionType = ttPurch,
+                DocumentNumber = "GR-3-2026-00013", DocumentDate = sameDay, CurrencyId = 1, ExchangeRate = 55m, TotalAdditions = 4.5m,
+                Status = DocumentStatus.Posted, InventoryEffect = InventoryEffect.ReceiveStock,
+                Lines = new List<DocumentLine> { new DocumentLine { Id = 3041, ItemId = 1, UnitId = 1, WarehouseId = 1, Quantity = 15m, ConversionRate = 1m, UnitPrice = 250m } }
+            };
+
+            context.DocumentHeaders.AddRange(gr1, gr2, dn1, gr3);
+            await context.SaveChangesAsync();
+
+            await costingService.ProcessReceiptCostAsync(gr1);
+            await costingService.ProcessReceiptCostAsync(gr2);
+            await costingService.ProcessIssueCostAsync(dn1);
+            // Recalculate after GR-3 (same day) and call twice to confirm idempotency & zero duplicates
+            await costingService.RecalculateCostsAfterPurchaseModificationAsync(gr3.Id, "admin");
+            await costingService.RecalculateCostsAfterPurchaseModificationAsync(gr3.Id, "admin");
+
+            // Must have exactly 4 history rows (no duplicates!)
+            var histories = await context.ItemCostHistories.Where(h => h.ItemId == 1).ToListAsync();
+            Assert.Equal(4, histories.Count);
+
+            // Stock card must order Date -> Additions first -> Issues
+            var card = await reportService.GetItemStockCardReportAsync(new ERP.Application.DTOs.Reports.InventoryReportFilterDto { ItemId = 1 });
+            Assert.Equal(4, card.Movements.Count);
+
+            Assert.Equal("GR-3-2026-00011", card.Movements[0].DocumentNumber);
+            Assert.Equal(5m, card.Movements[0].BalanceAfter);
+            Assert.Equal(13750.0000m, card.Movements[0].AverageCost);
+
+            Assert.Equal("GR-3-2026-00012", card.Movements[1].DocumentNumber);
+            Assert.Equal(20m, card.Movements[1].BalanceAfter);
+            Assert.Equal(14575.0000m, card.Movements[1].AverageCost);
+
+            Assert.Equal("GR-3-2026-00013", card.Movements[2].DocumentNumber);
+            Assert.Equal(35m, card.Movements[2].BalanceAfter);
+            Assert.Equal(14228.5000m, card.Movements[2].AverageCost);
+
+            Assert.Equal("DN-3-2026-00007", card.Movements[3].DocumentNumber);
+            Assert.Equal(25m, card.Movements[3].BalanceAfter);
+            Assert.Equal(14228.5000m, card.Movements[3].AverageCost);
+
+            // ItemWarehouseCost must match final balance & average cost
+            var cost = await costingService.GetCostDetailsAsync(1, 1, 1);
+            Assert.NotNull(cost);
+            Assert.Equal(25m, cost.CurrentQuantity);
+            Assert.Equal(14228.5000m, cost.MovingAverageCost);
+            Assert.Equal(355712.5000m, cost.TotalCost);
+        }
     }
 }

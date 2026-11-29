@@ -18,6 +18,17 @@
 </style>
 
 <div class="container-fluid py-3">
+    @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
+    {
+        EntityKind = ERP.Application.DTOs.TransactionEntityKind.JournalEntry,
+        CurrentId = Model.Id,
+        FiscalYearId = Model.FiscalYearId,
+        Mode = "Details",
+        DocumentNumber = Model.EntryNumber,
+        DocumentDate = Model.EntryDate.ToString("yyyy-MM-dd"),
+        TransactionTypeName = "قيد يومية",
+        BranchName = Model.Branch?.LocalizedName
+    })
     <!-- Breadcrumb & Top Actions -->
     <div class="d-flex justify-content-between align-items-center mb-3 no-print">
         <div>
@@ -122,17 +133,20 @@
                     <thead class="table-dark text-center small">
                         <tr>
                             <th style="width: 40px;">#</th>
-                            <th style="min-width: 120px;">كود الحساب</th>
-                            <th style="min-width: 250px;">اسم الحساب المالي</th>
-                            <th style="min-width: 180px;">الحساب المساعد (Sub-Ledger)</th>
-                            <th style="width: 120px;" class="text-end">مدين (محلي)</th>
-                            <th style="width: 120px;" class="text-end">دائن (محلي)</th>
-                            <th style="width: 100px;">العملة والصرف</th>
+                            <th style="min-width: 110px;">كود الحساب</th>
+                            <th style="min-width: 210px;">اسم الحساب المالي</th>
+                            <th style="min-width: 160px;">الحساب المساعد</th>
+                            <th style="width: 75px;">العملة</th>
+                            <th style="width: 95px;" class="text-end">المعامل</th>
+                            <th style="width: 120px;" class="text-end">مدين (القيد)</th>
+                            <th style="width: 120px;" class="text-end">دائن (القيد)</th>
+                            <th style="width: 125px;" class="text-end">مدين (محلي)</th>
+                            <th style="width: 125px;" class="text-end">دائن (محلي)</th>
                             @if (showCostCenter)
                             {
-                                <th style="min-width: 150px;">مركز التكلفة</th>
+                                <th style="min-width: 140px;">مركز التكلفة</th>
                             }
-                            <th>بيان السطر</th>
+                            <th style="min-width: 180px;">بيان السطر</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -168,18 +182,23 @@
                                         <span class="text-muted small">-</span>
                                     }
                                 </td>
+                                <td class="text-center">
+                                    <span class="badge bg-secondary-subtle text-secondary border font-monospace">@(line.Currency?.Code ?? "EGP")</span>
+                                </td>
+                                <td class="text-end font-monospace small text-muted">
+                                    @SystemFormat.FormatExchangeRate(line.ExchangeRate)
+                                </td>
+                                <td class="text-end font-monospace fw-semibold text-primary bg-light bg-opacity-50">
+                                    @(line.DebitForeign > 0 ? SystemFormat.FormatAmount(line.DebitForeign) : "-")
+                                </td>
+                                <td class="text-end font-monospace fw-semibold text-danger bg-light bg-opacity-50">
+                                    @(line.CreditForeign > 0 ? SystemFormat.FormatAmount(line.CreditForeign) : "-")
+                                </td>
                                 <td class="text-end font-monospace fw-bold text-primary">
-                                    @(line.DebitLocal > 0 ? line.DebitLocal.ToString("N2") : "-")
+                                    @(line.DebitLocal > 0 ? SystemFormat.FormatAmount(line.DebitLocal) : "-")
                                 </td>
                                 <td class="text-end font-monospace fw-bold text-danger">
-                                    @(line.CreditLocal > 0 ? line.CreditLocal.ToString("N2") : "-")
-                                </td>
-                                <td class="text-center small">
-                                    <span class="badge bg-light text-dark border">@(line.Currency?.Code ?? "EGP")</span>
-                                    @if (line.ExchangeRate != 1.000000m)
-                                    {
-                                        <div class="text-muted" style="font-size: 0.72rem;">x @line.ExchangeRate.ToString("0.0000")</div>
-                                    }
+                                    @(line.CreditLocal > 0 ? SystemFormat.FormatAmount(line.CreditLocal) : "-")
                                 </td>
                                 @if (showCostCenter)
                                 {
@@ -202,10 +221,10 @@
                     </tbody>
                     <tfoot class="table-light fw-bold fs-6">
                         <tr>
-                            <td colspan="4" class="text-end">الإجمالي العام (Total Local):</td>
+                            <td colspan="8" class="text-end">الإجمالي العام (محلي):</td>
                             <td class="text-end text-primary font-monospace">@SystemFormat.FormatAmount(Model.TotalDebitLocal)</td>
                             <td class="text-end text-danger font-monospace">@SystemFormat.FormatAmount(Model.TotalCreditLocal)</td>
-                            <td colspan="@(showCostCenter ? 3 : 2)" class="text-center">
+                            <td colspan="@(showCostCenter ? 2 : 1)" class="text-center">
                                 @if (Model.TotalDebitLocal == Model.TotalCreditLocal)
                                 {
                                     <span class="badge bg-success p-2"><i class="fa-solid fa-check-circle me-1"></i>القيد متوازن</span>

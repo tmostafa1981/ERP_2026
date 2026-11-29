@@ -24,6 +24,9 @@ namespace ERP.Domain.Entities
         public decimal Amount { get; set; } = 0m; // المبلغ بعملة المستند
         public decimal AmountLocal { get; set; } = 0m; // المبلغ بالعملة المحلية
 
+        public int? CurrencyId { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
+
         public int GLAccountId { get; set; } // الحساب المحاسبي الذي يتم التوجيه إليه في القيد
 
         public string? Notes { get; set; }
@@ -34,6 +37,7 @@ namespace ERP.Domain.Entities
         // Navigations
         public DocumentHeader? DocumentHeader { get; set; }
         public DocumentAdjustment? DocumentAdjustment { get; set; }
+        public Currency? Currency { get; set; }
         public GLAccount? GLAccount { get; set; }
     }
 }

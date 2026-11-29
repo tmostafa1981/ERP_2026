@@ -236,9 +236,7 @@ namespace ERP.Infrastructure.Services
             if (filter.DateTo.HasValue)
                 linesQuery = linesQuery.Where(l => l.DocumentHeader!.DocumentDate <= filter.DateTo.Value);
 
-            var rawLines = await linesQuery
-                .OrderBy(l => l.DocumentHeader!.DocumentDate)
-                .ThenBy(l => l.DocumentHeaderId)
+            var rawLines = (await linesQuery
                 .Select(l => new
                 {
                     LineId = l.Id,
@@ -258,7 +256,12 @@ namespace ERP.Infrastructure.Services
                     CurrencyCode = l.DocumentHeader.Currency != null ? l.DocumentHeader.Currency.Code : "",
                     Notes = l.Notes ?? l.DocumentHeader.Notes ?? ""
                 })
-                .ToListAsync(cancellationToken);
+                .ToListAsync(cancellationToken))
+                .OrderBy(x => x.Date.Date)
+                .ThenBy(x => x.Effect == InventoryEffect.ReceiveStock ? 0 : 1)
+                .ThenBy(x => x.DocumentHeaderId)
+                .ThenBy(x => x.LineId)
+                .ToList();
 
             // Fetch moving average cost history for these documents
             var docHeaderIds = rawLines.Select(x => x.DocumentHeaderId).Distinct().ToList();

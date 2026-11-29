@@ -6,6 +6,7 @@
     var currencies = ViewBag.Currencies as List<ERP.Domain.Entities.Currency> ?? new();
     var gainAccounts = ViewBag.GainAccounts as IEnumerable<dynamic> ?? new List<dynamic>();
     var lossAccounts = ViewBag.LossAccounts as IEnumerable<dynamic> ?? new List<dynamic>();
+    var generalAccounts = ViewBag.GeneralAccounts as IEnumerable<dynamic> ?? new List<dynamic>();
 }
 
 <!-- Vue 3 Local + CDN Fallback -->
@@ -55,6 +56,13 @@
 </style>
 
 <div id="revaluationApp" v-cloak class="container-fluid px-0">
+    @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
+    {
+        EntityKind = ERP.Application.DTOs.TransactionEntityKind.CurrencyRevaluation,
+        CurrentId = null,
+        Mode = "Create",
+        TransactionTypeName = "إعادة تقييم عملة"
+    })
     <!-- Header -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
         <div>
@@ -119,11 +127,23 @@
                 <!-- Scope -->
                 <div class="col-md-3 col-sm-6">
                     <label class="form-label form-label-sm fw-bold">نطاق التقييم <span class="text-danger">*</span></label>
-                    <select v-model="form.scope" class="form-select form-select-sm" :disabled="loading">
+                    <select v-model="form.scope" @@change="onScopeChange" class="form-select form-select-sm" :disabled="loading">
                         <option :value="1">جميع ما سبق (عملاء، موردون، حسابات)</option>
                         <option :value="2">العملاء فقط (Customers)</option>
                         <option :value="3">الموردون فقط (Vendors)</option>
                         <option :value="4">الحسابات المحاسبية فقط (GL Accounts)</option>
+                    </select>
+                </div>
+
+                <!-- Specific GL Account (Shown when Scope == GeneralAccounts) -->
+                <div class="col-md-4 col-sm-6" v-if="form.scope === 4">
+                    <label class="form-label form-label-sm fw-bold text-primary">اختيار الحساب المحاسبي <span class="text-danger">*</span></label>
+                    <select v-model="form.accountId" class="form-select form-select-sm border-primary" :disabled="loading">
+                        <option :value="null">-- اختر الحساب المراد تقييمه --</option>
+                        @foreach (var acc in generalAccounts)
+                        {
+                            <option value="@acc.Id">@acc.Code - @acc.Name @(acc.CurrencyCode != null ? $"({acc.CurrencyCode})" : "(متعدد العملات)")</option>
+                        }
                     </select>
                 </div>
 
@@ -389,6 +409,7 @@
                 companyId: @(CurrentUserContext.CompanyId > 0 ? CurrentUserContext.CompanyId : 1),
                 branchId: @(CurrentUserContext.HasAllBranches ? "null" : CurrentUserContext.BranchId.ToString()),
                 scope: 1, // All
+                accountId: null,
                 currencyId: null,
                 gainAccountId: @(ViewBag.DefaultGainAccountId ?? 0),
                 lossAccountId: @(ViewBag.DefaultLossAccountId ?? 0),
@@ -424,6 +445,12 @@
             const gridSearch = ref('');
             const filterType = ref('');
             const filterCurrency = ref('');
+
+            function onScopeChange() {
+                if (form.value.scope !== 4) {
+                    form.value.accountId = null;
+                }
+            }
 
             function getAntiForgeryToken() {
                 return document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
@@ -494,6 +521,10 @@
             }
 
             async function loadBalances() {
+                if (form.value.scope === 4 && (!form.value.accountId || form.value.accountId <= 0)) {
+                    Swal.fire('تنبيه', 'يرجى اختيار الحساب المحاسبي المراد إنشاء قيد فروق العملة عليه.', 'warning');
+                    return;
+                }
                 if (!form.value.gainAccountId || form.value.gainAccountId <= 0) {
                     Swal.fire('تنبيه', 'يرجى تحديد حساب أرباح فروق العملة أولاً.', 'warning');
                     return;
@@ -646,6 +677,7 @@
                 formatNumber,
                 formatRate,
                 loadBalances,
+                onScopeChange,
                 submitRevaluation,
                 exportToCsv
             };

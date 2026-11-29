@@ -686,6 +686,602 @@ namespace ERP.Infrastructure.Migrations
                     b.ToTable("Branches");
                 });
 
+            modelBuilder.Entity("ERP.Domain.Entities.Cheque", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BankId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CancelledByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ChequeDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ChequeNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("CollectedAmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("CollectedAmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CurrencyId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CurrentDepositId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CustomerAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DepositBankAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DepositBankId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DepositedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DrawerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("DueDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(1.000000m);
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal>("OriginalAmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("OriginalAmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("ReceivedAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("RemainingAmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("RemainingAmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("ReturnedAmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("ReturnedAmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("VoucherHeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VoucherLineId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankId");
+
+                    b.HasIndex("ChequeDate")
+                        .HasDatabaseName("IX_Cheques_ChequeDate");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("CurrentDepositId");
+
+                    b.HasIndex("CustomerAccountId");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("IX_Cheques_CustomerId");
+
+                    b.HasIndex("DepositBankAccountId")
+                        .HasDatabaseName("IX_Cheques_DepositBankAccountId");
+
+                    b.HasIndex("DepositBankId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("ReceivedAccountId");
+
+                    b.HasIndex("VoucherHeaderId")
+                        .HasDatabaseName("IX_Cheques_VoucherHeaderId");
+
+                    b.HasIndex("VoucherLineId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Cheques_VoucherLineId");
+
+                    b.HasIndex("BranchId", "ChequeNumber")
+                        .HasDatabaseName("IX_Cheques_Branch_ChequeNumber");
+
+                    b.HasIndex("BranchId", "Status", "DueDate")
+                        .HasDatabaseName("IX_Cheques_Branch_Status_DueDate");
+
+                    b.ToTable("Cheques", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeCollection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("AmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChequeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CollectionDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte>("CollectionMethod")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("CollectionNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CurrencyId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(1.000000m);
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("JournalEntryHeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal>("ReturnedAmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("ReturnedAmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SourceAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TargetAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("JournalEntryHeaderId");
+
+                    b.HasIndex("SourceAccountId");
+
+                    b.HasIndex("TargetAccountId");
+
+                    b.HasIndex("ChequeId", "CollectionDate")
+                        .HasDatabaseName("IX_ChequeCollections_Cheque_Date");
+
+                    b.HasIndex("BranchId", "FiscalYearId", "CollectionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ChequeCollections_Branch_FY_Number");
+
+                    b.ToTable("ChequeCollections", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeDeposit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BankAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BankId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("DepositDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DepositNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("JournalEntryHeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("TotalAmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("TotalAmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int?>("UnderCollectionAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankAccountId");
+
+                    b.HasIndex("BankId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("JournalEntryHeaderId");
+
+                    b.HasIndex("UnderCollectionAccountId");
+
+                    b.HasIndex("BranchId", "DepositDate")
+                        .HasDatabaseName("IX_ChequeDeposits_Branch_Date");
+
+                    b.HasIndex("BranchId", "FiscalYearId", "DepositNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ChequeDeposits_Branch_FY_Number");
+
+                    b.ToTable("ChequeDeposits", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeDepositLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("AmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("ChequeDepositId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChequeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChequeId");
+
+                    b.HasIndex("ChequeDepositId", "ChequeId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ChequeDepositLines_Deposit_Cheque");
+
+                    b.ToTable("ChequeDepositLines", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AccountId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("AmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChequeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("JournalEntryHeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("NewStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte>("OldStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime>("OperationDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte>("OperationType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("ReferenceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ReferenceType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("JournalEntryHeaderId");
+
+                    b.HasIndex("ChequeId", "OperationDate")
+                        .HasDatabaseName("IX_ChequeHistories_Cheque_Date");
+
+                    b.ToTable("ChequeHistories", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeReturn", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AmountForeign")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("AmountLocal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int?>("BankId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ChequeCollectionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChequeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CurrencyId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(1.000000m);
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("JournalEntryHeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("ReopenChequeBalance")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("ReturnDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReturnNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ReturnReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankId");
+
+                    b.HasIndex("ChequeCollectionId");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("JournalEntryHeaderId");
+
+                    b.HasIndex("ChequeId", "ReturnDate")
+                        .HasDatabaseName("IX_ChequeReturns_Cheque_Date");
+
+                    b.HasIndex("BranchId", "FiscalYearId", "ReturnNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ChequeReturns_Branch_FY_Number");
+
+                    b.ToTable("ChequeReturns", (string)null);
+                });
+
             modelBuilder.Entity("ERP.Domain.Entities.City", b =>
                 {
                     b.Property<int>("Id")
@@ -1215,6 +1811,9 @@ namespace ERP.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int?>("TaxRateId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -1234,6 +1833,8 @@ namespace ERP.Infrastructure.Migrations
                         .HasDatabaseName("IX_Customers_PartyGroupId");
 
                     b.HasIndex("SalesmanId");
+
+                    b.HasIndex("TaxRateId");
 
                     b.HasIndex("BranchId", "Code")
                         .IsUnique()
@@ -1324,8 +1925,16 @@ namespace ERP.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("CurrencyId")
+                        .HasColumnType("int");
+
                     b.Property<decimal?>("DefaultValue")
                         .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(1.0m);
 
                     b.Property<int>("GLAccountId")
                         .HasColumnType("int");
@@ -1361,6 +1970,8 @@ namespace ERP.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_DocumentAdjustments_Code");
 
+                    b.HasIndex("CurrencyId");
+
                     b.HasIndex("GLAccountId");
 
                     b.HasIndex("AdjustmentType", "IsActive")
@@ -1392,11 +2003,19 @@ namespace ERP.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("CurrencyId")
+                        .HasColumnType("int");
+
                     b.Property<int>("DocumentAdjustmentId")
                         .HasColumnType("int");
 
                     b.Property<int>("DocumentHeaderId")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(24, 8)")
+                        .HasDefaultValue(1.0m);
 
                     b.Property<int>("GLAccountId")
                         .HasColumnType("int");
@@ -1421,6 +2040,8 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CurrencyId");
 
                     b.HasIndex("DocumentAdjustmentId");
 
@@ -1590,6 +2211,9 @@ namespace ERP.Infrastructure.Migrations
                     b.HasIndex("BranchId", "FiscalYearId", "TransactionTypeId", "DocumentNumber")
                         .IsUnique()
                         .HasDatabaseName("IX_DocumentHeaders_Branch_FY_Type_Number");
+
+                    b.HasIndex("BranchId", "FiscalYearId", "TransactionTypeId", "DocumentDate", "Id")
+                        .HasDatabaseName("IX_DocumentHeaders_Nav");
 
                     b.ToTable("DocumentHeaders", (string)null);
                 });
@@ -4046,6 +4670,9 @@ namespace ERP.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int?>("TaxRateId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -4064,6 +4691,8 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasIndex("PartyGroupId")
                         .HasDatabaseName("IX_Vendors_PartyGroupId");
+
+                    b.HasIndex("TaxRateId");
 
                     b.HasIndex("VendorCategoryId");
 
@@ -4253,6 +4882,9 @@ namespace ERP.Infrastructure.Migrations
                     b.HasIndex("BranchId", "FiscalYearId", "VoucherType", "VoucherNumber")
                         .IsUnique()
                         .HasDatabaseName("IX_VoucherHeaders_Branch_Fiscal_Type_Num");
+
+                    b.HasIndex("BranchId", "FiscalYearId", "VoucherType", "VoucherDate", "Id")
+                        .HasDatabaseName("IX_VoucherHeaders_Nav");
 
                     b.ToTable("VoucherHeaders", (string)null);
                 });
@@ -4922,6 +5554,306 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("ERP.Domain.Entities.Cheque", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Bank", "Bank")
+                        .WithMany()
+                        .HasForeignKey("BankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.ChequeDeposit", "CurrentDeposit")
+                        .WithMany()
+                        .HasForeignKey("CurrentDepositId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "CustomerAccount")
+                        .WithMany()
+                        .HasForeignKey("CustomerAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "DepositBankAccount")
+                        .WithMany()
+                        .HasForeignKey("DepositBankAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Bank", "DepositBank")
+                        .WithMany()
+                        .HasForeignKey("DepositBankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "ReceivedAccount")
+                        .WithMany()
+                        .HasForeignKey("ReceivedAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.VoucherHeader", "VoucherHeader")
+                        .WithMany()
+                        .HasForeignKey("VoucherHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.VoucherLine", "VoucherLine")
+                        .WithMany()
+                        .HasForeignKey("VoucherLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Bank");
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Currency");
+
+                    b.Navigation("CurrentDeposit");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("CustomerAccount");
+
+                    b.Navigation("DepositBank");
+
+                    b.Navigation("DepositBankAccount");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("ReceivedAccount");
+
+                    b.Navigation("VoucherHeader");
+
+                    b.Navigation("VoucherLine");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeCollection", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Cheque", "Cheque")
+                        .WithMany("Collections")
+                        .HasForeignKey("ChequeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "JournalEntryHeader")
+                        .WithMany()
+                        .HasForeignKey("JournalEntryHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "SourceAccount")
+                        .WithMany()
+                        .HasForeignKey("SourceAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "TargetAccount")
+                        .WithMany()
+                        .HasForeignKey("TargetAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Cheque");
+
+                    b.Navigation("Currency");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("JournalEntryHeader");
+
+                    b.Navigation("SourceAccount");
+
+                    b.Navigation("TargetAccount");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeDeposit", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "BankAccount")
+                        .WithMany()
+                        .HasForeignKey("BankAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Bank", "Bank")
+                        .WithMany()
+                        .HasForeignKey("BankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "JournalEntryHeader")
+                        .WithMany()
+                        .HasForeignKey("JournalEntryHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "UnderCollectionAccount")
+                        .WithMany()
+                        .HasForeignKey("UnderCollectionAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Bank");
+
+                    b.Navigation("BankAccount");
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("JournalEntryHeader");
+
+                    b.Navigation("UnderCollectionAccount");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeDepositLine", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.ChequeDeposit", "ChequeDeposit")
+                        .WithMany("Lines")
+                        .HasForeignKey("ChequeDepositId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Cheque", "Cheque")
+                        .WithMany("DepositLines")
+                        .HasForeignKey("ChequeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cheque");
+
+                    b.Navigation("ChequeDeposit");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeHistory", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Cheque", "Cheque")
+                        .WithMany("Histories")
+                        .HasForeignKey("ChequeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "JournalEntryHeader")
+                        .WithMany()
+                        .HasForeignKey("JournalEntryHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Account");
+
+                    b.Navigation("Cheque");
+
+                    b.Navigation("JournalEntryHeader");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeReturn", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Bank", "Bank")
+                        .WithMany()
+                        .HasForeignKey("BankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.ChequeCollection", "ChequeCollection")
+                        .WithMany()
+                        .HasForeignKey("ChequeCollectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Cheque", "Cheque")
+                        .WithMany("Returns")
+                        .HasForeignKey("ChequeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "JournalEntryHeader")
+                        .WithMany()
+                        .HasForeignKey("JournalEntryHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Bank");
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Cheque");
+
+                    b.Navigation("ChequeCollection");
+
+                    b.Navigation("Currency");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("JournalEntryHeader");
+                });
+
             modelBuilder.Entity("ERP.Domain.Entities.City", b =>
                 {
                     b.HasOne("ERP.Domain.Entities.Governorate", "Governorate")
@@ -5064,6 +5996,11 @@ namespace ERP.Infrastructure.Migrations
                         .HasForeignKey("SalesmanId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERP.Domain.Entities.TaxRate", "TaxRate")
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Branch");
 
                     b.Navigation("City");
@@ -5079,6 +6016,8 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("PartyGroup");
 
                     b.Navigation("Salesman");
+
+                    b.Navigation("TaxRate");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.CustomerCategory", b =>
@@ -5101,17 +6040,29 @@ namespace ERP.Infrastructure.Migrations
 
             modelBuilder.Entity("ERP.Domain.Entities.DocumentAdjustment", b =>
                 {
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Domain.Entities.GLAccount", "GLAccount")
                         .WithMany()
                         .HasForeignKey("GLAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Currency");
+
                     b.Navigation("GLAccount");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.DocumentAdjustmentLine", b =>
                 {
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Domain.Entities.DocumentAdjustment", "DocumentAdjustment")
                         .WithMany("DocumentLines")
                         .HasForeignKey("DocumentAdjustmentId")
@@ -5129,6 +6080,8 @@ namespace ERP.Infrastructure.Migrations
                         .HasForeignKey("GLAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Currency");
 
                     b.Navigation("DocumentAdjustment");
 
@@ -6017,6 +6970,11 @@ namespace ERP.Infrastructure.Migrations
                         .HasForeignKey("PartyGroupId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ERP.Domain.Entities.TaxRate", "TaxRate")
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Domain.Entities.VendorCategory", "VendorCategory")
                         .WithMany("Vendors")
                         .HasForeignKey("VendorCategoryId")
@@ -6034,6 +6992,8 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("Governorate");
 
                     b.Navigation("PartyGroup");
+
+                    b.Navigation("TaxRate");
 
                     b.Navigation("VendorCategory");
                 });
@@ -6201,6 +7161,22 @@ namespace ERP.Infrastructure.Migrations
             modelBuilder.Entity("ERP.Domain.Entities.AssetDepreciationRun", b =>
                 {
                     b.Navigation("Histories");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.Cheque", b =>
+                {
+                    b.Navigation("Collections");
+
+                    b.Navigation("DepositLines");
+
+                    b.Navigation("Histories");
+
+                    b.Navigation("Returns");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ChequeDeposit", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.Company", b =>

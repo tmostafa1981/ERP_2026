@@ -241,7 +241,8 @@ namespace ERP.Infrastructure.Services
                     .AsNoTracking()
                     .Where(s => s.ItemId == itemId &&
                                 s.BranchId == branchId &&
-                                (s.Status == ItemSerialStatus.Available || s.Status == ItemSerialStatus.InStock));
+                                ((s.Status == ItemSerialStatus.Available || s.Status == ItemSerialStatus.InStock) ||
+                                 (excludeDocumentId.HasValue && s.OutDocId == excludeDocumentId.Value)));
 
                 if (warehouseId.HasValue && warehouseId.Value > 0)
                 {

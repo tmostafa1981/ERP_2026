@@ -1,0 +1,141 @@
+@model ERP.Web.Models.TransactionNavigationBarModel
+@using System.Globalization
+@{
+    bool isRtl = CultureInfo.CurrentUICulture.Name.StartsWith("ar", StringComparison.OrdinalIgnoreCase);
+    string targetMode = string.Equals(Model.Mode, "Edit", StringComparison.OrdinalIgnoreCase) ? "Edit" : "Details";
+
+    string lblFirst = isRtl ? "الأول" : "First";
+    string lblPrev = isRtl ? "السابق" : "Previous";
+    string lblNext = isRtl ? "التالي" : "Next";
+    string lblLast = isRtl ? "الأخير" : "Last";
+    string lblSearchPlaceholder = isRtl ? "بحث برقم المستند..." : "Search by document #...";
+    string lblSearchBtn = isRtl ? "بحث" : "Search";
+    string lblNewDoc = isRtl ? "مستند جديد" : "New Document";
+    string lblNoDocs = isRtl ? "لا توجد مستندات سابقة" : "No saved documents";
+
+    string iconFirst = isRtl ? "fa-angles-right" : "fa-angles-left";
+    string iconPrev = isRtl ? "fa-angle-right" : "fa-angle-left";
+    string iconNext = isRtl ? "fa-angle-left" : "fa-angle-right";
+    string iconLast = isRtl ? "fa-angles-left" : "fa-angles-right";
+}
+
+<div id="erpTxNavBar"
+     v-pre
+     class="card border-0 shadow-sm mb-3 erp-tx-nav-bar no-print"
+     data-testid="tx-nav-bar"
+     data-entity-kind="@((int)Model.EntityKind)"
+     data-current-id="@(Model.CurrentId?.ToString() ?? "")"
+     data-transaction-type-id="@(Model.TransactionTypeId?.ToString() ?? "")"
+     data-voucher-type="@(Model.VoucherType?.ToString() ?? "")"
+     data-fiscal-year-id="@(Model.FiscalYearId?.ToString() ?? "")"
+     data-mode="@targetMode"
+     data-screen-mode="@Model.Mode"
+     data-is-rtl="@(isRtl ? "true" : "false")"
+     dir="@(isRtl ? "rtl" : "ltr")">
+    <div class="card-body py-2 px-3 bg-light rounded">
+        <div class="row g-2 align-items-center justify-content-between">
+            <!-- Navigation Buttons -->
+            <div class="col-12 col-lg-auto d-flex flex-wrap align-items-center gap-2">
+                <div class="btn-group btn-group-sm shadow-xs" role="group" aria-label="@(isRtl ? "التنقل بين المستندات" : "Document Navigation")">
+                    <button type="button"
+                            class="btn btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="txNavBtnFirst"
+                            data-testid="tx-nav-first"
+                            data-nav-dir="first"
+                            title="@lblFirst"
+                            disabled>
+                        <i class="fa-solid @iconFirst"></i>
+                        <span class="d-none d-sm-inline">@lblFirst</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="txNavBtnPrev"
+                            data-testid="tx-nav-prev"
+                            data-nav-dir="prev"
+                            title="@lblPrev"
+                            disabled>
+                        <i class="fa-solid @iconPrev"></i>
+                        <span class="d-none d-sm-inline">@lblPrev</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="txNavBtnNext"
+                            data-testid="tx-nav-next"
+                            data-nav-dir="next"
+                            title="@lblNext"
+                            disabled>
+                        <span class="d-none d-sm-inline">@lblNext</span>
+                        <i class="fa-solid @iconNext"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="txNavBtnLast"
+                            data-testid="tx-nav-last"
+                            data-nav-dir="last"
+                            title="@lblLast"
+                            disabled>
+                        <span class="d-none d-sm-inline">@lblLast</span>
+                        <i class="fa-solid @iconLast"></i>
+                    </button>
+                </div>
+
+                <!-- Lightweight Loading Indicator -->
+                <span id="txNavSpinner" class="spinner-border spinner-border-sm text-primary d-none" role="status" aria-hidden="true"></span>
+            </div>
+
+            <!-- Current Document Metadata Strip -->
+            <div class="col-12 col-lg d-flex flex-wrap align-items-center gap-2 small" id="txNavInfo" data-testid="tx-nav-info">
+                <span class="badge bg-white text-primary border border-primary-subtle font-monospace py-1 px-2" data-testid="tx-nav-doc-number">
+                    <i class="fa-solid fa-hashtag me-1"></i>
+                    <span id="txNavDocNumber">@(!string.IsNullOrWhiteSpace(Model.DocumentNumber) ? Model.DocumentNumber : lblNewDoc)</span>
+                </span>
+
+                <span class="badge bg-white text-dark border py-1 px-2 @(string.IsNullOrWhiteSpace(Model.DocumentDate) ? "d-none" : "")" id="txNavDocDateWrap" data-testid="tx-nav-doc-date">
+                    <i class="fa-regular fa-calendar me-1 text-muted"></i>
+                    <span id="txNavDocDate">@Model.DocumentDate</span>
+                </span>
+
+                <span class="badge bg-white text-secondary border py-1 px-2 @(string.IsNullOrWhiteSpace(Model.TransactionTypeName) ? "d-none" : "")" id="txNavTypeWrap" data-testid="tx-nav-doc-type">
+                    <i class="fa-solid fa-file-lines me-1 text-muted"></i>
+                    <span id="txNavTypeName">@Model.TransactionTypeName</span>
+                </span>
+
+                <span class="badge bg-white text-secondary border py-1 px-2 @(string.IsNullOrWhiteSpace(Model.BranchName) ? "d-none" : "")" id="txNavBranchWrap" data-testid="tx-nav-doc-branch">
+                    <i class="fa-solid fa-code-branch me-1 text-muted"></i>
+                    <span id="txNavBranchName">@Model.BranchName</span>
+                </span>
+
+                <span id="txNavEmptyHint" class="text-muted small d-none">@lblNoDocs</span>
+            </div>
+
+            <!-- Direct Search by Document Number -->
+            <div class="col-12 col-lg-auto">
+                <div class="input-group input-group-sm" style="min-width: 240px; max-width: 320px;">
+                    <input type="text"
+                           id="txNavSearchInput"
+                           data-testid="tx-nav-search-input"
+                           class="form-control form-control-sm font-monospace"
+                           placeholder="@lblSearchPlaceholder"
+                           autocomplete="off" />
+                    <button type="button"
+                            id="txNavSearchBtn"
+                            data-testid="tx-nav-search-btn"
+                            class="btn btn-primary btn-sm px-3">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i>
+                        <span>@lblSearchBtn</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inline Feedback Banner (Not Found / Error) -->
+        <div id="txNavFeedback"
+             data-testid="tx-nav-feedback"
+             class="alert alert-warning alert-dismissible fade show py-1 px-2 mt-2 mb-0 small d-none"
+             role="alert">
+            <i class="fa-solid fa-circle-exclamation me-1"></i>
+            <span id="txNavFeedbackText"></span>
+            <button type="button" class="btn-close btn-close-sm py-1 px-2" aria-label="Close" onclick="document.getElementById('txNavFeedback').classList.add('d-none')"></button>
+        </div>
+    </div>
+</div>

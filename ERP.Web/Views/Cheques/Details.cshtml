@@ -1,0 +1,273 @@
+@model ERP.Application.DTOs.ChequeDetailsDto
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
+@using ERP.Domain.Enums
+@{
+    ViewData["Title"] = $"تفاصيل الشيك رقم {Model.ChequeNumber}";
+    bool canDeposit = CurrentUserContext.HasPermission("Cash.Cheque.Deposit") && Model.Status == ChequeStatus.InPortfolio && Model.RemainingAmountForeign > 0;
+    bool canCollect = CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect") && Model.RemainingAmountForeign > 0 &&
+                      (Model.Status == ChequeStatus.InPortfolio || Model.Status == ChequeStatus.Deposited || Model.Status == ChequeStatus.PartiallyCollected);
+    bool canReturn = CurrentUserContext.HasPermission("Cash.Cheque.Return") && Model.Status != ChequeStatus.Cancelled &&
+                     (Model.Collections.Any(c => c.ReturnableAmountForeign > 0) || Model.Status == ChequeStatus.InPortfolio || Model.Status == ChequeStatus.Deposited);
+    bool canCancel = CurrentUserContext.HasPermission("Cash.Cheque.Cancel") && (Model.Status == ChequeStatus.Received || Model.Status == ChequeStatus.InPortfolio) && Model.CollectedAmountForeign == 0;
+    bool canViewHistory = CurrentUserContext.HasPermission("Cash.Cheque.ViewHistory") || CurrentUserContext.HasPermission("Cash.Cheque.View");
+}
+
+<div class="container-fluid py-3">
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-0 text-primary">
+                <i class="fa-solid fa-money-check me-2"></i> تفاصيل الشيك رقم <span class="text-dark">@Model.ChequeNumber</span>
+            </h4>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0 small">
+                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
+                    <li class="breadcrumb-item"><a asp-action="Index">إدارة الشيكات</a></li>
+                    <li class="breadcrumb-item active">@Model.ChequeNumber</li>
+                </ol>
+            </nav>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (canDeposit)
+            {
+                <a asp-action="Deposit" class="btn btn-info text-white">
+                    <i class="fa-solid fa-building-columns me-1"></i> إيداع بالبنك
+                </a>
+            }
+            @if (canCollect)
+            {
+                <a asp-action="Collect" asp-route-id="@Model.Id" class="btn btn-success">
+                    <i class="fa-solid fa-hand-holding-dollar me-1"></i> تحصيل / تحصيل جزئي
+                </a>
+            }
+            @if (canReturn)
+            {
+                <a asp-action="Return" asp-route-id="@Model.Id" class="btn btn-danger">
+                    <i class="fa-solid fa-rotate-left me-1"></i> تسجيل مرتجع
+                </a>
+            }
+            @if (canCancel)
+            {
+                <button type="button" id="btnCancelCheque" class="btn btn-outline-dark">
+                    <i class="fa-solid fa-ban me-1"></i> إلغاء الشيك
+                </button>
+            }
+            <a asp-controller="CashBankVouchers" asp-action="Details" asp-route-id="@Model.VoucherHeaderId" class="btn btn-outline-primary">
+                <i class="fa-solid fa-file-invoice me-1"></i> عرض سند القبض (@Model.VoucherNumber)
+            </a>
+            <a asp-action="Index" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> رجوع
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                <div class="card-body">
+                    <div class="small text-muted">قيمة الشيك الأصلية</div>
+                    <div class="fs-5 fw-bold text-primary">@Model.OriginalAmountForeign.ToString("N2") @Model.CurrencyCode</div>
+                    <div class="small text-muted">(@Model.OriginalAmountLocal.ToString("N2") محلي)</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                <div class="card-body">
+                    <div class="small text-muted">إجمالي المحصل</div>
+                    <div class="fs-5 fw-bold text-success">@Model.CollectedAmountForeign.ToString("N2") @Model.CurrencyCode</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                <div class="card-body">
+                    <div class="small text-muted">إجمالي المرتجع / المعكوس</div>
+                    <div class="fs-5 fw-bold text-danger">@Model.ReturnedAmountForeign.ToString("N2") @Model.CurrencyCode</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                <div class="card-body">
+                    <div class="small text-muted">المبلغ المتبقي للتحصيل</div>
+                    <div class="fs-5 fw-bold text-dark">@Model.RemainingAmountForeign.ToString("N2") @Model.CurrencyCode</div>
+                    <div class="mt-1"><span class="badge bg-primary">@Model.StatusText</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cheque Header Info -->
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-light fw-bold">البيانات الأساسية للشيك</div>
+        <div class="card-body">
+            <div class="row g-3 small">
+                <div class="col-md-3"><strong>رقم الشيك:</strong> @Model.ChequeNumber</div>
+                <div class="col-md-3"><strong>العميل:</strong> @(Model.CustomerCode != null ? $"{Model.CustomerCode} - {Model.CustomerName}" : "-")</div>
+                <div class="col-md-3"><strong>البنك المسحوب عليه:</strong> @(Model.BankName ?? "-")</div>
+                <div class="col-md-3"><strong>اسم الساحب:</strong> @(Model.DrawerName ?? "-")</div>
+                <div class="col-md-3"><strong>تاريخ الإصدار:</strong> @(Model.ChequeDate?.ToString("yyyy-MM-dd") ?? "-")</div>
+                <div class="col-md-3"><strong>تاريخ الاستحقاق:</strong> @Model.DueDate.ToString("yyyy-MM-dd")</div>
+                <div class="col-md-3"><strong>العملة وسعر الصرف:</strong> @Model.CurrencyCode (@Model.ExchangeRate.ToString("N4"))</div>
+                <div class="col-md-3"><strong>الفرع:</strong> @Model.BranchName</div>
+                <div class="col-md-4"><strong>سند القبض الأصلي:</strong> <a asp-controller="CashBankVouchers" asp-action="Details" asp-route-id="@Model.VoucherHeaderId">@Model.VoucherNumber</a></div>
+                <div class="col-md-4"><strong>حساب استلام الشيك:</strong> @Model.ReceivedAccountName</div>
+                <div class="col-md-4"><strong>البنك المودع به:</strong> @(Model.DepositBankAccountName ?? "-") @(Model.DepositedAt.HasValue ? $"({Model.DepositedAt:yyyy-MM-dd})" : "")</div>
+                @if (!string.IsNullOrWhiteSpace(Model.Notes))
+                {
+                    <div class="col-12"><strong>ملاحظات:</strong> @Model.Notes</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.CancellationReason))
+                {
+                    <div class="col-12 text-danger"><strong>سبب الإلغاء:</strong> @Model.CancellationReason</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Collections -->
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-light fw-bold">عمليات التحصيل المسجلة (@Model.Collections.Count)</div>
+        <div class="card-body p-0">
+            <table class="table table-sm table-bordered mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم العملية</th>
+                        <th>التاريخ</th>
+                        <th>الطريقة</th>
+                        <th>الحساب المستلم</th>
+                        <th>المبلغ</th>
+                        <th>المرتجع منه</th>
+                        <th>القيد المحاسبي</th>
+                        <th>ملاحظات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Collections.Any())
+                    {
+                        <tr><td colspan="8" class="text-center text-muted py-2">لا توجد عمليات تحصيل مسجلة بعد.</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var col in Model.Collections)
+                        {
+                            <tr>
+                                <td class="fw-bold">@col.CollectionNumber</td>
+                                <td>@col.CollectionDate.ToString("yyyy-MM-dd")</td>
+                                <td>@col.CollectionMethodText</td>
+                                <td>@col.TargetAccountName</td>
+                                <td class="text-success fw-bold">@col.AmountForeign.ToString("N2")</td>
+                                <td class="text-danger">@col.ReturnedAmountForeign.ToString("N2")</td>
+                                <td>
+                                    @if (col.JournalEntryHeaderId.HasValue)
+                                    {
+                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@col.JournalEntryHeaderId" target="_blank">@col.JournalEntryNumber</a>
+                                    }
+                                </td>
+                                <td>@col.Notes</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Returns -->
+    @if (Model.Returns.Any())
+    {
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-light fw-bold text-danger">عمليات المرتجع المسجلة (@Model.Returns.Count)</div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-bordered mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم المرتجع</th>
+                            <th>التاريخ</th>
+                            <th>عملية التحصيل المرتبطة</th>
+                            <th>السبب</th>
+                            <th>المبلغ</th>
+                            <th>إعادة فتح الرصيد</th>
+                            <th>القيد العكسي</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ret in Model.Returns)
+                        {
+                            <tr>
+                                <td class="fw-bold">@ret.ReturnNumber</td>
+                                <td>@ret.ReturnDate.ToString("yyyy-MM-dd")</td>
+                                <td>@(ret.CollectionNumber ?? "-")</td>
+                                <td>@ret.ReturnReason</td>
+                                <td class="text-danger fw-bold">@ret.AmountForeign.ToString("N2")</td>
+                                <td>@(ret.ReopenChequeBalance ? "نعم" : "لا")</td>
+                                <td>
+                                    @if (ret.JournalEntryHeaderId.HasValue)
+                                    {
+                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@ret.JournalEntryHeaderId" target="_blank">@ret.JournalEntryNumber</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <!-- Timeline History -->
+    @if (canViewHistory)
+    {
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-light fw-bold">السجل الزمني الكامل للشيك (@Model.Histories.Count)</div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-striped mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>التاريخ</th>
+                            <th>العملية</th>
+                            <th>من حالة</th>
+                            <th>إلى حالة</th>
+                            <th>المبلغ</th>
+                            <th>المرجع</th>
+                            <th>الحساب</th>
+                            <th>ملاحظات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var h in Model.Histories)
+                        {
+                            <tr>
+                                <td>@h.OperationDate.ToString("yyyy-MM-dd")</td>
+                                <td class="fw-bold">@h.OperationTypeText</td>
+                                <td>@h.OldStatusText</td>
+                                <td><span class="badge bg-secondary">@h.NewStatusText</span></td>
+                                <td>@h.AmountForeign.ToString("N2")</td>
+                                <td>@h.ReferenceNumber</td>
+                                <td>@h.AccountName</td>
+                                <td>@h.Notes</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        $('#btnCancelCheque').click(function () {
+            const reason = prompt('يرجى إدخال سبب إلغاء الشيك:');
+            if (!reason || !reason.trim()) return;
+            const token = $('input[name="__RequestVerificationToken"]').val();
+            $.post('@Url.Action("Cancel", "Cheques")', { id: @Model.Id, reason: reason.trim(), __RequestVerificationToken: token }, function (res) {
+                alert(res.message);
+                if (res.success) location.reload();
+            });
+        });
+    </script>
+}

@@ -1,0 +1,131 @@
+@model ERP.Application.DTOs.ChequeDetailsDto
+@{
+    ViewData["Title"] = $"تسجيل مرتجع شيك رقم {Model.ChequeNumber}";
+    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new List<ERP.Domain.Entities.Bank>();
+    var returnableCollections = Model.Collections.Where(c => c.ReturnableAmountForeign > 0).ToList();
+}
+
+<div class="container-fluid py-3">
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="mb-0 text-danger">
+                <i class="fa-solid fa-rotate-left me-2"></i> تسجيل مرتجع شيك رقم <span class="text-dark">@Model.ChequeNumber</span>
+            </h4>
+        </div>
+        <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-right me-1"></i> رجوع لتفاصيل الشيك
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">تاريخ الرجوع <span class="text-danger">*</span></label>
+                    <input type="date" id="returnDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">البنك</label>
+                    <select id="bankId" class="form-select form-select-sm">
+                        <option value="">-- اختر البنك --</option>
+                        @foreach (var b in banks)
+                        {
+                            <option value="@b.Id" selected="@(b.Id == Model.BankId ? "selected" : null)">@b.Code - @b.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold small">عملية التحصيل المرتبطة (إن كان المرتجع لمبلغ محصل)</label>
+                    <select id="chequeCollectionId" class="form-select form-select-sm">
+                        <option value="" data-max="@Model.RemainingAmountForeign">-- مرتجع شيك غير محصل (من الحافظة / مودع بالبنك) --</option>
+                        @foreach (var col in returnableCollections)
+                        {
+                            <option value="@col.Id" data-max="@col.ReturnableAmountForeign">
+                                @col.CollectionNumber | @col.CollectionDate.ToString("yyyy-MM-dd") | @col.TargetAccountName | متاح للرجوع: @col.ReturnableAmountForeign.ToString("N2")
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">قيمة المبلغ المرتجع <span class="text-danger">*</span></label>
+                    <input type="number" step="0.01" min="0.01" id="amountForeign" class="form-control form-control-sm fw-bold text-danger" value="@(returnableCollections.Any() ? returnableCollections.First().ReturnableAmountForeign.ToString("0.00") : Model.RemainingAmountForeign.ToString("0.00"))" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold small">سبب الرفض أو الرجوع <span class="text-danger">*</span></label>
+                    <input type="text" id="returnReason" class="form-control form-control-sm" placeholder="مثال: عدم كفاية الرصيد / اختلاف التوقيع..." required />
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" id="reopenChequeBalance" checked />
+                        <label class="form-check-label small fw-bold" for="reopenChequeBalance">إعادة فتح الرصيد القابل للتحصيل</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-bold small">ملاحظات</label>
+                    <input type="text" id="notes" class="form-control form-control-sm" placeholder="ملاحظات إضافية..." />
+                </div>
+                <div class="col-12 text-end">
+                    <button type="button" id="btnSubmitReturn" class="btn btn-danger px-4">
+                        <i class="fa-solid fa-check me-1"></i> تسجيل المرتجع وإنشاء القيد العكسي
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function () {
+            if ($('#chequeCollectionId option').length > 1) {
+                $('#chequeCollectionId').prop('selectedIndex', 1);
+            }
+        });
+
+        $('#chequeCollectionId').change(function () {
+            const maxVal = parseFloat($('#chequeCollectionId option:selected').data('max')) || 0;
+            $('#amountForeign').val(maxVal.toFixed(2));
+        });
+
+        $('#btnSubmitReturn').click(function () {
+            const btn = $(this);
+            const reason = $('#returnReason').val().trim();
+            const amount = parseFloat($('#amountForeign').val() || '0');
+            if (!reason) { alert('يرجى إدخال سبب الرفض أو الرجوع.'); return; }
+            if (amount <= 0) { alert('يرجى إدخال مبلغ صحيح.'); return; }
+
+            btn.prop('disabled', true);
+            const token = $('input[name="__RequestVerificationToken"]').val();
+            fetch('@Url.Action("Return", "Cheques")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify({
+                    chequeId: @Model.Id,
+                    returnDate: $('#returnDate').val(),
+                    chequeCollectionId: $('#chequeCollectionId').val() ? parseInt($('#chequeCollectionId').val()) : null,
+                    bankId: $('#bankId').val() ? parseInt($('#bankId').val()) : null,
+                    returnReason: reason,
+                    amountForeign: amount,
+                    reopenChequeBalance: $('#reopenChequeBalance').is(':checked'),
+                    notes: $('#notes').val()
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                alert(res.message);
+                if (res.success) {
+                    window.location.href = '@Url.Action("Details", "Cheques")/@Model.Id';
+                } else {
+                    btn.prop('disabled', false);
+                }
+            })
+            .catch(() => {
+                alert('حدث خطأ أثناء الاتصال بالخادم.');
+                btn.prop('disabled', false);
+            });
+        });
+    </script>
+}

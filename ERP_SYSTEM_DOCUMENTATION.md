@@ -133,3 +133,75 @@
 8. **يجب** مراعاة إعدادات الشركة (`CompanyId`) عند تعدد الشركات وعدم خلط إعدادات شركة بأخرى.
 9. **يجب** عدم تغيير أو تقريب القيم المخزنة في قاعدة البيانات لمجرد تغيير إعدادات دقة العرض.
 10. **يجب** اختبار أي شاشة أو تقرير جديد باستخدام قيم دقة وتنسيقات تاريخ مختلفة قبل الاعتماد.
+
+
+---
+
+## نظام التنقل الموحد بين المستندات والبحث برقم المستند (Universal Transaction Navigation & Invoice Search)
+
+### 1. المعمارية والمكونات المشتركة
+تم بناء نظام تنقل موحد على مستوى الخادم (Server-Side Keyset Navigation) دون تحميل قائمة المستندات بالكامل في الذاكرة أو المتصفح:
+
+- **النماذج والواجهات (`ERP.Application`)**:
+  - `ERP.Application/DTOs/TransactionNavigationDtos.cs`: يحدد `TransactionEntityKind`، `NavigationDirection`، `TransactionNavigationRequestDto`، `TransactionNavigationStateDto`، `TransactionSearchResultDto`.
+  - `ERP.Application/Interfaces/ITransactionNavigationService.cs`: واجهة الخدمة الموحدة `GetNavigationStateAsync` و`SearchByNumberAsync`.
+- **الخدمة المركزية (`ERP.Infrastructure`)**:
+  - `ERP.Infrastructure/Services/TransactionNavigationService.cs`:
+    - تستخدم **Keyset Pagination** صافية بترتيب ثابت `(TransactionDate ASC, Id ASC)` مع `AsNoTracking()` وجلب سجل واحد فقط (`TOP 1`) لكل زر (`First`, `Previous`, `Next`, `Last`) دون تحميل أسطر التفاصيل (`Lines`).
+    - تطبق عزل الفروع (`BranchId`)، الشركة (`CompanyId`)، السنة المالية (`FiscalYearId`)، نوع الحركة (`TransactionTypeId` / `VoucherType`)، وصلاحيات المستخدم على الخادم.
+    - تدعم البحث المباشر برقم المستند الكامل أو الجزء الرقمي التسلسلي ضمن نفس النطاق المصرح به فقط.
+- **واجهة برمجة التطبيقات والمكون الموحد (`ERP.Web`)**:
+  - `ERP.Web/Controllers/TransactionNavigationController.cs`: نقاط النهاية `/api/transaction-navigation/state` و`/api/transaction-navigation/search`.
+  - `ERP.Web/Models/TransactionNavigationBarModel.cs`
+  - `ERP.Web/Views/Shared/_TransactionNavigationBar.cshtml`: شريط Bootstrap 5 متجاوب يدعم العربية والإنجليزية (RTL/LTR)، يعرض أزرار التنقل، حقل البحث المباشر، شريط معلومات المستند الحالي (الرقم، التاريخ، نوع الحركة، الفرع)، وحالة التحميل الخفيفة مع منع النقرات المتكررة.
+  - `ERP.Web/wwwroot/js/transaction-navigation.js`: يدير جلب حالة التنقل، البحث المباشر، وحماية التعديلات غير المحفوظة (`window.ErpTxNav` + نافذة تأكيد SweetAlert2 توفر خيارات: حفظ والانتقال / تجاهل التعديلات والانتقال / إلغاء).
+
+### 2. الفهارس المركبة المضافة والمراجعة
+- `DocumentHeaders`:
+  - فهرس جديد: **`IX_DocumentHeaders_Nav`** على `(BranchId, FiscalYearId, TransactionTypeId, DocumentDate, Id)` (عبر Migration `AddTransactionNavigationIndexes`).
+  - فهرس قائم ومستخدم للبحث: `IX_DocumentHeaders_Branch_FY_Type_Number`.
+- `VoucherHeaders`:
+  - فهرس جديد: **`IX_VoucherHeaders_Nav`** على `(BranchId, FiscalYearId, VoucherType, VoucherDate, Id)` (عبر Migration `AddTransactionNavigationIndexes`).
+  - فهرس قائم ومستخدم للبحث: `IX_VoucherHeaders_Branch_Fiscal_Type_Num`.
+- `JournalEntryHeaders` و`RevaluationHeaders`:
+  - الفهارس القائمة (`IX_JournalEntryHeaders_Branch_FY_Date`, `IX_JournalEntryHeaders_Branch_Number`, `IX_RevaluationHeaders_Company_Branch_Date`, `IX_RevaluationHeaders_Number`) تغطي Keyset Navigation والبحث بكفاءة مع المفتاح العنقودي `Id` دون حاجة لفهارس مكررة.
+
+### 3. الشاشات المدمجة
+- **المستندات الموحدة (`Documents`)**: `Create`, `Edit`, `Details` (المبيعات، المشتريات، المرتجعات، الأوامر، المخازن، التحويلات، الجرد والتسويات).
+- **سندات القبض والصرف (`CashBankVouchers`)**: `Create`, `Edit`, `Details`.
+- **القيود اليومية (`JournalEntries`)**: `Create`, `Edit`, `Details`.
+- **إعادة تقييم العملات (`CurrencyRevaluations`)**: `Create`, `Details`.
+
+### 4. كيفية إضافة شريط التنقل لأي شاشة حركة جديدة مستقبلاً
+1. أضف قيمة جديدة إلى `TransactionEntityKind` (إن كان الكيان جديداً) ونفذ فرعها داخل `TransactionNavigationService.cs` باستخدام نفس نمط Keyset Pagination (`OrderBy(Date).ThenBy(Id)` + `AsNoTracking()` + فحص الصلاحيات وعزل الفروع).
+2. أضف الفهرس المركب `(BranchId, FiscalYearId, [Type], Date, Id)` في `ErpDbContext.cs` إن لم يكن موجوداً.
+3. ضمّن الـ Partial الموحد في أعلى شاشة الحركة (`Create` / `Edit` / `Details`):
+```razor
+@await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
+{
+    EntityKind = ERP.Application.DTOs.TransactionEntityKind.UniversalDocument,
+    CurrentId = Model.Id, // أو null في شاشة Create
+    TransactionTypeId = Model.TransactionTypeId,
+    FiscalYearId = Model.FiscalYearId,
+    Mode = "Details", // أو "Edit" أو "Create"
+    DocumentNumber = Model.DocumentNumber,
+    DocumentDate = Model.DocumentDate.ToString("yyyy-MM-dd"),
+    TransactionTypeName = Model.TransactionTypeName,
+    BranchName = Model.BranchName
+})
+```
+4. (اختياري لشاشات Vue/SPA) لربط زر "حفظ والانتقال" عند وجود تعديلات غير محفوظة:
+```js
+window.ErpTxNav?.registerDirtyGuard({
+    isDirty: () => isFormDirty.value,
+    onSave: async () => await saveDocument()
+});
+```
+
+### 5. الاختبارات ونتائجها
+- **اختبارات الوحدة والأداء (`ERP.Tests.Unit/TransactionNavigationServiceTests.cs`)**:
+  - **5 / 5 اختبارات ناجحة (Passed)** تشمل: الترتيب الثابت `(Date, Id)` وتساوي التواريخ، حدود أول وآخر مستند، عزل الفروع والسنوات المالية وأنواع الحركات، الصلاحيات، البحث بالرقم الكامل والرقم التسلسلي، وأداء Keyset Pagination مع 3,000 مستند و10 مستخدمين متزامنين في أقل من ثانية واحدة.
+- **اختبارات Playwright .NET (`ERP.Tests.E2E/TransactionNavigationE2ETests.cs`)**:
+  - تغطي السيناريوهات الـ 15 المطلوبة (التنقل الكامل، البحث، العزل، الصلاحيات، التعديلات غير المحفوظة، التحقق من صغر حجم استجابة الـ API وعدم تحميل القائمة الكاملة، والتزامن).
+  - لتشغيلها أمام نسخة تعمل من التطبيق:
+    `dotnet test ERP.Tests.E2E/ERP.Tests.E2E.csproj` (مع ضبط `ERP_BASE_URL`, `ERP_TEST_USER`, `ERP_TEST_PASS`).

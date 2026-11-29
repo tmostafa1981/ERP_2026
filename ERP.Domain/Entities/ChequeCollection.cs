@@ -1,0 +1,47 @@
+using System;
+using ERP.Domain.Enums;
+using ERP.Domain.Interfaces;
+
+namespace ERP.Domain.Entities
+{
+    public class ChequeCollection : IAuditableEntity, IMustHaveBranch, IConcurrencyAware
+    {
+        public int Id { get; set; }
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+
+        public int BranchId { get; set; }
+        public int FiscalYearId { get; set; }
+
+        public string CollectionNumber { get; set; } = string.Empty;
+        public DateTime CollectionDate { get; set; } = DateTime.UtcNow.Date;
+
+        public int ChequeId { get; set; }
+        public ChequeCollectionMethod CollectionMethod { get; set; } = ChequeCollectionMethod.Bank;
+
+        public int TargetAccountId { get; set; } // الحساب البنكي أو الخزينة
+        public int SourceAccountId { get; set; } // حساب شيكات تحت التحصيل أو حافظة الشيكات
+
+        public int CurrencyId { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.000000m;
+        public decimal AmountForeign { get; set; }
+        public decimal AmountLocal { get; set; }
+
+        public decimal ReturnedAmountForeign { get; set; }
+        public decimal ReturnedAmountLocal { get; set; }
+
+        public string? Notes { get; set; }
+        public int? JournalEntryHeaderId { get; set; }
+
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public string? CreatedByUserId { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+
+        public Branch? Branch { get; set; }
+        public FiscalYear? FiscalYear { get; set; }
+        public Cheque? Cheque { get; set; }
+        public GLAccount? TargetAccount { get; set; }
+        public GLAccount? SourceAccount { get; set; }
+        public Currency? Currency { get; set; }
+        public JournalEntryHeader? JournalEntryHeader { get; set; }
+    }
+}
