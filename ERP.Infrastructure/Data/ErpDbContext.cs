@@ -109,6 +109,15 @@ namespace ERP.Infrastructure.Data
         public DbSet<ItemCostHistory> ItemCostHistories { get; set; } = null!;
         public DbSet<CostAdjustmentRecord> CostAdjustmentRecords { get; set; } = null!;
 
+        // ─── Phase 12 – Import Shipments & Landed Cost Allocation ───────────────
+        public DbSet<ImportShipment> ImportShipments { get; set; } = null!;
+        public DbSet<ImportShipmentPurchaseOrder> ImportShipmentPurchaseOrders { get; set; } = null!;
+        public DbSet<ImportShipmentReceipt> ImportShipmentReceipts { get; set; } = null!;
+        public DbSet<ImportShipmentExpense> ImportShipmentExpenses { get; set; } = null!;
+        public DbSet<LandedCostAllocation> LandedCostAllocations { get; set; } = null!;
+        public DbSet<LandedCostAllocationLine> LandedCostAllocationLines { get; set; } = null!;
+        public DbSet<LandedCostAllocationDetail> LandedCostAllocationDetails { get; set; } = null!;
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -1847,6 +1856,118 @@ namespace ERP.Infrastructure.Data
                 b.Property(s => s.UpdatedByUserId).HasMaxLength(450);
                 b.HasIndex(s => new { s.SettingKey, s.CompanyId }).IsUnique();
                 b.HasOne(s => s.Company).WithMany().HasForeignKey(s => s.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ─── Phase 12 – Import Shipments & Landed Cost Allocation ───────────────
+            builder.Entity<ImportShipment>(b =>
+            {
+                b.ToTable("ImportShipments");
+                b.HasKey(s => s.Id);
+                b.Property(s => s.RowVersion).IsRowVersion();
+                b.Property(s => s.ShipmentNumber).HasMaxLength(50).IsRequired();
+                b.Property(s => s.OriginCountry).HasMaxLength(100);
+                b.Property(s => s.Notes).HasMaxLength(1000);
+                b.Property(s => s.CreatedByUserId).HasMaxLength(450);
+
+                b.HasIndex(s => new { s.BranchId, s.ShipmentNumber }).IsUnique().HasDatabaseName("IX_ImportShipments_Branch_Number");
+                b.HasIndex(s => new { s.BranchId, s.ShipmentDate, s.Status }).HasDatabaseName("IX_ImportShipments_Branch_Date_Status");
+
+                b.HasOne(s => s.Branch).WithMany().HasForeignKey(s => s.BranchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(s => s.FiscalYear).WithMany().HasForeignKey(s => s.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(s => s.MainVendor).WithMany().HasForeignKey(s => s.MainVendorId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(s => s.Currency).WithMany().HasForeignKey(s => s.CurrencyId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<ImportShipmentPurchaseOrder>(b =>
+            {
+                b.ToTable("ImportShipmentPurchaseOrders");
+                b.HasKey(p => p.Id);
+                b.Property(p => p.LinkedByUserId).HasMaxLength(450);
+                b.HasIndex(p => new { p.ImportShipmentId, p.PurchaseOrderId }).IsUnique().HasDatabaseName("IX_ImportShipmentPOs_Shipment_PO");
+                b.HasOne(p => p.ImportShipment).WithMany(s => s.PurchaseOrders).HasForeignKey(p => p.ImportShipmentId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(p => p.PurchaseOrder).WithMany().HasForeignKey(p => p.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
+                b.HasQueryFilter(p => CurrentBranchId <= 0 || (p.ImportShipment != null && p.ImportShipment.BranchId == CurrentBranchId));
+            });
+
+            builder.Entity<ImportShipmentReceipt>(b =>
+            {
+                b.ToTable("ImportShipmentReceipts");
+                b.HasKey(r => r.Id);
+                b.Property(r => r.LinkedByUserId).HasMaxLength(450);
+                b.Property(r => r.Notes).HasMaxLength(500);
+                b.HasIndex(r => new { r.ImportShipmentId, r.ReceiptDocumentId }).IsUnique().HasDatabaseName("IX_ImportShipmentReceipts_Shipment_Receipt");
+                b.HasIndex(r => r.ReceiptDocumentId).HasDatabaseName("IX_ImportShipmentReceipts_ReceiptId");
+                b.HasOne(r => r.ImportShipment).WithMany(s => s.Receipts).HasForeignKey(r => r.ImportShipmentId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(r => r.ReceiptDocument).WithMany().HasForeignKey(r => r.ReceiptDocumentId).OnDelete(DeleteBehavior.Restrict);
+                b.HasQueryFilter(r => CurrentBranchId <= 0 || (r.ImportShipment != null && r.ImportShipment.BranchId == CurrentBranchId));
+            });
+
+            builder.Entity<ImportShipmentExpense>(b =>
+            {
+                b.ToTable("ImportShipmentExpenses");
+                b.HasKey(e => e.Id);
+                b.Property(e => e.RowVersion).IsRowVersion();
+                b.Property(e => e.Description).HasMaxLength(300).IsRequired();
+                b.Property(e => e.InvoiceNumber).HasMaxLength(100);
+                b.Property(e => e.ReferenceNumber).HasMaxLength(100);
+                b.Property(e => e.Notes).HasMaxLength(500);
+                b.Property(e => e.CreatedByUserId).HasMaxLength(450);
+
+                b.HasIndex(e => new { e.ImportShipmentId, e.LineNumber }).HasDatabaseName("IX_ImportShipmentExpenses_Shipment_Line");
+                b.HasIndex(e => e.LinkedVendorInvoiceId).HasDatabaseName("IX_ImportShipmentExpenses_LinkedInvoice");
+
+                b.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(e => e.ImportShipment).WithMany(s => s.Expenses).HasForeignKey(e => e.ImportShipmentId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(e => e.Vendor).WithMany().HasForeignKey(e => e.VendorId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(e => e.LinkedVendorInvoice).WithMany().HasForeignKey(e => e.LinkedVendorInvoiceId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(e => e.GeneratedVendorInvoice).WithMany().HasForeignKey(e => e.GeneratedVendorInvoiceId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(e => e.GLAccount).WithMany().HasForeignKey(e => e.GLAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(e => e.Currency).WithMany().HasForeignKey(e => e.CurrencyId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(e => e.JournalEntryHeader).WithMany().HasForeignKey(e => e.JournalEntryHeaderId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<LandedCostAllocation>(b =>
+            {
+                b.ToTable("LandedCostAllocations");
+                b.HasKey(a => a.Id);
+                b.Property(a => a.RowVersion).IsRowVersion();
+                b.Property(a => a.AllocationNumber).HasMaxLength(50).IsRequired();
+                b.Property(a => a.ApprovedByUserId).HasMaxLength(450);
+                b.Property(a => a.CreatedByUserId).HasMaxLength(450);
+                b.Property(a => a.Notes).HasMaxLength(1000);
+
+                b.HasIndex(a => new { a.BranchId, a.AllocationNumber }).IsUnique().HasDatabaseName("IX_LandedCostAllocations_Branch_Number");
+                b.HasIndex(a => new { a.ImportShipmentId, a.RevisionNumber }).IsUnique().HasDatabaseName("IX_LandedCostAllocations_Shipment_Rev");
+                b.HasIndex(a => new { a.ImportShipmentId, a.IsCurrent }).HasDatabaseName("IX_LandedCostAllocations_Shipment_Current");
+
+                b.HasOne(a => a.Branch).WithMany().HasForeignKey(a => a.BranchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(a => a.FiscalYear).WithMany().HasForeignKey(a => a.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(a => a.ImportShipment).WithMany(s => s.Allocations).HasForeignKey(a => a.ImportShipmentId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(a => a.CapitalizationJournalEntry).WithMany().HasForeignKey(a => a.CapitalizationJournalEntryId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<LandedCostAllocationLine>(b =>
+            {
+                b.ToTable("LandedCostAllocationLines");
+                b.HasKey(l => l.Id);
+                b.HasIndex(l => new { l.LandedCostAllocationId, l.ReceiptDocumentLineId }).IsUnique().HasDatabaseName("IX_LandedCostAllocLines_Alloc_DocLine");
+                b.HasOne(l => l.LandedCostAllocation).WithMany(a => a.Lines).HasForeignKey(l => l.LandedCostAllocationId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(l => l.ReceiptDocument).WithMany().HasForeignKey(l => l.ReceiptDocumentId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(l => l.ReceiptDocumentLine).WithMany().HasForeignKey(l => l.ReceiptDocumentLineId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(l => l.Item).WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(l => l.Warehouse).WithMany().HasForeignKey(l => l.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+                b.HasQueryFilter(l => CurrentBranchId <= 0 || (l.LandedCostAllocation != null && l.LandedCostAllocation.BranchId == CurrentBranchId));
+            });
+
+            builder.Entity<LandedCostAllocationDetail>(b =>
+            {
+                b.ToTable("LandedCostAllocationDetails");
+                b.HasKey(d => d.Id);
+                b.HasIndex(d => new { d.LandedCostAllocationId, d.ImportShipmentExpenseId, d.ReceiptDocumentLineId }).IsUnique().HasDatabaseName("IX_LandedCostAllocDetails_Alloc_Exp_Line");
+                b.HasOne(d => d.LandedCostAllocation).WithMany(a => a.Details).HasForeignKey(d => d.LandedCostAllocationId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(d => d.ImportShipmentExpense).WithMany(e => e.AllocationDetails).HasForeignKey(d => d.ImportShipmentExpenseId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(d => d.ReceiptDocumentLine).WithMany().HasForeignKey(d => d.ReceiptDocumentLineId).OnDelete(DeleteBehavior.Restrict);
+                b.HasQueryFilter(d => CurrentBranchId <= 0 || (d.LandedCostAllocation != null && d.LandedCostAllocation.BranchId == CurrentBranchId));
             });
 
             // Widen all decimal/decimal? columns to decimal(24, 8) to safely support 0..8 display decimals without truncation

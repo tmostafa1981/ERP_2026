@@ -12,7 +12,8 @@
         { 2, ("أذون الاستلام / التسليم", "fa-truck-ramp-box", "info") },
         { 3, ("الفواتير", "fa-file-invoice-dollar", "success") },
         { 4, ("المرتجعات", "fa-rotate-left", "warning") },
-        { 5, ("مستندات أخرى", "fa-file", "dark") }
+        { 5, ("شحنات وتوزيع مصاريف الاستيراد", "fa-ship", "primary") },
+        { 6, ("مستندات أخرى", "fa-file", "dark") }
     };
 
     var activeStages = Model?.Nodes.Select(n => n.StageColumn).Distinct().OrderBy(s => s).ToList() ?? new List<int>();
@@ -206,14 +207,16 @@
 
                         @foreach (var node in stageNodes)
                         {
-                            string headerBg = node.BaseNature switch
-                            {
-                                DocumentBaseNature.Order => "bg-primary-subtle text-primary",
-                                DocumentBaseNature.IssueVoucher or DocumentBaseNature.ReceiptVoucher => "bg-info-subtle text-info-emphasis",
-                                DocumentBaseNature.Invoice => "bg-success-subtle text-success",
-                                DocumentBaseNature.Return => "bg-warning-subtle text-warning-emphasis",
-                                _ => "bg-light text-dark"
-                            };
+                            string headerBg = node.TransactionTypeCode == "LCA"
+                                ? "bg-primary-subtle text-primary"
+                                : node.BaseNature switch
+                                {
+                                    DocumentBaseNature.Order => "bg-primary-subtle text-primary",
+                                    DocumentBaseNature.IssueVoucher or DocumentBaseNature.ReceiptVoucher => "bg-info-subtle text-info-emphasis",
+                                    DocumentBaseNature.Invoice => "bg-success-subtle text-success",
+                                    DocumentBaseNature.Return => "bg-warning-subtle text-warning-emphasis",
+                                    _ => "bg-light text-dark"
+                                };
 
                             string statusColor = node.Status == DocumentStatus.Cancelled
                                 ? "bg-secondary"
@@ -245,9 +248,18 @@
                                     <div class="d-flex justify-content-between align-items-center mb-1">
                                         @if (node.CanView)
                                         {
-                                            <a asp-action="Details" asp-route-id="@node.DocumentId" target="_blank" class="fw-bold font-monospace text-primary text-decoration-none">
-                                                @node.DocumentNumber <i class="fa-solid fa-up-right-from-square ms-1" style="font-size:0.68rem;"></i>
-                                            </a>
+                                            if (!string.IsNullOrEmpty(node.CustomUrl))
+                                            {
+                                                <a href="@node.CustomUrl" target="_blank" class="fw-bold font-monospace text-primary text-decoration-none">
+                                                    @node.DocumentNumber <i class="fa-solid fa-up-right-from-square ms-1" style="font-size:0.68rem;"></i>
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <a asp-action="Details" asp-route-id="@node.DocumentId" target="_blank" class="fw-bold font-monospace text-primary text-decoration-none">
+                                                    @node.DocumentNumber <i class="fa-solid fa-up-right-from-square ms-1" style="font-size:0.68rem;"></i>
+                                                </a>
+                                            }
                                         }
                                         else
                                         {

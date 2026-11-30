@@ -1,0 +1,394 @@
+@using System.Globalization
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUser
+@inject ERP.Application.Interfaces.ISystemFormatService SystemFormat
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("توزيع مصاريف الاستيراد على الشحنات (Import Landed Cost)", "Import Landed Cost Allocation");
+}
+
+<link rel="stylesheet" href="~/css/landed-cost.css" asp-append-version="true" />
+
+<div class="lc-workspace">
+    <!-- Executive Header Bar -->
+    <div class="lc-manifest-bar">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-ship text-info fs-5"></i>
+                    <h4 class="lc-manifest-title">@T("توزيع مصاريف الاستيراد على الشحنات", "Import Landed Cost Allocation")</h4>
+                </div>
+                <div class="lc-manifest-subtitle">
+                    @T("ربط الشحنات بأوامر الشراء وأذون الاستلام المعتمدة وتوزيع التكاليف على المخزون", "Link shipments to purchase orders & posted goods receipts and capitalize landed costs")
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                @if (CurrentUser.HasPermission("Purchases.LandedCost.Reports"))
+                {
+                    <a asp-action="Reports" class="btn btn-sm btn-outline-light">
+                        <i class="fa-solid fa-chart-column me-1"></i>@T("تقارير الاستيراد", "Landed Cost Reports")
+                    </a>
+                }
+                @if (CurrentUser.HasPermission("Purchases.LandedCost.Add"))
+                {
+                    <a asp-action="Manage" class="btn btn-sm btn-info text-dark fw-bold" id="btnNewShipment">
+                        <i class="fa-solid fa-plus me-1"></i>@T("شحنة استيراد جديدة", "New Import Shipment")
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Live KPI Summary Strip -->
+    <div class="lc-kpi-strip">
+        <div class="lc-kpi is-ink">
+            <div>
+                <span class="lc-kpi-label">@T("إجمالي الشحنات (المطابقة)", "Matching Shipments")</span>
+                <span class="lc-kpi-val lc-num" id="kpiTotalShipments">0</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-boxes-packing"></i></span>
+        </div>
+        <div class="lc-kpi is-brass">
+            <div>
+                <span class="lc-kpi-label">@T("قيد التجهيز / التوزيع", "In Progress / Pending")</span>
+                <span class="lc-kpi-val lc-num" id="kpiInProgress">0</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-hourglass-half"></i></span>
+        </div>
+        <div class="lc-kpi is-teal">
+            <div>
+                <span class="lc-kpi-label">@T("معتمدة / مسوّاة", "Approved / Settled")</span>
+                <span class="lc-kpi-val lc-num" id="kpiApproved">0</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-circle-check"></i></span>
+        </div>
+        <div class="lc-kpi">
+            <div>
+                <span class="lc-kpi-label">@T("القابل للرسملة (الصفحة الحالية)", "Capitalizable (Current Page)")</span>
+                <span class="lc-kpi-val lc-num" id="kpiTotalCapitalizable">0.00</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-coins"></i></span>
+        </div>
+    </div>
+
+    <!-- Filter Panel -->
+    <div class="lc-panel">
+        <div class="lc-panel-body py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-lg-4 col-md-6">
+                    <label class="form-label small fw-semibold mb-1" for="filterSearch">
+                        <i class="fa-solid fa-magnifying-glass text-muted me-1"></i>@T("بحث سريع (رقم الشحنة / إذن الاستلام / أمر الشراء / المورد)", "Quick Search (Shipment # / Receipt / PO / Vendor)")
+                    </label>
+                    <input type="text" id="filterSearch" class="form-control form-control-sm" placeholder="@T("اكتب للبحث أو اضغط / للتركيز...", "Type to search or press / to focus...")" />
+                </div>
+                <div class="col-lg-2 col-md-6">
+                    <label class="form-label small fw-semibold mb-1" for="filterStatus">@T("الحالة", "Status")</label>
+                    <select id="filterStatus" class="form-select form-select-sm">
+                        <option value="">@T("الكل", "All Statuses")</option>
+                        <option value="1">@T("مسودة", "Draft")</option>
+                        <option value="2">@T("في انتظار أذون الاستلام", "Awaiting Receipts")</option>
+                        <option value="3">@T("تم الاستلام جزئياً", "Partially Received")</option>
+                        <option value="4">@T("تم الاستلام بالكامل", "Fully Received")</option>
+                        <option value="5">@T("تم تسجيل المصروفات", "Expenses Recorded")</option>
+                        <option value="6">@T("تم توزيع المصروفات", "Allocated")</option>
+                        <option value="7">@T("تم اعتماد التوزيع", "Approved")</option>
+                        <option value="8">@T("تمت التسوية النهائية", "Final Settled")</option>
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="filterFromDate">@T("من تاريخ", "From Date")</label>
+                    <input type="date" id="filterFromDate" class="form-control form-control-sm" />
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="filterToDate">@T("إلى تاريخ", "To Date")</label>
+                    <input type="date" id="filterToDate" class="form-control form-control-sm" />
+                </div>
+                <div class="col-lg-2 col-md-4 d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-primary flex-grow-1 fw-semibold" id="btnSearch">
+                        <i class="fa-solid fa-filter me-1"></i>@T("تصفية", "Filter")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnReset" title="@T("إعادة تعيين الفلاتر", "Reset Filters")">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shipments Ledger Table -->
+    <div class="lc-panel mb-0">
+        <div class="lc-table-wrap">
+            <table class="table lc-table table-hover align-middle mb-0" id="shipmentsTable">
+                <thead>
+                    <tr>
+                        <th>@T("رقم الشحنة", "Shipment #")</th>
+                        <th>@T("تاريخ الشحنة", "Date")</th>
+                        <th>@T("المورد الرئيسي", "Main Vendor")</th>
+                        <th>@T("بلد المنشأ", "Origin")</th>
+                        <th class="text-center">@T("أذون الاستلام", "Receipts")</th>
+                        <th class="text-center">@T("المصروفات", "Expenses")</th>
+                        <th class="text-end">@T("إجمالي المصروفات", "Total Expenses")</th>
+                        <th class="text-end">@T("القابل للرسملة", "Capitalizable")</th>
+                        <th class="text-center">@T("الإصدار", "Rev")</th>
+                        <th class="text-center">@T("الحالة", "Status")</th>
+                        <th class="text-center">@T("إجراءات", "Actions")</th>
+                    </tr>
+                </thead>
+                <tbody id="shipmentsBody">
+                    <tr>
+                        <td colspan="11" class="p-3">
+                            <div class="lc-skeleton-bar mb-2" style="width: 100%;"></div>
+                            <div class="lc-skeleton-bar mb-2" style="width: 85%;"></div>
+                            <div class="lc-skeleton-bar" style="width: 70%;"></div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="lc-panel-head border-top border-bottom-0 bg-white py-2">
+            <small class="text-muted fw-semibold" id="paginationInfo"></small>
+            <nav aria-label="Shipments pagination">
+                <ul class="pagination pagination-sm mb-0" id="paginationControls"></ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteShipmentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2 bg-danger text-white">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i>@T("تأكيد حذف الشحنة", "Confirm Deletion")</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                @T("هل أنت متأكد من حذف الشحنة رقم", "Are you sure you want to delete shipment") <strong id="deleteShipmentNum"></strong>؟
+                <div class="text-muted mt-1">@T("لا يمكن التراجع عن هذا الإجراء.", "This action cannot be undone.")</div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">@T("إلغاء", "Cancel")</button>
+                <button type="button" class="btn btn-sm btn-danger" id="btnConfirmDeleteShipment">@T("حذف", "Delete")</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="lc-toast-container" id="lcToastContainer"></div>
+
+@section Scripts {
+@Html.AntiForgeryToken()
+<script>
+    const antiForgeryToken = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    const isRtl = @(isRtl ? "true" : "false");
+    const L10N = {
+        noRecords: '@T("لا توجد شحنات مطابقة لمعايير البحث.", "No shipments match your search criteria.")',
+        resetFilters: '@T("إعادة تعيين الفلاتر", "Reset Filters")',
+        newShipment: '@T("إنشاء شحنة جديدة", "Create New Shipment")',
+        open: '@T("فتح", "Open")',
+        deleteTitle: '@T("حذف الشحنة", "Delete Shipment")',
+        deletedOk: '@T("تم حذف الشحنة بنجاح.", "Shipment deleted successfully.")',
+        loadError: '@T("تعذر تحميل قائمة الشحنات.", "Failed to load shipments.")',
+        totalSummary: (total, p, pages) => isRtl
+            ? `إجمالي: ${total} شحنة — صفحة ${p} من ${Math.max(1, pages)}`
+            : `Total: ${total} shipments — Page ${p} of ${Math.max(1, pages)}`,
+        zeroRecords: '@T("0 سجل", "0 records")',
+        unknown: '@T("غير معروف", "Unknown")'
+    };
+
+    const statusLabels = {
+        1: { text: '@T("مسودة", "Draft")', cls: 'lc-status-draft' },
+        2: { text: '@T("في انتظار أذون الاستلام", "Awaiting Receipts")', cls: 'lc-status-awaiting' },
+        3: { text: '@T("تم الاستلام جزئياً", "Partially Received")', cls: 'lc-status-partial' },
+        4: { text: '@T("تم الاستلام بالكامل", "Fully Received")', cls: 'lc-status-received' },
+        5: { text: '@T("تم تسجيل المصروفات", "Expenses Recorded")', cls: 'lc-status-expenses' },
+        6: { text: '@T("تم توزيع المصروفات", "Allocated")', cls: 'lc-status-allocated' },
+        7: { text: '@T("تم اعتماد التوزيع", "Approved")', cls: 'lc-status-approved' },
+        8: { text: '@T("تمت التسوية النهائية", "Final Settled")', cls: 'lc-status-settled' }
+    };
+
+    let currentPage = 1;
+    const pageSize = 20;
+    let pendingDeleteId = null;
+
+    function showToast(msg, type = 'success') {
+        const container = document.getElementById('lcToastContainer');
+        const icon = type === 'success' ? 'fa-circle-check text-success'
+            : type === 'danger' ? 'fa-circle-xmark text-danger'
+            : 'fa-triangle-exclamation text-warning';
+        const el = document.createElement('div');
+        el.className = `lc-toast is-${type}`;
+        el.innerHTML = `<i class="fa-solid ${icon} mt-1"></i><div class="flex-grow-1">${msg}</div>`;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 4000);
+    }
+
+    function fmtAmt(v) {
+        return window.ErpFormat ? window.ErpFormat.formatAmount(v) : Number(v || 0).toFixed(2);
+    }
+
+    function deleteShipment(id, num) {
+        pendingDeleteId = id;
+        document.getElementById('deleteShipmentNum').textContent = num;
+        new bootstrap.Modal(document.getElementById('deleteShipmentModal')).show();
+    }
+
+    document.getElementById('btnConfirmDeleteShipment').addEventListener('click', async () => {
+        if (!pendingDeleteId) return;
+        const btn = document.getElementById('btnConfirmDeleteShipment');
+        btn.disabled = true;
+        try {
+            const form = new URLSearchParams({ shipmentId: pendingDeleteId });
+            const res = await fetch('@Url.Action("DeleteShipment")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': antiForgeryToken },
+                body: form
+            });
+            const data = await res.json();
+            bootstrap.Modal.getInstance(document.getElementById('deleteShipmentModal'))?.hide();
+            if (data.success) {
+                showToast(data.message || L10N.deletedOk, 'success');
+                loadShipments(currentPage);
+            } else {
+                showToast(data.message || L10N.loadError, 'danger');
+            }
+        } finally {
+            btn.disabled = false;
+            pendingDeleteId = null;
+        }
+    });
+
+    function renderSkeleton() {
+        document.getElementById('shipmentsBody').innerHTML = Array(4).fill(0).map(() => `
+            <tr>
+                <td colspan="11" class="py-2">
+                    <div class="lc-skeleton-bar" style="width: ${70 + Math.floor(Math.random() * 25)}%;"></div>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function loadShipments(page = 1) {
+        currentPage = page;
+        renderSkeleton();
+
+        const params = new URLSearchParams({
+            search: document.getElementById('filterSearch').value || '',
+            status: document.getElementById('filterStatus').value || '',
+            fromDate: document.getElementById('filterFromDate').value || '',
+            toDate: document.getElementById('filterToDate').value || '',
+            page: currentPage,
+            pageSize: pageSize
+        });
+
+        try {
+            const res = await fetch(`@Url.Action("LoadShipments")?${params.toString()}`);
+            const data = await res.json();
+            const tbody = document.getElementById('shipmentsBody');
+            const items = data.items || [];
+
+            // Update KPIs
+            document.getElementById('kpiTotalShipments').textContent = data.totalCount || 0;
+            const approvedCount = items.filter(x => x.status >= 7).length;
+            const inProgressCount = items.filter(x => x.status < 7).length;
+            const totalCap = items.reduce((sum, x) => sum + Number(x.totalCapitalizableLocal || 0), 0);
+            document.getElementById('kpiApproved').textContent = approvedCount;
+            document.getElementById('kpiInProgress').textContent = inProgressCount;
+            document.getElementById('kpiTotalCapitalizable').textContent = fmtAmt(totalCap);
+
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11">
+                    <div class="lc-empty-state">
+                        <i class="fa-solid fa-ship"></i>
+                        <div class="lc-empty-title">${L10N.noRecords}</div>
+                        <div class="mt-2 d-flex justify-content-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('btnReset').click()">
+                                <i class="fa-solid fa-rotate-left me-1"></i>${L10N.resetFilters}
+                            </button>
+                        </div>
+                    </div>
+                </td></tr>`;
+                document.getElementById('paginationInfo').textContent = L10N.zeroRecords;
+                document.getElementById('paginationControls').innerHTML = '';
+                return;
+            }
+
+            tbody.innerHTML = items.map(item => {
+                const st = statusLabels[item.status] || { text: L10N.unknown, cls: 'lc-status-draft' };
+                const dateStr = item.shipmentDate ? item.shipmentDate.substring(0, 10) : '';
+                return `<tr>
+                    <td class="fw-bold"><a href="@Url.Action("Manage")/${item.id}" class="text-decoration-none text-primary">${item.shipmentNumber}</a></td>
+                    <td class="lc-num text-muted">${dateStr}</td>
+                    <td>${item.mainVendorName || '-'}</td>
+                    <td>${item.originCountry || '-'}</td>
+                    <td class="text-center"><span class="badge bg-light text-dark border lc-num">${item.receiptsCount}</span></td>
+                    <td class="text-center"><span class="badge bg-light text-dark border lc-num">${item.expensesCount}</span></td>
+                    <td class="text-end lc-num">${fmtAmt(item.totalExpensesLocal)}</td>
+                    <td class="text-end fw-bold text-primary lc-num">${fmtAmt(item.totalCapitalizableLocal)}</td>
+                    <td class="text-center lc-num">${item.currentRevision > 0 ? '<span class="badge bg-secondary-subtle text-dark">v' + item.currentRevision + '</span>' : '-'}</td>
+                    <td class="text-center"><span class="lc-status-pill ${st.cls}">${st.text}</span></td>
+                    <td class="text-center text-nowrap">
+                        <a href="@Url.Action("Manage")/${item.id}" class="btn btn-xs btn-outline-primary py-1 px-2">
+                            <i class="fa-solid fa-folder-open me-1"></i>${L10N.open}
+                        </a>
+                        ${!item.isApproved ? `<button type="button" class="btn btn-xs btn-outline-danger py-1 px-2 ms-1" onclick="deleteShipment(${item.id}, '${item.shipmentNumber}')" title="${L10N.deleteTitle}"><i class="fa-solid fa-trash"></i></button>` : ''}
+                    </td>
+                </tr>`;
+            }).join('');
+
+            const totalPages = Math.ceil((data.totalCount || 0) / pageSize);
+            document.getElementById('paginationInfo').textContent = L10N.totalSummary(data.totalCount || 0, currentPage, totalPages);
+
+            let pagHtml = '';
+            if (totalPages > 1) {
+                pagHtml += `<li class="page-item ${currentPage <= 1 ? 'disabled' : ''}">
+                    <a class="page-link" href="#" onclick="loadShipments(${currentPage - 1}); return false;">&laquo;</a>
+                </li>`;
+                for (let p = 1; p <= totalPages; p++) {
+                    if (totalPages > 7 && Math.abs(p - currentPage) > 2 && p !== 1 && p !== totalPages) {
+                        if (p === 2 || p === totalPages - 1) pagHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+                        continue;
+                    }
+                    pagHtml += `<li class="page-item ${p === currentPage ? 'active' : ''}">
+                        <a class="page-link" href="#" onclick="loadShipments(${p}); return false;">${p}</a>
+                    </li>`;
+                }
+                pagHtml += `<li class="page-item ${currentPage >= totalPages ? 'disabled' : ''}">
+                    <a class="page-link" href="#" onclick="loadShipments(${currentPage + 1}); return false;">&raquo;</a>
+                </li>`;
+            }
+            document.getElementById('paginationControls').innerHTML = pagHtml;
+        } catch (err) {
+            showToast(L10N.loadError, 'danger');
+        }
+    }
+
+    let searchTimer = null;
+    document.getElementById('filterSearch').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => loadShipments(1), 350);
+    });
+    document.getElementById('filterSearch').addEventListener('keydown', e => {
+        if (e.key === 'Enter') { clearTimeout(searchTimer); loadShipments(1); }
+    });
+    document.getElementById('filterStatus').addEventListener('change', () => loadShipments(1));
+    document.getElementById('btnSearch').addEventListener('click', () => loadShipments(1));
+    document.getElementById('btnReset').addEventListener('click', () => {
+        document.getElementById('filterSearch').value = '';
+        document.getElementById('filterStatus').value = '';
+        document.getElementById('filterFromDate').value = '';
+        document.getElementById('filterToDate').value = '';
+        loadShipments(1);
+    });
+
+    // Keyboard shortcut '/' to focus search
+    document.addEventListener('keydown', e => {
+        if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+            e.preventDefault();
+            document.getElementById('filterSearch').focus();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => loadShipments(1));
+</script>
+}

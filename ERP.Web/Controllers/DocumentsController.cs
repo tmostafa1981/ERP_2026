@@ -317,6 +317,55 @@ namespace ERP.Web.Controllers
                 }
             }
 
+            // Load linked Import Shipments & Landed Cost Journal Entries (direct on PO/GR, or via source GR when viewing Purchase Invoice)
+            var sourceDocIds = await _context.DocumentConversionLinks.AsNoTracking()
+                .Where(l => l.TargetDocumentId == id)
+                .Select(l => l.SourceDocumentId)
+                .ToListAsync();
+            var docAndSourceIds = new List<int> { id };
+            docAndSourceIds.AddRange(sourceDocIds);
+
+            var linkedShipmentsEntities = await _context.ImportShipments
+                .AsNoTracking()
+                .Include(s => s.Allocations).ThenInclude(a => a.CapitalizationJournalEntry!).ThenInclude(j => j.Lines).ThenInclude(jl => jl.Account)
+                .Include(s => s.Allocations).ThenInclude(a => a.CapitalizationJournalEntry!).ThenInclude(j => j.Lines).ThenInclude(jl => jl.Currency)
+                .Where(s => s.BranchId == doc.BranchId &&
+                            (s.Receipts.Any(r => docAndSourceIds.Contains(r.ReceiptDocumentId)) ||
+                             s.PurchaseOrders.Any(p => docAndSourceIds.Contains(p.PurchaseOrderId))))
+                .ToListAsync();
+
+            var linkedShipmentsList = linkedShipmentsEntities.Select(s =>
+            {
+                var curAlloc = s.Allocations
+                    .Where(a => a.IsCurrent && a.IsApproved && !a.IsReversed)
+                    .OrderByDescending(a => a.RevisionNumber)
+                    .FirstOrDefault();
+                var je = curAlloc?.CapitalizationJournalEntry;
+                return new ERP.Application.DTOs.LandedCost.LinkedShipmentCostInfoDto
+                {
+                    ShipmentId = s.Id,
+                    ShipmentNumber = s.ShipmentNumber,
+                    AllocationNumber = curAlloc?.AllocationNumber,
+                    RevisionNumber = curAlloc?.RevisionNumber ?? 0,
+                    TotalAllocatedLocal = curAlloc?.TotalAllocatedLocal ?? 0m,
+                    JournalEntryId = curAlloc?.CapitalizationJournalEntryId,
+                    JournalEntryNumber = je?.EntryNumber,
+                    JournalLines = je?.Lines.OrderBy(l => l.LineNumber).Select(l => new ERP.Application.DTOs.LandedCost.LinkedShipmentJournalLineDto
+                    {
+                        LineNumber = l.LineNumber,
+                        AccountCode = l.Account?.Code ?? "",
+                        AccountName = l.Account?.LocalizedName ?? "",
+                        DebitLocal = l.DebitLocal,
+                        CreditLocal = l.CreditLocal,
+                        DebitForeign = l.DebitForeign,
+                        CreditForeign = l.CreditForeign,
+                        CurrencyCode = l.Currency?.Code ?? "EGP",
+                        Description = l.Description
+                    }).ToList() ?? new()
+                };
+            }).ToList();
+            ViewBag.LinkedShipments = linkedShipmentsList;
+
             return View(doc);
         }
 

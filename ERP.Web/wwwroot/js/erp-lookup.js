@@ -21,7 +21,8 @@
         vendorcategory: { title: 'تصنيفات الموردين', icon: 'fa-tags', codeLabel: 'كود التصنيف', infoLabel: 'الفرع' },
         itemgroup: { title: 'مجموعات وتصنيفات الأصناف', icon: 'fa-layer-group', codeLabel: 'كود المجموعة', infoLabel: 'المجموعة الرئيسية' },
         unit: { title: 'وحدات القياس', icon: 'fa-ruler-combined', codeLabel: 'كود الوحدة', infoLabel: 'الاسم' },
-        bank: { title: 'دليل البنوك التجارية', icon: 'fa-building-columns', codeLabel: 'كود البنك', infoLabel: 'كود السويفت / الاسم' }
+        bank: { title: 'دليل البنوك التجارية', icon: 'fa-building-columns', codeLabel: 'كود البنك', infoLabel: 'كود السويفت / الاسم' },
+        cheque: { title: 'دليل الشيكات', icon: 'fa-money-check-dollar', codeLabel: 'رقم الشيك', infoLabel: 'الرصيد والاستحقاق' }
     };
 
     var modalHtml = `

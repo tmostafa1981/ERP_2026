@@ -55,17 +55,19 @@
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold mb-1">العميل (كود/اسم)</label>
-                    <input type="text" id="filterCustomer" class="form-control form-control-sm" placeholder="اسم أو كود العميل..." />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="filterCustomer" class="form-control" placeholder="اسم أو كود العميل..." />
+                        <button type="button" id="btnFilterCustomerLookup" class="btn btn-outline-primary" title="بحث متقدم">...</button>
+                    </div>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold mb-1">البنك المسحوب عليه</label>
-                    <select id="filterBankId" class="form-select form-select-sm">
-                        <option value="">-- الكل --</option>
-                        @foreach (var b in banks)
-                        {
-                            <option value="@b.Id">@b.Code - @b.LocalizedName</option>
-                        }
-                    </select>
+                    <input type="hidden" id="filterBankId" value="" />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="filterBankText" class="form-control" placeholder="اختر البنك..." readonly />
+                        <button type="button" id="btnFilterBankLookup" class="btn btn-outline-primary" title="بحث متقدم">...</button>
+                        <button type="button" id="btnClearFilterBank" class="btn btn-outline-secondary" title="مسح">×</button>
+                    </div>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold mb-1">الحالة</label>
@@ -82,13 +84,12 @@
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold mb-1">البنك المودع به</label>
-                    <select id="filterDepositBankAccountId" class="form-select form-select-sm">
-                        <option value="">-- الكل --</option>
-                        @foreach (var acc in bankAccounts)
-                        {
-                            <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
-                        }
-                    </select>
+                    <input type="hidden" id="filterDepositBankAccountId" value="" />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="filterDepositBankAccountText" class="form-control" placeholder="اختر الحساب..." readonly />
+                        <button type="button" id="btnFilterDepAccLookup" class="btn btn-outline-primary" title="بحث متقدم">...</button>
+                        <button type="button" id="btnClearFilterDepAcc" class="btn btn-outline-secondary" title="مسح">×</button>
+                    </div>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold mb-1">رقم سند القبض</label>
@@ -226,6 +227,41 @@
                     }
                 ]
             });
+
+            $('#btnFilterCustomerLookup').click(function () {
+                ErpLookup.openModal({
+                    type: 'customer',
+                    initialQuery: $('#filterCustomer').val(),
+                    onSelect: function (item) {
+                        $('#filterCustomer').val(item.code);
+                        table.ajax.reload();
+                    }
+                });
+            });
+            $('#btnFilterBankLookup').click(function () {
+                ErpLookup.openModal({
+                    type: 'bank',
+                    onSelect: function (item) {
+                        $('#filterBankId').val(item.id);
+                        $('#filterBankText').val(`${item.code} - ${item.nameAr || item.nameEn}`);
+                        table.ajax.reload();
+                    }
+                });
+            });
+            $('#btnClearFilterBank').click(() => { $('#filterBankId, #filterBankText').val(''); table.ajax.reload(); });
+            $('#btnFilterDepAccLookup').click(function () {
+                ErpLookup.openModal({
+                    type: 'account',
+                    title: 'اختيار الحساب البنكي المودع به',
+                    extraFilters: { subLedgerType: '3', codePrefix: '120101,110102', excludeCodePrefix: '120103,110103' },
+                    onSelect: function (item) {
+                        $('#filterDepositBankAccountId').val(item.id);
+                        $('#filterDepositBankAccountText').val(`${item.code} - ${item.nameAr || item.nameEn}`);
+                        table.ajax.reload();
+                    }
+                });
+            });
+            $('#btnClearFilterDepAcc').click(() => { $('#filterDepositBankAccountId, #filterDepositBankAccountText').val(''); table.ajax.reload(); });
 
             $('#btnSearch').click(() => table.ajax.reload());
             $('#btnReset').click(function () {

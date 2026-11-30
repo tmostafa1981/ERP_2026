@@ -205,7 +205,13 @@ namespace ERP.Infrastructure.Services
                 else
                 {
                     // Purchase Invoice / Receipt Voucher
-                    lineAcquisitionCostLocal = Math.Max(0, lineNetLocal + allocatedAdditionsLocal - allocatedDiscountsLocal);
+                    decimal baseTotal = Math.Max(0, lineNetLocal + allocatedAdditionsLocal - allocatedDiscountsLocal);
+                    if (line.BaseTotalCost == null)
+                    {
+                        line.BaseTotalCost = baseTotal;
+                        line.BaseUnitCost = baseQty > 0 ? Math.Round(baseTotal / baseQty, 4) : 0m;
+                    }
+                    lineAcquisitionCostLocal = Math.Max(0, (line.BaseTotalCost ?? baseTotal) + line.LandedCostAllocated);
                     unitCostLocal = baseQty > 0 ? Math.Round(lineAcquisitionCostLocal / baseQty, 4) : 0m;
                 }
 
@@ -1801,9 +1807,33 @@ namespace ERP.Infrastructure.Services
                 entryNumber = $"{jvPrefix}{candidateJV:D5}";
             }
 
-            // Accounts: COGS (510101) & Inventory (110301)
+            // Accounts: COGS (510101 or Sales TransactionType DefaultCogsAccount) & Inventory (110301 or Warehouse InventoryAccount)
             var cogsAccount = await _context.GLAccounts.FirstOrDefaultAsync(a => a.Code == "510101" && a.IsActive && !a.IsGroup, cancellationToken);
+            if (cogsAccount == null)
+            {
+                int? cogsId = await _context.TransactionTypes.AsNoTracking()
+                    .Where(t => t.Module == TransactionModule.Sales && t.IsActive && t.DefaultCogsAccountId != null)
+                    .OrderByDescending(t => t.BranchId == branchId)
+                    .Select(t => t.DefaultCogsAccountId)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (cogsId > 0)
+                    cogsAccount = await _context.GLAccounts.FirstOrDefaultAsync(a => a.Id == cogsId.Value && a.IsActive && !a.IsGroup, cancellationToken);
+            }
+
             var invAccount = await _context.GLAccounts.FirstOrDefaultAsync(a => a.Code == "110301" && a.IsActive && !a.IsGroup, cancellationToken);
+            if (invAccount == null)
+            {
+                int? invId = await _context.Warehouses.AsNoTracking()
+                    .Where(w => w.BranchId == branchId && w.IsActive && w.InventoryAccountId != null)
+                    .Select(w => w.InventoryAccountId)
+                    .FirstOrDefaultAsync(cancellationToken)
+                    ?? await _context.TransactionTypes.AsNoTracking()
+                        .Where(t => t.Module == TransactionModule.Purchase && t.IsActive && t.DefaultInventoryAccountId != null)
+                        .Select(t => t.DefaultInventoryAccountId)
+                        .FirstOrDefaultAsync(cancellationToken);
+                if (invId > 0)
+                    invAccount = await _context.GLAccounts.FirstOrDefaultAsync(a => a.Id == invId.Value && a.IsActive && !a.IsGroup, cancellationToken);
+            }
 
             if (cogsAccount == null || invAccount == null)
             {

@@ -151,6 +151,10 @@ namespace ERP.Web.Controllers
             var cheques = await _chequeService.GetCollectibleChequesAsync();
             await PopulateBankAndCashboxLookupsAsync();
             ViewBag.SelectedChequeId = id ?? 0;
+            if (id.HasValue && id.Value > 0)
+            {
+                ViewBag.SelectedCheque = await _chequeService.GetChequeDetailsAsync(id.Value);
+            }
             return View(cheques);
         }
 
@@ -252,8 +256,8 @@ namespace ERP.Web.Controllers
                 .OrderBy(a => a.Code)
                 .ToListAsync();
 
-            ViewBag.BankAccounts = accounts.Where(a => a.Code.StartsWith("110102") || (!a.Code.StartsWith("110101"))).ToList();
-            ViewBag.CashboxAccounts = accounts.Where(a => a.Code.StartsWith("110101")).ToList();
+            ViewBag.BankAccounts = accounts.Where(a => a.Code.StartsWith("120101") || a.Code.StartsWith("110102") || (!a.Code.StartsWith("120102") && !a.Code.StartsWith("110101"))).ToList();
+            ViewBag.CashboxAccounts = accounts.Where(a => a.Code.StartsWith("120102") || a.Code.StartsWith("110101")).ToList();
         }
     }
 }

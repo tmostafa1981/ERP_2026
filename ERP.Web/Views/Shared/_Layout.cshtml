@@ -367,6 +367,14 @@
                             <li><a href="@Url.Action("Index", "Documents", new { module = 3 })" class="erp-nav-link"><i class="fa-solid fa-dolly nav-icon"></i><span class="nav-text">حركات وأذون المخازن</span></a></li>
                             <li><a href="@Url.Action("Index", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-coins nav-icon"></i><span class="nav-text">متوسط التكلفة والتقييم</span></a></li>
                             <li><a href="@Url.Action("AdjustmentAuditTrail", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-clock-rotate-left nav-icon"></i><span class="nav-text">سجل تسويات التكلفة</span></a></li>
+                            @if (CurrentUserContext.HasPermission("Purchases.LandedCost.View"))
+                            {
+                                <li><a href="@Url.Action("Index", "LandedCost")" class="erp-nav-link"><i class="fa-solid fa-ship nav-icon"></i><span class="nav-text">توزيع مصاريف الاستيراد</span></a></li>
+                            }
+                            @if (CurrentUserContext.HasPermission("Purchases.LandedCost.Reports"))
+                            {
+                                <li><a href="@Url.Action("Reports", "LandedCost")" class="erp-nav-link"><i class="fa-solid fa-chart-pie nav-icon"></i><span class="nav-text">تقارير مصاريف الاستيراد</span></a></li>
+                            }
                             @if (CurrentUserContext.HasPermission("Inventory.StockTransfer.Add,Inventory.Items.Add"))
                             {
                                 <li><a href="@Url.Action("Create", "Documents", new { module = 3 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">إنشاء إذن / حركة مخزنية</span></a></li>

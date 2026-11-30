@@ -1,0 +1,426 @@
+@model List<ERP.Domain.Entities.ImportShipment>
+@inject ERP.Application.Interfaces.ISystemFormatService SystemFormat
+@using System.Globalization
+@using ERP.Domain.Entities
+@using ERP.Domain.Enums
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("تقارير شحنات ومصاريف الاستيراد", "Import Landed Cost Reports");
+    string reportType = ViewBag.ReportType ?? "ByShipment";
+    var costAdjustments = ViewBag.CostAdjustments as List<CostAdjustmentRecord> ?? new List<CostAdjustmentRecord>();
+
+    string StatusLabel(ImportShipmentStatus st) => st switch
+    {
+        ImportShipmentStatus.Draft => T("مسودة", "Draft"),
+        ImportShipmentStatus.AwaitingReceipts => T("في انتظار أذون الاستلام", "Awaiting Receipts"),
+        ImportShipmentStatus.PartiallyReceived => T("تم الاستلام جزئياً", "Partially Received"),
+        ImportShipmentStatus.FullyReceived => T("تم الاستلام بالكامل", "Fully Received"),
+        ImportShipmentStatus.ExpensesRecorded => T("تم تسجيل المصروفات", "Expenses Recorded"),
+        ImportShipmentStatus.Allocated => T("تم توزيع المصروفات", "Allocated"),
+        ImportShipmentStatus.Approved => T("تم اعتماد التوزيع", "Approved"),
+        ImportShipmentStatus.FinalSettled => T("تمت التسوية النهائية", "Final Settled"),
+        _ => st.ToString()
+    };
+
+    string StatusCss(ImportShipmentStatus st) => st switch
+    {
+        ImportShipmentStatus.Draft => "lc-status-draft",
+        ImportShipmentStatus.AwaitingReceipts => "lc-status-awaiting",
+        ImportShipmentStatus.PartiallyReceived => "lc-status-partial",
+        ImportShipmentStatus.FullyReceived => "lc-status-received",
+        ImportShipmentStatus.ExpensesRecorded => "lc-status-expenses",
+        ImportShipmentStatus.Allocated => "lc-status-allocated",
+        ImportShipmentStatus.Approved => "lc-status-approved",
+        ImportShipmentStatus.FinalSettled => "lc-status-settled",
+        _ => "lc-status-draft"
+    };
+
+    string ExpenseTypeLabel(ImportExpenseType et) => et switch
+    {
+        ImportExpenseType.OceanFreight => T("الشحن البحري", "Ocean Freight"),
+        ImportExpenseType.AirFreight => T("الشحن الجوي", "Air Freight"),
+        ImportExpenseType.Insurance => T("التأمين", "Insurance"),
+        ImportExpenseType.CustomsDuties => T("الجمارك", "Customs Duties"),
+        ImportExpenseType.CustomsClearance => T("التخليص الجمركي", "Customs Clearance"),
+        ImportExpenseType.InlandTransport => T("النقل الداخلي", "Inland Transport"),
+        ImportExpenseType.LoadingUnloading => T("التفريغ والمناولة", "Loading & Unloading"),
+        ImportExpenseType.PortFees => T("رسوم الموانئ", "Port Fees"),
+        ImportExpenseType.Inspection => T("الفحص", "Inspection"),
+        ImportExpenseType.Storage => T("التخزين", "Storage"),
+        _ => T("مصروفات أخرى", "Other Expenses")
+    };
+
+    decimal kpiTotalExpenses = Model.SelectMany(s => s.Expenses).Sum(e => e.AmountLocal + (e.IsTaxRecoverable ? 0m : e.TaxAmountLocal));
+    decimal kpiTotalCap = Model.SelectMany(s => s.Expenses).Sum(e => e.CapitalizableAmountLocal);
+    decimal kpiTotalGoods = Model.SelectMany(s => s.Allocations.Where(a => a.IsCurrent && a.IsApproved).SelectMany(a => a.Lines)).Sum(l => l.BaseTotalCostLocal);
+}
+
+<link rel="stylesheet" href="~/css/landed-cost.css" asp-append-version="true" />
+
+<div class="lc-workspace">
+    <!-- Executive Header -->
+    <div class="lc-manifest-bar">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-chart-pie text-info fs-5"></i>
+                    <h4 class="lc-manifest-title">@T("تقارير مصاريف الاستيراد والشحنات", "Import Landed Cost Reports")</h4>
+                </div>
+                <div class="lc-manifest-subtitle">
+                    @T("تقارير تحليلية شاملة للشحنات، المصاريف، التكلفة قبل وبعد التحميل، والفروق", "Comprehensive analytics for shipments, expenses, pre/post landed cost, and variances")
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap lc-no-print">
+                <button type="button" class="btn btn-outline-light btn-sm" onclick="window.print()">
+                    <i class="fa-solid fa-print me-1"></i>@T("طباعة", "Print")
+                </button>
+                <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="exportTableToCsv('landed_cost_report.csv')">
+                    <i class="fa-solid fa-file-excel me-1"></i>@T("تصدير Excel (CSV)", "Export CSV")
+                </button>
+                <a asp-action="Index" class="btn btn-light btn-sm text-dark fw-semibold">
+                    <i class="fa-solid fa-ship me-1"></i>@T("شاشة الشحنات", "Shipments List")
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- KPI Summary Strip -->
+    <div class="lc-kpi-strip">
+        <div class="lc-kpi is-ink">
+            <div>
+                <span class="lc-kpi-label">@T("عدد الشحنات المطابقة", "Matching Shipments")</span>
+                <span class="lc-kpi-val lc-num">@Model.Count</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-ship"></i></span>
+        </div>
+        <div class="lc-kpi">
+            <div>
+                <span class="lc-kpi-label">@T("قيمة البضاعة المعتمدة", "Approved Goods Value")</span>
+                <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(kpiTotalGoods)</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
+        </div>
+        <div class="lc-kpi is-brass">
+            <div>
+                <span class="lc-kpi-label">@T("إجمالي المصروفات", "Total Expenses")</span>
+                <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(kpiTotalExpenses)</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-receipt"></i></span>
+        </div>
+        <div class="lc-kpi is-teal">
+            <div>
+                <span class="lc-kpi-label">@T("المصاريف القابلة للرسملة", "Capitalizable Expenses")</span>
+                <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(kpiTotalCap)</span>
+            </div>
+            <span class="lc-kpi-icon"><i class="fa-solid fa-scale-balanced"></i></span>
+        </div>
+    </div>
+
+    <!-- Filter Form -->
+    <form method="get" asp-action="Reports" class="lc-panel lc-no-print">
+        <div class="lc-panel-body py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label small fw-semibold mb-1">@T("نوع التقرير", "Report Type")</label>
+                    <select name="reportType" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="ByShipment" selected="@(reportType == "ByShipment")">@T("1. مصاريف الاستيراد حسب الشحنة", "1. Landed Cost by Shipment")</option>
+                        <option value="ByExpenseType" selected="@(reportType == "ByExpenseType")">@T("2. المصروفات حسب النوع", "2. Expenses by Type")</option>
+                        <option value="TotalShipmentCost" selected="@(reportType == "TotalShipmentCost")">@T("3. تكلفة الشحنة الإجمالية", "3. Total Shipment Cost")</option>
+                        <option value="ItemAllocation" selected="@(reportType == "ItemAllocation")">@T("4. توزيع المصروفات على الأصناف", "4. Item Allocation Breakdown")</option>
+                        <option value="BeforeAfterCost" selected="@(reportType == "BeforeAfterCost")">@T("5. تكلفة الصنف قبل وبعد التحميل", "5. Before vs After Item Cost")</option>
+                        <option value="ActualItemCost" selected="@(reportType == "ActualItemCost")">@T("6. تكلفة الاستيراد الفعلية لكل صنف", "6. Actual Landed Cost per Item")</option>
+                        <option value="EstimatedVsActual" selected="@(reportType == "EstimatedVsActual")">@T("7. فروق المصروفات التقديرية والفعلية", "7. Estimated vs Actual Variance")</option>
+                        <option value="UnallocatedExpenses" selected="@(reportType == "UnallocatedExpenses")">@T("8. المصروفات غير الموزعة", "8. Unallocated Expenses")</option>
+                        <option value="IncompleteShipments" selected="@(reportType == "IncompleteShipments")">@T("9. الشحنات غير المكتملة", "9. Incomplete Shipments")</option>
+                        <option value="LinkedReceipts" selected="@(reportType == "LinkedReceipts")">@T("10. أذون الاستلام المرتبطة بالشحنات", "10. Linked Goods Receipts")</option>
+                        <option value="CostImpact" selected="@(reportType == "CostImpact")">@T("11. أثر تعديلات التكلفة على المخزون والمبيعات", "11. Cost Adjustment Impact")</option>
+                        <option value="VendorPayables" selected="@(reportType == "VendorPayables")">@T("12. الجهات والموردين المستحق لهم مصاريف", "12. Vendor Expense Payables")</option>
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-6">
+                    <label class="form-label small fw-semibold mb-1">@T("بحث (شحنة/إذن/أمر/صنف)", "Search (Shipment/Receipt/PO/Item)")</label>
+                    <input type="text" name="search" class="form-control form-control-sm" value="@ViewBag.Search" placeholder="@T("بحث...", "Search...")" />
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1">@T("من تاريخ", "From Date")</label>
+                    <input type="date" name="fromDate" class="form-control form-control-sm" value="@ViewBag.FromDate" />
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1">@T("إلى تاريخ", "To Date")</label>
+                    <input type="date" name="toDate" class="form-control form-control-sm" value="@ViewBag.ToDate" />
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1">@T("المخزن", "Warehouse")</label>
+                    <select name="warehouseId" class="form-select form-select-sm">
+                        <option value="">@T("الكل", "All")</option>
+                        @foreach (var w in (List<Warehouse>)ViewBag.Warehouses)
+                        {
+                            <option value="@w.Id" selected="@(ViewBag.WarehouseId != null && (int)ViewBag.WarehouseId == w.Id)">@w.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-lg-1 col-md-12">
+                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">
+                        <i class="fa-solid fa-filter me-1"></i>@T("عرض", "View")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- Report Table -->
+    <div class="lc-panel mb-0">
+        <div class="lc-table-wrap">
+            <table class="table lc-table table-hover mb-0" id="reportTable">
+                @if (reportType == "ByExpenseType")
+                {
+                    var groups = Model.SelectMany(s => s.Expenses).GroupBy(e => e.ExpenseType).ToList();
+                    <thead>
+                        <tr><th>@T("نوع المصروف", "Expense Type")</th><th class="text-center">@T("عدد البنود", "Lines")</th><th class="text-end">@T("إجمالي محلي", "Total Local")</th><th class="text-end">@T("قابل للرسملة", "Capitalizable")</th><th class="text-end">@T("مباشر غير محمل", "Direct Expense")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!groups.Any())
+                        {
+                            <tr><td colspan="5"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد بيانات مطابقة لهذا التقرير.", "No matching data for this report.")</div></div></td></tr>
+                        }
+                        @foreach (var g in groups)
+                        {
+                            <tr>
+                                <td class="fw-bold">@ExpenseTypeLabel(g.Key)</td>
+                                <td class="text-center lc-num">@g.Count()</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(g.Sum(x => x.AmountLocal + x.TaxAmountLocal))</td>
+                                <td class="text-end text-primary fw-semibold lc-num">@SystemFormat.FormatAmount(g.Sum(x => x.CapitalizableAmountLocal))</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(g.Where(x => !x.IsCapitalizable).Sum(x => x.AmountLocal))</td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "ItemAllocation" || reportType == "BeforeAfterCost" || reportType == "ActualItemCost")
+                {
+                    var rows = Model.SelectMany(s =>
+                    {
+                        var curAlloc = s.Allocations.FirstOrDefault(a => a.IsCurrent && a.IsApproved);
+                        return curAlloc == null ? Enumerable.Empty<(ImportShipment s, LandedCostAllocationLine l)>() : curAlloc.Lines.Select(l => (s, l));
+                    }).ToList();
+                    <thead>
+                        <tr><th>@T("الشحنة", "Shipment")</th><th>@T("إذن الاستلام", "Receipt")</th><th>@T("الصنف", "Item")</th><th>@T("المخزن", "Warehouse")</th><th class="text-end">@T("الكمية", "Qty")</th><th class="text-end">@T("تكلفة الوحدة قبل", "Base Unit Cost")</th><th class="text-end">@T("المحمل", "Allocated")</th><th class="text-end">@T("التكلفة النهائية", "Final Total")</th><th class="text-end">@T("تكلفة الوحدة النهائية", "Final Unit Cost")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!rows.Any())
+                        {
+                            <tr><td colspan="9"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد توزيعات معتمدة مطابقة.", "No approved allocations found.")</div></div></td></tr>
+                        }
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@row.s.Id" class="text-decoration-none">@row.s.ShipmentNumber</a></td>
+                                <td>@(row.l.ReceiptDocument?.DocumentNumber ?? "-")</td>
+                                <td class="fw-semibold">@(row.l.Item?.Code) - @(row.l.Item?.LocalizedName)</td>
+                                <td>@(row.l.Warehouse?.LocalizedName ?? "-")</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatQuantity(row.l.QuantityBase)</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatCost(row.l.BaseUnitCostLocal)</td>
+                                <td class="text-end text-primary lc-num">@SystemFormat.FormatAmount(row.l.TotalAllocatedCostLocal)</td>
+                                <td class="text-end fw-bold lc-num">@SystemFormat.FormatAmount(row.l.FinalTotalCostLocal)</td>
+                                <td class="text-end fw-bold text-success lc-num">@SystemFormat.FormatCost(row.l.FinalUnitCostLocal)</td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "EstimatedVsActual")
+                {
+                    <thead>
+                        <tr><th>@T("رقم الشحنة", "Shipment #")</th><th>@T("التاريخ", "Date")</th><th>@T("المورد", "Vendor")</th><th class="text-end">@T("التقديري", "Estimated")</th><th class="text-end">@T("الفعلي", "Actual")</th><th class="text-end">@T("الفرق (فعلي - تقديري)", "Variance (Actual - Est)")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Any())
+                        {
+                            <tr><td colspan="6"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد بيانات مطابقة.", "No matching data.")</div></div></td></tr>
+                        }
+                        @foreach (var s in Model)
+                        {
+                            decimal actual = s.Expenses.Sum(e => e.AmountLocal + (e.IsTaxRecoverable ? 0m : e.TaxAmountLocal));
+                            decimal diff = actual - s.EstimatedCost;
+                            <tr>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@s.Id" class="text-decoration-none">@s.ShipmentNumber</a></td>
+                                <td class="lc-num">@SystemFormat.FormatDate(s.ShipmentDate)</td>
+                                <td>@(s.MainVendor?.LocalizedName ?? "-")</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(s.EstimatedCost)</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(actual)</td>
+                                <td class="text-end fw-bold lc-num @(diff > 0 ? "text-danger" : "text-success")">@SystemFormat.FormatAmount(diff)</td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "UnallocatedExpenses")
+                {
+                    var unalloc = Model.Where(x => !x.Allocations.Any(a => a.IsCurrent && a.IsApproved)).SelectMany(s => s.Expenses.Select(e => (s, e))).ToList();
+                    <thead>
+                        <tr><th>@T("الشحنة", "Shipment")</th><th>@T("الوصف", "Description")</th><th>@T("النوع", "Type")</th><th class="text-end">@T("المبلغ المحلي", "Local Amount")</th><th>@T("الحالة", "Status")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!unalloc.Any())
+                        {
+                            <tr><td colspan="5"><div class="lc-empty-state"><i class="fa-solid fa-check-double"></i><div class="lc-empty-title">@T("لا توجد مصروفات غير موزعة.", "No unallocated expenses.")</div></div></td></tr>
+                        }
+                        @foreach (var item in unalloc)
+                        {
+                            <tr>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@item.s.Id" class="text-decoration-none">@item.s.ShipmentNumber</a></td>
+                                <td>@item.e.Description</td>
+                                <td>@ExpenseTypeLabel(item.e.ExpenseType)</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(item.e.AmountLocal)</td>
+                                <td><span class="lc-status-pill lc-status-partial">@T("غير موزع / غير معتمد", "Unallocated / Pending")</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "IncompleteShipments")
+                {
+                    var inc = Model.Where(x => x.Status != ImportShipmentStatus.Approved && x.Status != ImportShipmentStatus.FinalSettled).ToList();
+                    <thead>
+                        <tr><th>@T("رقم الشحنة", "Shipment #")</th><th>@T("التاريخ", "Date")</th><th>@T("المورد", "Vendor")</th><th class="text-center">@T("أذون الاستلام", "Receipts")</th><th class="text-center">@T("المصروفات", "Expenses")</th><th>@T("الحالة", "Status")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!inc.Any())
+                        {
+                            <tr><td colspan="6"><div class="lc-empty-state"><i class="fa-solid fa-check-double"></i><div class="lc-empty-title">@T("جميع الشحنات مكتملة ومعتمدة.", "All shipments are completed and approved.")</div></div></td></tr>
+                        }
+                        @foreach (var s in inc)
+                        {
+                            <tr>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@s.Id" class="text-decoration-none">@s.ShipmentNumber</a></td>
+                                <td class="lc-num">@SystemFormat.FormatDate(s.ShipmentDate)</td>
+                                <td>@(s.MainVendor?.LocalizedName ?? "-")</td>
+                                <td class="text-center lc-num">@s.Receipts.Count</td>
+                                <td class="text-center lc-num">@s.Expenses.Count</td>
+                                <td><span class="lc-status-pill @StatusCss(s.Status)">@StatusLabel(s.Status)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "LinkedReceipts")
+                {
+                    var recs = Model.SelectMany(s => s.Receipts.Select(r => (s, r))).ToList();
+                    <thead>
+                        <tr><th>@T("الشحنة", "Shipment")</th><th>@T("رقم إذن الاستلام", "Receipt #")</th><th>@T("تاريخ الإذن", "Receipt Date")</th><th>@T("المخزن", "Warehouse")</th><th>@T("الحالة", "Status")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!recs.Any())
+                        {
+                            <tr><td colspan="5"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد أذون استلام مرتبطة.", "No linked receipts found.")</div></div></td></tr>
+                        }
+                        @foreach (var item in recs)
+                        {
+                            <tr>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@item.s.Id" class="text-decoration-none">@item.s.ShipmentNumber</a></td>
+                                <td>@(item.r.ReceiptDocument?.DocumentNumber)</td>
+                                <td class="lc-num">@(item.r.ReceiptDocument != null ? SystemFormat.FormatDate(item.r.ReceiptDocument.DocumentDate) : "-")</td>
+                                <td>@(item.r.ReceiptDocument?.Warehouse?.LocalizedName ?? "-")</td>
+                                <td><span class="lc-status-pill @StatusCss(item.s.Status)">@StatusLabel(item.s.Status)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "CostImpact")
+                {
+                    <thead>
+                        <tr><th>@T("رقم الدفعة", "Batch #")</th><th>@T("إذن الاستلام", "Receipt")</th><th>@T("المستند المتأثر", "Affected Doc")</th><th>@T("الصنف", "Item")</th><th>@T("المخزن", "Warehouse")</th><th class="text-end">@T("التكلفة القديمة", "Old Cost")</th><th class="text-end">@T("التكلفة الجديدة", "New Cost")</th><th class="text-end">@T("الفرق", "Difference")</th><th class="text-center">@T("فترة مغلقة", "Closed Period")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!costAdjustments.Any())
+                        {
+                            <tr><td colspan="9"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد تسويات تكلفة مسجلة.", "No cost adjustments recorded.")</div></div></td></tr>
+                        }
+                        @foreach (var c in costAdjustments)
+                        {
+                            <tr>
+                                <td class="lc-num">@c.BatchNumber</td>
+                                <td>@(c.SourceDocumentHeader?.DocumentNumber ?? "-")</td>
+                                <td>@(c.AffectedDocumentHeader?.DocumentNumber ?? "-")</td>
+                                <td>@(c.Item?.LocalizedName ?? "-")</td>
+                                <td>@(c.Warehouse?.LocalizedName ?? "-")</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(c.OriginalTotalCost)</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(c.RecalculatedTotalCost)</td>
+                                <td class="text-end fw-bold text-danger lc-num">@SystemFormat.FormatAmount(c.CostDifference)</td>
+                                <td class="text-center">@(c.IsClosedPeriod ? T("نعم", "Yes") : T("لا", "No"))</td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else if (reportType == "VendorPayables")
+                {
+                    var vp = Model.SelectMany(s => s.Expenses.Where(x => x.VendorId.HasValue).Select(e => (s, e))).ToList();
+                    <thead>
+                        <tr><th>@T("الجهة / المورد", "Vendor")</th><th>@T("الشحنة", "Shipment")</th><th>@T("نوع المصروف", "Expense Type")</th><th>@T("رقم الفاتورة", "Invoice #")</th><th class="text-end">@T("المبلغ الأصلي", "Foreign Amt")</th><th>@T("العملة", "Currency")</th><th class="text-end">@T("المبلغ المحلي ش. الضريبة", "Local Incl. Tax")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!vp.Any())
+                        {
+                            <tr><td colspan="7"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد مستحقات موردين مسجلة.", "No vendor payables found.")</div></div></td></tr>
+                        }
+                        @foreach (var item in vp)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@(item.e.Vendor?.LocalizedName ?? "-")</td>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@item.s.Id" class="text-decoration-none">@item.s.ShipmentNumber</a></td>
+                                <td>@ExpenseTypeLabel(item.e.ExpenseType)</td>
+                                <td>@(item.e.InvoiceNumber ?? item.e.LinkedVendorInvoice?.DocumentNumber ?? "-")</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(item.e.AmountForeign + item.e.TaxAmountForeign)</td>
+                                <td>@(item.e.Currency?.Code ?? "EGP")</td>
+                                <td class="text-end fw-bold lc-num">@SystemFormat.FormatAmount(item.e.AmountLocal + item.e.TaxAmountLocal)</td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                else
+                {
+                    <thead>
+                        <tr><th>@T("رقم الشحنة", "Shipment #")</th><th>@T("التاريخ", "Date")</th><th>@T("المورد الرئيسي", "Main Vendor")</th><th class="text-center">@T("الأذون", "Receipts")</th><th class="text-end">@T("قيمة البضاعة", "Goods Value")</th><th class="text-end">@T("المصاريف المحملة", "Allocated Costs")</th><th class="text-end">@T("إجمالي تكلفة الشحنة", "Total Landed Cost")</th><th>@T("الحالة", "Status")</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Any())
+                        {
+                            <tr><td colspan="8"><div class="lc-empty-state"><i class="fa-solid fa-folder-open"></i><div class="lc-empty-title">@T("لا توجد شحنات مطابقة.", "No matching shipments.")</div></div></td></tr>
+                        }
+                        @foreach (var s in Model)
+                        {
+                            var curAlloc = s.Allocations.FirstOrDefault(a => a.IsCurrent && a.IsApproved);
+                            decimal goodsVal = curAlloc?.Lines.Sum(l => l.BaseTotalCostLocal) ?? 0m;
+                            decimal allocVal = curAlloc?.TotalAllocatedLocal ?? s.Expenses.Sum(e => e.CapitalizableAmountLocal);
+                            <tr>
+                                <td class="fw-bold"><a asp-action="Manage" asp-route-id="@s.Id" class="text-decoration-none text-primary">@s.ShipmentNumber</a></td>
+                                <td class="lc-num">@SystemFormat.FormatDate(s.ShipmentDate)</td>
+                                <td>@(s.MainVendor?.LocalizedName ?? "-")</td>
+                                <td class="text-center lc-num">@s.Receipts.Count</td>
+                                <td class="text-end lc-num">@SystemFormat.FormatAmount(goodsVal)</td>
+                                <td class="text-end text-primary lc-num">@SystemFormat.FormatAmount(allocVal)</td>
+                                <td class="text-end fw-bold text-success lc-num">@SystemFormat.FormatAmount(goodsVal + allocVal)</td>
+                                <td><span class="lc-status-pill @StatusCss(s.Status)">@StatusLabel(s.Status)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function exportTableToCsv(filename) {
+        const rows = document.querySelectorAll('#reportTable tr');
+        const csv = [];
+        for (const row of rows) {
+            const cols = row.querySelectorAll('th, td');
+            const rowData = Array.from(cols).map(c => `"${(c.innerText || '').replace(/"/g, '""').trim()}"`);
+            csv.push(rowData.join(','));
+        }
+        const blob = new Blob(["\uFEFF" + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+    }
+</script>
+}

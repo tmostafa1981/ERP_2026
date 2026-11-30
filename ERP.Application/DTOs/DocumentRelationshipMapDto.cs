@@ -33,6 +33,7 @@ namespace ERP.Application.DTOs
         public int StageColumn { get; set; }
         public bool IsCurrent { get; set; }
         public bool CanView { get; set; }
+        public string? CustomUrl { get; set; }
     }
 
     public class DocumentRelationshipEdgeDto

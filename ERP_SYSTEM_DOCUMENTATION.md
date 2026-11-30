@@ -205,3 +205,48 @@ window.ErpTxNav?.registerDirtyGuard({
   - تغطي السيناريوهات الـ 15 المطلوبة (التنقل الكامل، البحث، العزل، الصلاحيات، التعديلات غير المحفوظة، التحقق من صغر حجم استجابة الـ API وعدم تحميل القائمة الكاملة، والتزامن).
   - لتشغيلها أمام نسخة تعمل من التطبيق:
     `dotnet test ERP.Tests.E2E/ERP.Tests.E2E.csproj` (مع ضبط `ERP_BASE_URL`, `ERP_TEST_USER`, `ERP_TEST_PASS`).
+
+
+---
+
+## Import Landed Cost Allocation Module
+### (وحدة توزيع مصاريف الاستيراد على الشحنات وأذون الاستلام المعتمدة)
+
+### 1. مفهوم الشحنة (Import Shipment)
+- تمثل الشحنة (`ImportShipment`) ملف استيراد متكامل برقم فريد على مستوى الفرع (`IMP-YYYY-XXXX`)، يمكن ربطه بـ:
+  - أمر شراء واحد أو أكثر (`ImportShipmentPurchaseOrder`).
+  - إذن استلام معتمد واحد أو أكثر (`ImportShipmentReceipt`) مع منع تكرار ربط نفس الإذن بنفس الشحنة ومنع ربط أذون فروع أخرى.
+  - مصروفات استيراد متعددة العملات والموردين (`ImportShipmentExpense`).
+  - إصدارات توزيع متتابعة (`LandedCostAllocation` + `LandedCostAllocationLine` + `LandedCostAllocationDetail`).
+
+### 2. المصروفات القابلة للرسملة وغير القابلة للرسملة والضرائب
+- **المصروف القابل للرسملة (`IsCapitalizable = true`)**: يُحمّل على تكلفة أصناف أذون الاستلام المرتبطة (مثل الشحن البحري/الجوي، التأمين، الجمارك، التخليص، النقل الداخلي، التفريغ والمناولة، رسوم الموانئ).
+- **المصروف المباشر (`IsCapitalizable = false`)**: لا يدخل في تكلفة المخزون.
+- **الضريبة**: الضريبة القابلة للاسترداد (`IsTaxRecoverable = true`) لا تدخل في تكلفة المخزون، بينما الضريبة غير القابلة للاسترداد تُضاف للوعاء القابل للرسملة.
+- **أسعار الصرف**: يتم جلب آخر سعر صرف متاح في أو قبل تاريخ مستند المصروف عبر `ICurrencyRateService.ResolveExchangeRateAsync`.
+
+### 3. طرق توزيع المصروفات
+يدعم النظام 7 طرق توزيع مستقلة لكل بند مصروف:
+1. حسب قيمة الصنف (`ByValue`)
+2. حسب الكمية (`ByQuantity`)
+3. حسب الوزن (`ByWeight` — باستخدام `Item.Weight`)
+4. حسب الحجم (`ByVolume` — باستخدام `Item.Volume`)
+5. بالتساوي على الأصناف (`EquallyByItems`)
+6. بالتساوي على وحدات الكمية (`EquallyByUnits`)
+7. توزيع يدوي (`Manual`) مع التحقق من تطابق إجمالي التوزيع مع قيمة المصروف ومعالجة فروق التقريب في آخر بند.
+
+### 4. آلية تحديث التكلفة وإعادة حساب متوسط التكلفة المتحرك (Idempotent)
+- تُحفظ التكلفة الأساسية للسطر في `DocumentLine.BaseTotalCost` و`BaseUnitCost`.
+- عند الاعتماد أو إعادة التوزيع: `FinalTotalCost = BaseTotalCost + TotalAllocatedCostLocal` (لا يتم الجمع التراكمي أبداً).
+- يتم استدعاء `IInventoryCostingService.RecalculateCostsAfterPurchaseModificationAsync` لإعادة حساب `ItemCostHistories` و`ItemWarehouseCosts` بالترتيب الزمني، وتحديث تكلفة البضاعة المباعة (`CostAdjustmentRecords`) للكميات التي تم بيعها بالفعل.
+
+### 5. المعالجة المحاسبية والفترات المغلقة وكشف حساب المورد
+- عند ربط فاتورة مصروف موجودة (`LinkedVendorInvoiceId`)، لا يتم إنشاء قيد مورد جديد لمنع تكرار المديونية.
+- عند تسجيل مصروف مباشر من الشحنة على مورد، يتم إنشاء قيد إثبات المديونية مرة واحدة (`JournalEntryHeaderId`).
+- يتم إنشاء قيد رسملة لصافي فرق التكلفة (`NetAllocationDeltaLocal`) بين حـ/ المخزون (`110301`) وحـ/ وسيط المصروف.
+- في حال وقوع إذن الاستلام في فترة مالية مغلقة، لا تُعدل قيود الفترة المغلقة؛ بل تُسجل قيود التسوية في أول فترة مالية مفتوحة عبر `IFiscalPeriodService.ValidateDatePeriodAsync`.
+
+### 6. الشاشات والتقارير والصلاحيات والاختبارات
+- **الشاشات**: `/LandedCost/Index`، `/LandedCost/Manage`، `/LandedCost/Reports` (تغطي التقارير الـ 12 المطلوبة مع الطباعة والتصدير CSV/Excel).
+- **الصلاحيات**: 11 صلاحية تحت `Purchases.LandedCost.*` في `SeedData.Permissions.cs`.
+- **الاختبارات**: اختبارات Playwright .NET في `ERP.Tests.E2E/LandedCostE2ETests.cs` (وضع Headed).

@@ -61,6 +61,7 @@ namespace ERP.Infrastructure.Services
                 "itemgroup" or "itemcategory" => await SearchItemGroupsAsync(query, page, pageSize, request.Filters, cancellationToken),
                 "unit" => await SearchUnitsAsync(query, page, pageSize, request.Filters, cancellationToken),
                 "bank" => await SearchBanksAsync(query, page, pageSize, request.Filters, cancellationToken),
+                "cheque" => await SearchChequesAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
                 _ => new LookupPagedResult<LookupResultDto> { Page = page, PageSize = pageSize }
             };
         }
@@ -836,6 +837,45 @@ namespace ERP.Infrastructure.Services
                 else if (Enum.TryParse<AccountCategory>(catVal, true, out var parsedCat))
                 {
                     q = q.Where(a => a.AccountCategory == parsedCat);
+                }
+            }
+
+            if (filters != null && filters.TryGetValue("subLedgerType", out var slVal) && !string.IsNullOrWhiteSpace(slVal))
+            {
+                if (int.TryParse(slVal, out var slInt) && Enum.IsDefined(typeof(SubLedgerType), slInt))
+                {
+                    var slEnum = (SubLedgerType)slInt;
+                    q = q.Where(a => a.SubLedgerType == slEnum);
+                }
+                else if (Enum.TryParse<SubLedgerType>(slVal, true, out var parsedSl))
+                {
+                    q = q.Where(a => a.SubLedgerType == parsedSl);
+                }
+            }
+
+            if (filters != null && filters.TryGetValue("codePrefix", out var prefixVal) && !string.IsNullOrWhiteSpace(prefixVal))
+            {
+                var prefixes = prefixVal.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (prefixes.Length == 1)
+                {
+                    var p0 = prefixes[0];
+                    q = q.Where(a => a.Code.StartsWith(p0));
+                }
+                else if (prefixes.Length >= 2)
+                {
+                    var p0 = prefixes[0];
+                    var p1 = prefixes[1];
+                    q = q.Where(a => a.Code.StartsWith(p0) || a.Code.StartsWith(p1));
+                }
+            }
+
+            if (filters != null && filters.TryGetValue("excludeCodePrefix", out var exPrefixVal) && !string.IsNullOrWhiteSpace(exPrefixVal))
+            {
+                var exPrefixes = exPrefixVal.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                foreach (var ep in exPrefixes)
+                {
+                    var prefix = ep;
+                    q = q.Where(a => !a.Code.StartsWith(prefix));
                 }
             }
 
@@ -1666,6 +1706,84 @@ namespace ERP.Infrastructure.Services
                     BadgeColor = "primary"
                 })
                 .ToListAsync(cancellationToken);
+
+            return new LookupPagedResult<LookupResultDto>
+            {
+                Items = items,
+                TotalCount = total,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        private async Task<LookupPagedResult<LookupResultDto>> SearchChequesAsync(
+            string? query, int page, int pageSize, Dictionary<string, string>? filters, int? branchId, CancellationToken cancellationToken)
+        {
+            var q = _context.Cheques
+                .AsNoTracking()
+                .Include(c => c.Customer)
+                .Include(c => c.Bank)
+                .Include(c => c.Currency)
+                .Include(c => c.VoucherHeader)
+                .AsQueryable();
+
+            if (branchId.HasValue && branchId.Value > 0)
+            {
+                q = q.Where(c => c.BranchId == branchId.Value);
+            }
+
+            if (filters != null && filters.TryGetValue("collectibleOnly", out var colVal) && colVal == "true")
+            {
+                q = q.Where(c => c.RemainingAmountForeign > 0 &&
+                    (c.Status == ChequeStatus.InPortfolio ||
+                     c.Status == ChequeStatus.Deposited ||
+                     c.Status == ChequeStatus.PartiallyCollected));
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var term in terms)
+                {
+                    string t = term.Trim();
+                    q = q.Where(c =>
+                        c.ChequeNumber.Contains(t) ||
+                        (c.DrawerName != null && c.DrawerName.Contains(t)) ||
+                        (c.BankName != null && c.BankName.Contains(t)) ||
+                        (c.VoucherHeader != null && c.VoucherHeader.VoucherNumber.Contains(t)) ||
+                        (c.Customer != null && (c.Customer.Code.Contains(t) || c.Customer.NameAr.Contains(t) || c.Customer.NameEn.Contains(t))));
+                }
+            }
+
+            int total = await q.CountAsync(cancellationToken);
+            var list = await q
+                .OrderBy(c => c.DueDate)
+                .ThenByDescending(c => c.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            var items = list.Select(c => new LookupResultDto
+            {
+                Id = c.Id,
+                Code = c.ChequeNumber,
+                NameAr = c.Customer != null ? $"{c.Customer.Code} - {c.Customer.NameAr}" : (c.DrawerName ?? c.ChequeNumber),
+                NameEn = c.Customer != null ? $"{c.Customer.Code} - {c.Customer.NameEn}" : (c.DrawerName ?? c.ChequeNumber),
+                SubTitle = $"متبقي: {c.RemainingAmountForeign:N2} {c.Currency?.Code ?? "EGP"} | استحقاق: {c.DueDate:yyyy-MM-dd}",
+                BadgeText = ChequeService.GetStatusTextAr(c.Status),
+                BadgeColor = c.Status == ChequeStatus.FullyCollected ? "success" : (c.Status == ChequeStatus.PartiallyCollected ? "warning" : "primary"),
+                ExtraData = new
+                {
+                    chequeNumber = c.ChequeNumber,
+                    originalAmountForeign = c.OriginalAmountForeign,
+                    collectedAmountForeign = c.CollectedAmountForeign,
+                    remainingAmountForeign = c.RemainingAmountForeign,
+                    currencyCode = c.Currency?.Code ?? "EGP",
+                    status = (int)c.Status,
+                    statusText = ChequeService.GetStatusTextAr(c.Status),
+                    dueDate = c.DueDate.ToString("yyyy-MM-dd")
+                }
+            }).ToList();
 
             return new LookupPagedResult<LookupResultDto>
             {

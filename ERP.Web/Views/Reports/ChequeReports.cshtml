@@ -68,13 +68,13 @@
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold mb-1">البنك</label>
-                    <select name="bankId" class="form-select form-select-sm">
-                        <option value="">-- الكل --</option>
-                        @foreach (var b in banks)
-                        {
-                            <option value="@b.Id" selected="@(Model.BankId == b.Id)">@b.LocalizedName</option>
-                        }
-                    </select>
+                    <input type="hidden" name="bankId" id="repBankId" value="@Model.BankId" />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="repBankText" class="form-control" readonly placeholder="الكل..."
+                               value="@(Model.BankId.HasValue ? banks.FirstOrDefault(b => b.Id == Model.BankId)?.LocalizedName : "")" />
+                        <button type="button" id="btnRepBankLookup" class="btn btn-outline-primary">...</button>
+                        <button type="button" id="btnClearRepBank" class="btn btn-outline-secondary">×</button>
+                    </div>
                 </div>
                 <div class="col-md-1">
                     <label class="form-label small fw-bold mb-1">من</label>
@@ -92,12 +92,12 @@
                 {
                     <div class="col-md-4 mt-2">
                         <label class="form-label small fw-bold mb-1">اختر الشيك</label>
-                        <select name="chequeId" class="form-select form-select-sm" onchange="this.form.submit()">
-                            @foreach (var chq in chequesForHistory)
-                            {
-                                <option value="@chq.Id" selected="@(Model.ChequeId == chq.Id)">@chq.ChequeNumber - @chq.OriginalAmountForeign.ToString("N2")</option>
-                            }
-                        </select>
+                        <input type="hidden" name="chequeId" id="repChequeId" value="@Model.ChequeId" />
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="repChequeText" class="form-control" readonly placeholder="اختر شيك..."
+                                   value="@(Model.ChequeId.HasValue ? chequesForHistory.FirstOrDefault(c => c.Id == Model.ChequeId)?.ChequeNumber : "")" />
+                            <button type="button" id="btnRepChequeLookup" class="btn btn-outline-primary">...</button>
+                        </div>
                     </div>
                 }
             </div>
@@ -209,3 +209,29 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        $('#btnRepBankLookup').click(function () {
+            ErpLookup.openModal({
+                type: 'bank',
+                onSelect: function (item) {
+                    $('#repBankId').val(item.id);
+                    $('#repBankText').val(`${item.code} - ${item.nameAr || item.nameEn}`);
+                }
+            });
+        });
+        $('#btnClearRepBank').click(() => { $('#repBankId, #repBankText').val(''); });
+
+        $('#btnRepChequeLookup').click(function () {
+            ErpLookup.openModal({
+                type: 'cheque',
+                onSelect: function (item) {
+                    $('#repChequeId').val(item.id);
+                    $('#repChequeText').val(item.code);
+                    $('form').submit();
+                }
+            });
+        });
+    </script>
+}

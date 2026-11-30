@@ -330,6 +330,19 @@ namespace ERP.Infrastructure.Data
                 ("Purchases.ReceiptTracking.Print", "Purchases", "ReceiptTracking", "Print", "طباعة متابعة الفواتير واستلام المخزون", "Print Purchase Receipt Tracking", "متابعة الفواتير واستلام المخزون", 253),
                 ("Purchases.ReceiptTracking.Export", "Purchases", "ReceiptTracking", "Export", "تصدير متابعة الفواتير واستلام المخزون", "Export Purchase Receipt Tracking", "متابعة الفواتير واستلام المخزون", 254),
 
+                // ── Import Landed Cost Allocation ────────────────────────────────────────────
+                ("Purchases.LandedCost.View", "Purchases", "LandedCost", "View", "عرض شحنات الاستيراد", "View Import Shipments", "عرض شحنات وتوزيع مصاريف الاستيراد", 255),
+                ("Purchases.LandedCost.Add", "Purchases", "LandedCost", "Add", "إنشاء شحنة استيراد", "Create Import Shipment", "إنشاء شحنة استيراد جديدة", 256),
+                ("Purchases.LandedCost.Edit", "Purchases", "LandedCost", "Edit", "تعديل شحنة استيراد", "Edit Import Shipment", "تعديل بيانات الشحنة وربط الأذون", 257),
+                ("Purchases.LandedCost.AddExpense", "Purchases", "LandedCost", "AddExpense", "إضافة مصروفات استيراد", "Add Import Expenses", "إضافة مصروفات الشحنة", 258),
+                ("Purchases.LandedCost.EditExpense", "Purchases", "LandedCost", "EditExpense", "تعديل مصروفات استيراد", "Edit Import Expenses", "تعديل أو حذف مصروفات الشحنة", 259),
+                ("Purchases.LandedCost.Allocate", "Purchases", "LandedCost", "Allocate", "توزيع مصروفات الاستيراد", "Allocate Landed Costs", "حساب ومعاينة وتعديل توزيع المصروفات", 260),
+                ("Purchases.LandedCost.Approve", "Purchases", "LandedCost", "Approve", "اعتماد توزيع مصاريف الاستيراد", "Approve Landed Cost Allocation", "اعتماد توزيع المصروفات وترحيل التكلفة", 261),
+                ("Purchases.LandedCost.Reallocate", "Purchases", "LandedCost", "Reallocate", "إعادة توزيع مصاريف الاستيراد بعد الاعتماد", "Reallocate Landed Costs", "تعديل وإعادة توزيع المصروفات بعد الاعتماد", 262),
+                ("Purchases.LandedCost.ViewCostComparison", "Purchases", "LandedCost", "ViewCostComparison", "عرض التكلفة قبل وبعد التحميل", "View Before/After Cost", "عرض مقارنة تكلفة الصنف قبل وبعد التحميل", 263),
+                ("Purchases.LandedCost.Reports", "Purchases", "LandedCost", "Reports", "عرض تقارير شحنات ومصاريف الاستيراد", "View Landed Cost Reports", "تقارير مصاريف الاستيراد والشحنات", 264),
+                ("Purchases.LandedCost.Print", "Purchases", "LandedCost", "Print", "طباعة وتصدير تقارير الاستيراد", "Print & Export Landed Cost", "طباعة وتصدير شاشات وتقارير الاستيراد", 265),
+
                 // ── Inventory Reports & Features ──────────────────────────────────────────────
                 ("Inventory.InventoryReportsCatalog.View", "Inventory", "InventoryReportsCatalog", "View", "عرض فهرس تقارير المخازن", "View Inventory Reports Catalog", "فهرس تقارير المخازن", 260),
                 ("Inventory.StockBalances.View", "Inventory", "StockBalances", "View", "عرض أرصدة وحركة المخزون", "View Stock Balances", "رصيد المخزون وحركة المخازن", 261),

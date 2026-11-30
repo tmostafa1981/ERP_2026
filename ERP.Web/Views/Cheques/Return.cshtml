@@ -1,7 +1,6 @@
 @model ERP.Application.DTOs.ChequeDetailsDto
 @{
     ViewData["Title"] = $"تسجيل مرتجع شيك رقم {Model.ChequeNumber}";
-    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new List<ERP.Domain.Entities.Bank>();
     var returnableCollections = Model.Collections.Where(c => c.ReturnableAmountForeign > 0).ToList();
 }
 
@@ -28,13 +27,12 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold small">البنك</label>
-                    <select id="bankId" class="form-select form-select-sm">
-                        <option value="">-- اختر البنك --</option>
-                        @foreach (var b in banks)
-                        {
-                            <option value="@b.Id" selected="@(b.Id == Model.BankId ? "selected" : null)">@b.Code - @b.LocalizedName</option>
-                        }
-                    </select>
+                    <input type="hidden" id="bankId" value="@(Model.BankId?.ToString() ?? "")" />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="bankSearchInput" class="form-control" autocomplete="off" placeholder="ابحث عن البنك..." value="@Model.BankName" />
+                        <button type="button" id="btnBankLookup" class="btn btn-outline-primary"><i class="fa-solid fa-magnifying-glass"></i> ...</button>
+                        <button type="button" id="btnClearBank" class="btn btn-outline-secondary"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold small">عملية التحصيل المرتبطة (إن كان المرتجع لمبلغ محصل)</label>
@@ -84,6 +82,18 @@
                 $('#chequeCollectionId').prop('selectedIndex', 1);
             }
         });
+
+        $('#btnBankLookup').click(function () {
+            ErpLookup.openModal({
+                type: 'bank',
+                initialQuery: $('#bankSearchInput').val(),
+                onSelect: function (item) {
+                    $('#bankId').val(item.id);
+                    $('#bankSearchInput').val(`${item.code} - ${item.nameAr || item.nameEn}`);
+                }
+            });
+        });
+        $('#btnClearBank').click(() => { $('#bankId').val(''); $('#bankSearchInput').val(''); });
 
         $('#chequeCollectionId').change(function () {
             const maxVal = parseFloat($('#chequeCollectionId option:selected').data('max')) || 0;

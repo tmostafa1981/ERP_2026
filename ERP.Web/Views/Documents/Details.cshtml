@@ -164,16 +164,34 @@
                 <div class="card-body p-3 d-flex justify-content-between align-items-center">
                     <div>
                         <div class="small text-muted">القيد المحاسبي</div>
-                        <div class="fw-bold fs-6 mt-1">
+                        <div class="fw-bold fs-6 mt-1 d-flex flex-column gap-1">
                             @if (Model.JournalEntryHeaderId.HasValue)
                             {
-                                <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@Model.JournalEntryHeaderId.Value" class="badge bg-success text-decoration-none" target="_blank">
-                                    <i class="fa-solid fa-link me-1"></i>قيد رقم @Model.JournalEntryNumber
+                                <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@Model.JournalEntryHeaderId.Value" class="badge bg-success text-decoration-none text-start" target="_blank">
+                                    <i class="fa-solid fa-link me-1"></i>قيد المستند: @Model.JournalEntryNumber
                                 </a>
                             }
                             else
                             {
                                 <span class="badge bg-light text-muted border">لا يوجد قيد</span>
+                            }
+                            @if (ViewBag.LinkedShipments is List<ERP.Application.DTOs.LandedCost.LinkedShipmentCostInfoDto> topShipments && topShipments.Any())
+                            {
+                                foreach (var ls in topShipments)
+                                {
+                                    if (ls.JournalEntryId.HasValue)
+                                    {
+                                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@ls.JournalEntryId.Value" class="badge bg-primary text-decoration-none text-start" target="_blank" title="قيد توزيع مصاريف الاستيراد للشحنة @ls.ShipmentNumber">
+                                            <i class="fa-solid fa-ship me-1"></i>قيد مصاريف الشحنة: @ls.JournalEntryNumber
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a href="/LandedCost/Manage/@ls.ShipmentId" class="badge bg-info text-dark text-decoration-none text-start" target="_blank">
+                                            <i class="fa-solid fa-ship me-1"></i>شحنة: @ls.ShipmentNumber (قيد التجهيز)
+                                        </a>
+                                    }
+                                }
                             }
                         </div>
                     </div>
@@ -243,9 +261,19 @@
     </div>
 
     <!-- Lines Details -->
+    @{
+        int totalDocumentSerials = Model.Lines.Sum(l => l.SerialNumbers?.Count ?? 0);
+    }
     <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
+        <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h6 class="mb-0 fw-bold text-dark"><i class="fa-solid fa-list-check text-primary me-2"></i>الأصناف والبنود (@Model.Lines.Count)</h6>
+            @if (totalDocumentSerials > 0)
+            {
+                <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" id="btnViewAllDocSerials" onclick="window.ErpSerialsModal && window.ErpSerialsModal.openAll()">
+                    <i class="fa-solid fa-barcode me-1"></i> عرض كل سيريالات المستند
+                    <span class="badge bg-dark ms-1">@totalDocumentSerials</span>
+                </button>
+            }
         </div>
         <div class="card-body p-0 table-responsive">
             <table class="table table-hover table-bordered mb-0 align-middle">
@@ -278,14 +306,29 @@
                             <td class="text-center fw-bold">@line.LineNumber</td>
                             <td class="font-monospace fw-semibold text-primary">@line.ItemCode</td>
                             <td class="fw-bold">
-                                @line.ItemName
+                                <div>@line.ItemName</div>
                                 @if (line.SerialNumbers.Any())
                                 {
-                                    <div class="mt-1 d-flex flex-wrap gap-1">
-                                        @foreach (var sn in line.SerialNumbers)
-                                        {
-                                            <span class="badge bg-dark font-monospace" style="font-size: 0.75rem;"><i class="fa-solid fa-barcode me-1"></i>@sn</span>
-                                        }
+                                    <div class="mt-1 d-flex flex-wrap align-items-center gap-2">
+                                        <button type="button"
+                                                class="btn btn-outline-dark btn-sm py-0 px-2 btn-view-line-serials"
+                                                style="font-size: 0.75rem;"
+                                                data-line-number="@line.LineNumber"
+                                                onclick="window.ErpSerialsModal && window.ErpSerialsModal.openLine(@line.LineNumber)">
+                                            <i class="fa-solid fa-barcode me-1"></i>
+                                            عرض السيريالات
+                                            <span class="badge bg-dark ms-1">@line.SerialNumbers.Count</span>
+                                        </button>
+                                        <span class="text-muted font-monospace" style="font-size: 0.72rem;" dir="ltr">
+                                            @if (line.SerialNumbers.Count == 1)
+                                            {
+                                                @line.SerialNumbers[0]
+                                            }
+                                            else
+                                            {
+                                                @($"{line.SerialNumbers.First()} .. {line.SerialNumbers.Last()}")
+                                            }
+                                        </span>
                                     </div>
                                 }
                             </td>
@@ -487,6 +530,67 @@
             </div>
         </div>
     }
+
+    @if (ViewBag.LinkedShipments is List<ERP.Application.DTOs.LandedCost.LinkedShipmentCostInfoDto> bottomShipments && bottomShipments.Any(s => s.JournalEntryId.HasValue && s.JournalLines.Any()))
+    {
+        foreach (var ls in bottomShipments.Where(s => s.JournalEntryId.HasValue && s.JournalLines.Any()))
+        {
+            <div class="card shadow-sm border-0 mb-4 border-top border-3 border-primary">
+                <div class="card-header bg-primary text-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h6 class="mb-0 fw-bold">
+                        <i class="fa-solid fa-ship me-2"></i>قيد توزيع مصاريف الاستيراد المرتبط بالشحنة (@ls.ShipmentNumber / @ls.AllocationNumber — @ls.JournalEntryNumber)
+                    </h6>
+                    <div class="d-flex gap-2">
+                        <a href="/LandedCost/Manage/@ls.ShipmentId" class="btn btn-light btn-sm py-0 px-2 fw-semibold" style="font-size: 0.8rem;" target="_blank">
+                            <i class="fa-solid fa-anchor me-1"></i>فتح ملف الشحنة
+                        </a>
+                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@ls.JournalEntryId.Value" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size: 0.8rem;" target="_blank">
+                            <i class="fa-solid fa-arrow-up-right-from-square me-1"></i>فتح صفحة القيد كاملة
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 text-center small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 50px;">#</th>
+                                    <th style="width: 140px;">كود الحساب</th>
+                                    <th class="text-start">اسم الحساب</th>
+                                    <th style="width: 130px;" class="text-end">مدين (محلي)</th>
+                                    <th style="width: 130px;" class="text-end">دائن (محلي)</th>
+                                    <th style="width: 90px;">العملة</th>
+                                    <th class="text-start">البيان</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var jl in ls.JournalLines)
+                                {
+                                    <tr>
+                                        <td class="text-muted fw-bold">@jl.LineNumber</td>
+                                        <td class="font-monospace fw-bold text-primary">@jl.AccountCode</td>
+                                        <td class="text-start fw-semibold">@jl.AccountName</td>
+                                        <td class="text-end font-monospace text-success fw-semibold">@(jl.DebitLocal > 0 ? jl.DebitLocal.ToString("N2") : "-")</td>
+                                        <td class="text-end font-monospace text-danger fw-semibold">@(jl.CreditLocal > 0 ? jl.CreditLocal.ToString("N2") : "-")</td>
+                                        <td><span class="badge bg-light text-dark border">@jl.CurrencyCode</span></td>
+                                        <td class="text-start text-muted">@jl.Description</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td colspan="3" class="text-start ps-3">إجمالي قيد مصاريف الشحنة:</td>
+                                    <td class="text-end font-monospace text-success fs-6">@ls.JournalLines.Sum(l => l.DebitLocal).ToString("N2")</td>
+                                    <td class="text-end font-monospace text-danger fs-6">@ls.JournalLines.Sum(l => l.CreditLocal).ToString("N2")</td>
+                                    <td colspan="2"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    }
 </div>
 
 @if (ViewBag.CanQuickFullReturn == true)
@@ -570,7 +674,84 @@
 
 @Html.AntiForgeryToken()
 
+<!-- Interactive Serials Viewer Modal -->
+<div class="modal fade" id="lineSerialsModal" tabindex="-1" aria-labelledby="lineSerialsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-dark text-white py-2">
+                <h6 class="modal-title fw-bold d-flex align-items-center gap-2" id="lineSerialsModalLabel">
+                    <i class="fa-solid fa-barcode"></i>
+                    <span id="serialsModalTitle">السيريالات</span>
+                    <span class="badge bg-primary" id="serialsModalTotalBadge">0</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="row g-2 align-items-center mb-3">
+                    <div class="col-md-6">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                            <input type="text" id="serialsModalSearch" class="form-control font-monospace" placeholder="ابحث برقم السيريال أو الصنف..." autocomplete="off" />
+                            <button type="button" class="btn btn-outline-secondary" id="btnClearSerialSearch" title="مسح البحث">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-flex flex-wrap justify-content-md-end gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnCopySerials">
+                            <i class="fa-regular fa-copy me-1"></i> نسخ الكل
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="btnExportSerialsCsv">
+                            <i class="fa-solid fa-file-excel me-1"></i> تصدير Excel
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPrintSerials">
+                            <i class="fa-solid fa-print me-1"></i> طباعة القائمة
+                        </button>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                    <span id="serialsModalFilterInfo"></span>
+                    <span id="serialsCopyFeedback" class="text-success fw-bold d-none"><i class="fa-solid fa-check me-1"></i> تم النسخ إلى الحافظة</span>
+                </div>
+
+                <div class="table-responsive border rounded" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-sm table-striped table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 55px;" class="text-center">#</th>
+                                <th id="serialsModalItemCol" class="d-none">الصنف</th>
+                                <th>رقم السيريال (Serial Number)</th>
+                                <th style="width: 70px;" class="text-center">نسخ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="serialsModalTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
+    <script>
+        window._docNumberForSerials = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DocumentNumber));
+        window._docLinesSerialsData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+            Model.Lines
+                .Where(l => l.SerialNumbers != null && l.SerialNumbers.Any())
+                .Select(l => new
+                {
+                    lineNumber = l.LineNumber,
+                    itemCode = l.ItemCode,
+                    itemName = l.ItemName,
+                    serials = l.SerialNumbers
+                })
+        ));
+    </script>
+    <script src="~/js/document-serials-modal.js" asp-append-version="true"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;

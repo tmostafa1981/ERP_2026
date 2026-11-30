@@ -53,7 +53,11 @@ namespace ERP.Tests.Unit
             _userMock.Setup(u => u.BranchId).Returns(1);
             _userMock.Setup(u => u.HasAllBranches).Returns(false);
 
-            _db = new ErpDbContext(options, _userMock.Object);
+            var dbUserMock = new Mock<ICurrentUserService>();
+            dbUserMock.Setup(u => u.BranchId).Returns(1);
+            dbUserMock.Setup(u => u.IsSuperAdmin).Returns(false);
+
+            _db = new ErpDbContext(options, dbUserMock.Object);
             _auditMock = new Mock<IAuditService>();
             _codeSeqMock = new Mock<ICodeSequenceService>();
             _codeSeqMock.Setup(c => c.GetNextCodeAsync(It.IsAny<string>(), It.IsAny<int?>()))

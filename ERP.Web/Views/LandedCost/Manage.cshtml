@@ -1,0 +1,1365 @@
+@model ERP.Application.DTOs.LandedCost.ImportShipmentDto
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUser
+@inject ERP.Application.Interfaces.ISystemFormatService SystemFormat
+@using System.Globalization
+@using ERP.Domain.Enums
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+
+    ViewData["Title"] = Model.Id > 0
+        ? T($"ملف الشحنة {Model.ShipmentNumber}", $"Shipment {Model.ShipmentNumber}")
+        : T("شحنة استيراد جديدة", "New Import Shipment");
+
+    bool isNew = Model.Id <= 0;
+    bool hasApproved = Model.Allocations.Any(a => a.IsApproved);
+    decimal totalGoodsBase = Model.Receipts.Sum(r => r.OriginalGoodsValueLocal);
+    decimal totalCapExpenses = Model.Expenses.Sum(e => e.CapitalizableAmountLocal);
+    decimal totalAllExpenses = Model.Expenses.Sum(e => e.AmountLocal + (e.IsTaxRecoverable ? 0m : e.TaxAmountLocal));
+
+    string StatusLabel(ImportShipmentStatus st) => st switch
+    {
+        ImportShipmentStatus.Draft => T("مسودة", "Draft"),
+        ImportShipmentStatus.AwaitingReceipts => T("في انتظار أذون الاستلام", "Awaiting Receipts"),
+        ImportShipmentStatus.PartiallyReceived => T("تم الاستلام جزئياً", "Partially Received"),
+        ImportShipmentStatus.FullyReceived => T("تم الاستلام بالكامل", "Fully Received"),
+        ImportShipmentStatus.ExpensesRecorded => T("تم تسجيل المصروفات", "Expenses Recorded"),
+        ImportShipmentStatus.Allocated => T("تم توزيع المصروفات", "Allocated"),
+        ImportShipmentStatus.Approved => T("تم اعتماد التوزيع", "Approved"),
+        ImportShipmentStatus.FinalSettled => T("تمت التسوية النهائية", "Final Settled"),
+        _ => st.ToString()
+    };
+
+    string StatusCss(ImportShipmentStatus st) => st switch
+    {
+        ImportShipmentStatus.Draft => "lc-status-draft",
+        ImportShipmentStatus.AwaitingReceipts => "lc-status-awaiting",
+        ImportShipmentStatus.PartiallyReceived => "lc-status-partial",
+        ImportShipmentStatus.FullyReceived => "lc-status-received",
+        ImportShipmentStatus.ExpensesRecorded => "lc-status-expenses",
+        ImportShipmentStatus.Allocated => "lc-status-allocated",
+        ImportShipmentStatus.Approved => "lc-status-approved",
+        ImportShipmentStatus.FinalSettled => "lc-status-settled",
+        _ => "lc-status-draft"
+    };
+
+    string ExpenseTypeLabel(ImportExpenseType et) => et switch
+    {
+        ImportExpenseType.OceanFreight => T("الشحن البحري", "Ocean Freight"),
+        ImportExpenseType.AirFreight => T("الشحن الجوي", "Air Freight"),
+        ImportExpenseType.Insurance => T("التأمين", "Insurance"),
+        ImportExpenseType.CustomsDuties => T("الجمارك", "Customs Duties"),
+        ImportExpenseType.CustomsClearance => T("التخليص الجمركي", "Customs Clearance"),
+        ImportExpenseType.InlandTransport => T("النقل الداخلي", "Inland Transport"),
+        ImportExpenseType.LoadingUnloading => T("التفريغ والمناولة", "Loading & Unloading"),
+        ImportExpenseType.PortFees => T("رسوم الموانئ", "Port Fees"),
+        ImportExpenseType.Inspection => T("الفحص", "Inspection"),
+        ImportExpenseType.Storage => T("التخزين", "Storage"),
+        _ => T("مصروفات أخرى", "Other Expenses")
+    };
+
+    string MethodLabel(LandedCostAllocationMethod m) => m switch
+    {
+        LandedCostAllocationMethod.ByValue => T("حسب قيمة الصنف", "By Value"),
+        LandedCostAllocationMethod.ByQuantity => T("حسب الكمية", "By Quantity"),
+        LandedCostAllocationMethod.ByWeight => T("حسب الوزن", "By Weight"),
+        LandedCostAllocationMethod.ByVolume => T("حسب الحجم", "By Volume"),
+        LandedCostAllocationMethod.EquallyByItems => T("بالتساوي على الأصناف", "Equally by Items"),
+        LandedCostAllocationMethod.EquallyByUnits => T("بالتساوي على وحدات الكمية", "Equally by Units"),
+        LandedCostAllocationMethod.Manual => T("توزيع يدوي", "Manual"),
+        _ => m.ToString()
+    };
+
+    string backArrow = isRtl ? "fa-arrow-right" : "fa-arrow-left";
+    string stepChevron = isRtl ? "fa-chevron-left" : "fa-chevron-right";
+}
+
+<link rel="stylesheet" href="~/css/landed-cost.css" asp-append-version="true" />
+
+<div class="lc-workspace">
+    @Html.AntiForgeryToken()
+    <input type="hidden" id="shipmentId" value="@Model.Id" />
+    <input type="hidden" id="rowVersionBase64" value="@Model.RowVersionBase64" />
+
+    <!-- Top Maritime Manifest Bar -->
+    <div class="lc-manifest-bar">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="fa-solid fa-anchor text-info fs-5"></i>
+                    <span class="lc-manifest-title">
+                        @(isNew ? T("فتح ملف شحنة استيراد جديد", "New Import Shipment File") : T($"ملف شحنة استيراد: {Model.ShipmentNumber}", $"Import Shipment: {Model.ShipmentNumber}"))
+                    </span>
+                    @if (Model.Id > 0)
+                    {
+                        <span class="lc-status-pill @StatusCss(Model.Status)" id="shipmentStatusBadge">@StatusLabel(Model.Status)</span>
+                    }
+                </div>
+                <div class="lc-manifest-subtitle">
+                    @(isNew
+                        ? T("أدخل البيانات الأساسية للشحنة ثم اربط أوامر الشراء وأذون الاستلام المعتمدة لتوزيع التكاليف.", "Enter basic shipment details, then link purchase orders and posted receipts to allocate landed costs.")
+                        : T($"المورد: {Model.MainVendorName ?? "غير محدد"} | المنشأ: {Model.OriginCountry ?? "غير محدد"} | العملة: {Model.CurrencyCode}",
+                            $"Vendor: {Model.MainVendorName ?? "N/A"} | Origin: {Model.OriginCountry ?? "N/A"} | Currency: {Model.CurrencyCode}"))
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap lc-no-print">
+                <a asp-action="Index" class="btn btn-sm btn-outline-light">
+                    <i class="fa-solid @backArrow me-1"></i>@T("قائمة الشحنات", "Shipments List")
+                </a>
+                @if (Model.Id > 0)
+                {
+                    var mapDocId = Model.Receipts.FirstOrDefault()?.ReceiptDocumentId ?? Model.PurchaseOrders.FirstOrDefault()?.PurchaseOrderId ?? 0;
+                    if (mapDocId > 0)
+                    {
+                        <a href="/Documents/RelationshipMap?id=@mapDocId" target="_blank" class="btn btn-sm btn-outline-info text-white">
+                            <i class="fa-solid fa-diagram-project me-1"></i>@T("خريطة المسار", "Relationship Map")
+                        </a>
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-light" onclick="window.print()" title="@T("طباعة ملف الشحنة", "Print Shipment File")">
+                        <i class="fa-solid fa-print me-1"></i>@T("طباعة", "Print")
+                    </button>
+                }
+                @if (Model.Id > 0 && !hasApproved && CurrentUser.HasPermission("Purchases.LandedCost.Edit"))
+                {
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="btnDeleteShipment" onclick="deleteCurrentShipment()">
+                        <i class="fa-solid fa-trash me-1"></i>@T("حذف الشحنة", "Delete Shipment")
+                    </button>
+                }
+                @if (Model.Id > 0 && CurrentUser.HasPermission("Purchases.LandedCost.Reports"))
+                {
+                    <a asp-action="Reports" asp-route-search="@Model.ShipmentNumber" class="btn btn-sm btn-light text-dark fw-semibold">
+                        <i class="fa-solid fa-file-invoice me-1"></i>@T("تقرير الشحنة", "Shipment Report")
+                    </a>
+                }
+            </div>
+        </div>
+
+        @if (Model.Id > 0)
+        {
+            <div class="lc-pipeline">
+                <span class="lc-step is-done"><i class="fa-solid fa-check"></i> @T("إنشاء الشحنة", "Created")</span>
+                <i class="fa-solid @stepChevron small opacity-50"></i>
+                <span class="lc-step @(Model.PurchaseOrders.Any() ? "is-done" : "is-active")">
+                    <i class="fa-solid fa-file-signature"></i> @T("أوامر الشراء", "Purchase Orders") (@Model.PurchaseOrders.Count)
+                </span>
+                <i class="fa-solid @stepChevron small opacity-50"></i>
+                <span class="lc-step @(Model.Receipts.Any() ? "is-done" : (Model.PurchaseOrders.Any() ? "is-active" : ""))">
+                    <i class="fa-solid fa-dolly"></i> @T("أذون الاستلام", "Goods Receipts") (@Model.Receipts.Count)
+                </span>
+                <i class="fa-solid @stepChevron small opacity-50"></i>
+                <span class="lc-step @(Model.Expenses.Any() ? "is-done" : (Model.Receipts.Any() ? "is-active" : ""))">
+                    <i class="fa-solid fa-receipt"></i> @T("المصروفات", "Expenses") (@Model.Expenses.Count)
+                </span>
+                <i class="fa-solid @stepChevron small opacity-50"></i>
+                <span class="lc-step @(hasApproved ? "is-done" : (Model.Expenses.Any() && Model.Receipts.Any() ? "is-active" : ""))">
+                    <i class="fa-solid fa-scale-balanced"></i> @(hasApproved ? T("تم اعتماد التوزيع", "Approved") : T("في انتظار الاعتماد", "Pending Approval"))
+                </span>
+            </div>
+        }
+    </div>
+
+    <div id="alertContainer"></div>
+
+    @if (hasApproved)
+    {
+        var curAlloc = Model.Allocations.FirstOrDefault(a => a.IsCurrent && a.IsApproved) ?? Model.Allocations.First(a => a.IsApproved);
+        <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 mb-2">
+            <div>
+                <i class="fa-solid fa-circle-check me-1"></i>
+                <strong>تم اعتماد توزيع المصاريف (@curAlloc.AllocationNumber - إصدار v@curAlloc.RevisionNumber)</strong>
+                وتم تحديث تكلفة بنود الاستلام ومتوسط التكلفة المتحرك وكشف حساب المورد.
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                @if (curAlloc.CapitalizationJournalEntryId.HasValue)
+                {
+                    <a href="/JournalEntries/Details/@curAlloc.CapitalizationJournalEntryId" target="_blank" class="btn btn-sm btn-dark">
+                        <i class="fa-solid fa-book me-1"></i>عرض القيد المحاسبي (@(curAlloc.CapitalizationJournalEntryNumber ?? $"#{curAlloc.CapitalizationJournalEntryId}"))
+                    </a>
+                }
+                <a href="/InventoryCosting" target="_blank" class="btn btn-sm btn-outline-dark">
+                    <i class="fa-solid fa-coins me-1"></i>متوسط التكلفة المحدث
+                </a>
+                <a href="/Reports/VendorStatement" target="_blank" class="btn btn-sm btn-outline-dark">
+                    <i class="fa-solid fa-file-invoice-dollar me-1"></i>كشف حساب المورد
+                </a>
+            </div>
+        </div>
+    }
+
+    @if (Model.Id > 0)
+    {
+        <div class="lc-kpi-strip">
+            <div class="lc-kpi is-ink">
+                <div>
+                    <span class="lc-kpi-label">@T("قيمة البضاعة المستلمة (الأساسية)", "Received Goods Value (Base)")</span>
+                    <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(totalGoodsBase)</span>
+                </div>
+                <span class="lc-kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
+            </div>
+            <div class="lc-kpi is-brass">
+                <div>
+                    <span class="lc-kpi-label">@T("إجمالي مصروفات الشحنة", "Total Shipment Expenses")</span>
+                    <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(totalAllExpenses)</span>
+                </div>
+                <span class="lc-kpi-icon"><i class="fa-solid fa-receipt"></i></span>
+            </div>
+            <div class="lc-kpi is-teal">
+                <div>
+                    <span class="lc-kpi-label">@T("المصروفات القابلة للرسملة", "Capitalizable Expenses")</span>
+                    <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(totalCapExpenses)</span>
+                </div>
+                <span class="lc-kpi-icon"><i class="fa-solid fa-layer-group"></i></span>
+            </div>
+            <div class="lc-kpi">
+                <div>
+                    <span class="lc-kpi-label">@T("التكلفة التقديرية (المخططة)", "Estimated Cost (Planned)")</span>
+                    <span class="lc-kpi-val lc-num">@SystemFormat.FormatAmount(Model.EstimatedCost)</span>
+                </div>
+                <span class="lc-kpi-icon"><i class="fa-solid fa-compass-drafting"></i></span>
+            </div>
+        </div>
+    }
+
+    <!-- بيانات الشحنة الأساسية -->
+    <div class="lc-panel">
+        <div class="lc-panel-head">
+            <h5 class="lc-panel-title"><i class="fa-solid fa-clipboard-list text-primary"></i>@T("بيانات ملف الشحنة", "Shipment Header Details")</h5>
+            <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold lc-no-print" id="btnSaveShipment" title="Ctrl + S">
+                <i class="fa-solid fa-floppy-disk me-1"></i>@(isNew ? T("حفظ وإنشاء الشحنة", "Save & Create Shipment") : T("حفظ التعديلات", "Save Changes"))
+            </button>
+        </div>
+        <div class="lc-panel-body">
+            <div class="row g-2">
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="shipmentNumber">@T("رقم الشحنة", "Shipment #")</label>
+                    <input type="text" id="shipmentNumber" class="form-control form-control-sm fw-semibold" value="@Model.ShipmentNumber" placeholder="@T("تلقائي (IMP-...)", "Auto (IMP-...)")" @(Model.Id > 0 ? "readonly" : "") />
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="shipmentDate">@T("تاريخ الشحنة", "Shipment Date")</label>
+                    <input type="date" id="shipmentDate" class="form-control form-control-sm" value="@Model.ShipmentDate.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-lg-3 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="mainVendorId">@T("المورد الرئيسي", "Main Vendor")</label>
+                    <select id="mainVendorId" class="form-select form-select-sm">
+                        <option value="">@T("-- اختر المورد --", "-- Select Vendor --")</option>
+                        @foreach (var v in ViewBag.Vendors)
+                        {
+                            <option value="@v.Id" selected="@(Model.MainVendorId == (int)v.Id)">@v.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="originCountry">@T("بلد المنشأ", "Origin Country")</label>
+                    <input type="text" id="originCountry" class="form-control form-control-sm" value="@Model.OriginCountry" placeholder="@T("مثال: الصين", "e.g., China")" />
+                </div>
+                <div class="col-lg-1 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="currencyId">@T("العملة", "Currency")</label>
+                    <select id="currencyId" class="form-select form-select-sm">
+                        @foreach (var c in ViewBag.Currencies)
+                        {
+                            <option value="@c.Id" selected="@(Model.CurrencyId == (int)c.Id)">@c.Code</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="estimatedCost">@T("المصاريف التقديرية (محلي)", "Estimated Cost (Local)")</label>
+                    <input type="number" step="0.01" id="estimatedCost" class="form-control form-control-sm lc-num text-end" value="@Model.EstimatedCost" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-semibold mb-1" for="shipmentNotes">@T("ملاحظات الشحنة", "Shipment Notes")</label>
+                    <input type="text" id="shipmentNotes" class="form-control form-control-sm" value="@Model.Notes" placeholder="@T("أدخل أي ملاحظات حول بوليصة الشحن أو الحاويات...", "Enter bill of lading, container numbers, or shipment notes...")" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Id > 0)
+    {
+        <!-- أوامر الشراء وأذون الاستلام -->
+        <div class="row g-2 mb-2">
+            <div class="col-lg-4">
+                <div class="lc-panel h-100 mb-0">
+                    <div class="lc-panel-head">
+                        <h5 class="lc-panel-title"><i class="fa-solid fa-file-lines text-secondary"></i>@T("أوامر الشراء المرتبطة", "Linked Purchase Orders")</h5>
+                        <button type="button" class="btn btn-outline-primary btn-sm py-1 lc-no-print" data-bs-toggle="modal" data-bs-target="#linkPoModal">
+                            <i class="fa-solid fa-link me-1"></i>@T("ربط أمر شراء", "Link PO")
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table lc-table table-hover">
+                            <thead>
+                                <tr><th>@T("رقم الأمر", "PO #")</th><th>@T("التاريخ", "Date")</th><th class="text-end">@T("القيمة", "Total")</th><th class="lc-no-print"></th></tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.PurchaseOrders.Any())
+                                {
+                                    <tr>
+                                        <td colspan="4">
+                                            <div class="lc-empty-state py-3">
+                                                <i class="fa-solid fa-file-signature fs-4"></i>
+                                                <div class="small">@T("اختر المورد الرئيسي ثم اربط أمر الشراء الخاص به.", "Select a main vendor and link its purchase order.")</div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    foreach (var po in Model.PurchaseOrders)
+                                    {
+                                        <tr>
+                                            <td class="fw-bold">@po.DocumentNumber</td>
+                                            <td class="lc-num text-muted">@SystemFormat.FormatDate(po.DocumentDate)</td>
+                                            <td class="text-end lc-num">@SystemFormat.FormatAmount(po.TotalAmountNet) @po.CurrencyCode</td>
+                                            <td class="text-center lc-no-print">
+                                                @if (!hasApproved)
+                                                {
+                                                    <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" onclick="unlinkPO(@po.PurchaseOrderId)" title="@T("فك ربط", "Unlink")">
+                                                        <i class="fa-solid fa-xmark"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-8">
+                <div class="lc-panel h-100 mb-0">
+                    <div class="lc-panel-head">
+                        <h5 class="lc-panel-title"><i class="fa-solid fa-truck-ramp-box text-success"></i>@T("أذون الاستلام المعتمدة", "Posted Goods Receipts")</h5>
+                        <button type="button" class="btn btn-success btn-sm py-1 fw-semibold lc-no-print" id="btnOpenLinkReceiptModal" data-bs-toggle="modal" data-bs-target="#linkReceiptModal">
+                            <i class="fa-solid fa-plus me-1"></i>@T("ربط إذن استلام معتمد", "Link Posted Receipt")
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table lc-table table-hover" id="linkedReceiptsTable">
+                            <thead>
+                                <tr>
+                                    <th>@T("رقم الإذن", "Receipt #")</th>
+                                    <th>@T("التاريخ", "Date")</th>
+                                    <th>@T("المخزن", "Warehouse")</th>
+                                    <th class="text-center">@T("الأصناف", "Items")</th>
+                                    <th class="text-end">@T("الكمية", "Qty")</th>
+                                    <th class="text-end">@T("القيمة الأصلية", "Base Value")</th>
+                                    <th class="text-end">@T("التكلفة الحالية", "Current Cost")</th>
+                                    <th class="text-center">@T("الحالة", "Status")</th>
+                                    <th class="lc-no-print"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.Receipts.Any())
+                                {
+                                    <tr>
+                                        <td colspan="9">
+                                            <div class="lc-empty-state py-3">
+                                                <i class="fa-solid fa-dolly fs-4"></i>
+                                                <div class="small">@T("لم يتم ربط أي أذون استلام معتمدة بعد.", "No posted goods receipts linked yet.")</div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    foreach (var r in Model.Receipts)
+                                    {
+                                        <tr>
+                                            <td class="fw-bold">@r.DocumentNumber</td>
+                                            <td class="lc-num text-muted">@SystemFormat.FormatDate(r.DocumentDate)</td>
+                                            <td>@r.WarehouseName</td>
+                                            <td class="text-center lc-num">@r.ItemsCount</td>
+                                            <td class="text-end lc-num">@SystemFormat.FormatQuantity(r.TotalQuantity)</td>
+                                            <td class="text-end lc-num">@SystemFormat.FormatAmount(r.OriginalGoodsValueLocal)</td>
+                                            <td class="text-end fw-bold text-primary lc-num">@SystemFormat.FormatAmount(r.CurrentTotalCostLocal)</td>
+                                            <td class="text-center"><span class="badge bg-light text-dark border">@r.AllocationStatus</span></td>
+                                            <td class="text-center lc-no-print">
+                                                @if (!hasApproved)
+                                                {
+                                                    <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" onclick="unlinkReceipt(@r.ReceiptDocumentId)" title="@T("استبعاد", "Unlink")">
+                                                        <i class="fa-solid fa-xmark"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- سجل مصروفات الاستيراد -->
+        <div class="lc-panel mt-2">
+            <div class="lc-panel-head">
+                <h5 class="lc-panel-title"><i class="fa-solid fa-receipt text-warning"></i>@T("مصروفات الشحنة (الشحن، الجمارك، التخليص، التأمين)", "Shipment Expenses (Freight, Customs, Clearance, Insurance)")</h5>
+                <button type="button" class="btn btn-warning btn-sm fw-semibold lc-no-print" id="btnAddExpenseModal" data-bs-toggle="modal" data-bs-target="#expenseModal" onclick="resetExpenseForm()">
+                    <i class="fa-solid fa-plus me-1"></i>@T("إضافة مصروف", "Add Expense")
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table class="table lc-table table-hover" id="expensesTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>@T("النوع", "Type")</th>
+                            <th>@T("الوصف", "Description")</th>
+                            <th>@T("الجهة / المورد", "Payee / Vendor")</th>
+                            <th>@T("الفاتورة", "Invoice #")</th>
+                            <th>@T("العملة / السعر", "Currency / Rate")</th>
+                            <th class="text-end">@T("الأصلي", "Foreign")</th>
+                            <th class="text-end">@T("المحلي", "Local")</th>
+                            <th class="text-end">@T("الضريبة", "Tax")</th>
+                            <th class="text-center">@T("المعالجة", "Treatment")</th>
+                            <th>@T("التوزيع", "Method")</th>
+                            <th class="text-end">@T("القيمة الموزعة", "Capitalizable")</th>
+                            <th class="text-center lc-no-print">@T("إجراءات", "Actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Expenses.Any())
+                        {
+                            <tr>
+                                <td colspan="13">
+                                    <div class="lc-empty-state py-3">
+                                        <i class="fa-solid fa-receipt fs-4"></i>
+                                        <div class="small">@T("لا توجد مصروفات مسجلة. اضغط \"إضافة مصروف\" لتسجيل الشحن أو الجمارك أو ربط فاتورة مصروف.", "No expenses recorded yet. Click \"Add Expense\" to record freight, customs, or other charges.")</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var e in Model.Expenses)
+                            {
+                                <tr>
+                                    <td class="lc-num">@e.LineNumber</td>
+                                    <td><span class="badge bg-light text-dark border">@ExpenseTypeLabel(e.ExpenseType)</span></td>
+                                    <td class="fw-semibold">@e.Description</td>
+                                    <td>@(e.VendorName ?? e.GLAccountName ?? "-")</td>
+                                    <td class="lc-num">@(e.InvoiceNumber ?? "-")</td>
+                                    <td class="lc-num">@e.CurrencyCode (@SystemFormat.FormatExchangeRate(e.ExchangeRate))</td>
+                                    <td class="text-end lc-num">@SystemFormat.FormatAmount(e.AmountForeign)</td>
+                                    <td class="text-end lc-num">@SystemFormat.FormatAmount(e.AmountLocal)</td>
+                                    <td class="text-end lc-num">
+                                        @SystemFormat.FormatAmount(e.TaxAmountLocal)
+                                        @if (e.TaxAmountLocal > 0)
+                                        {
+                                            <small class="d-block text-muted">@(e.IsTaxRecoverable ? T("مستردة", "Recoverable") : T("غير مستردة", "Non-Rec"))</small>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        @if (e.IsCapitalizable)
+                                        {
+                                            <span class="lc-pill-cap">@T("رسملة على المخزون", "Capitalizable")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lc-pill-direct">@T("مصروف مباشر", "Direct Expense")</span>
+                                        }
+                                    </td>
+                                    <td class="small">@MethodLabel(e.AllocationMethod)</td>
+                                    <td class="text-end fw-bold text-primary lc-num">@SystemFormat.FormatAmount(e.CapitalizableAmountLocal)</td>
+                                    <td class="text-center text-nowrap lc-no-print">
+                                        <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" onclick='editExpense(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(e)))' title="@T("تعديل", "Edit")">
+                                            <i class="fa-solid fa-pen"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1 ms-1" onclick="deleteExpense(@e.Id)" title="@T("حذف", "Delete")">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- مصفوفة معاينة التكلفة واعتمادها (Focal Point) -->
+        <div class="lc-panel lc-matrix-panel">
+            <div class="lc-panel-head">
+                <h5 class="lc-panel-title"><i class="fa-solid fa-scale-balanced text-primary"></i>@T("مصفوفة توزيع التكلفة: قبل وبعد التحميل", "Landed Cost Allocation Matrix: Before & After")</h5>
+                <div class="d-flex gap-2 flex-wrap lc-no-print">
+                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="btnPreviewAllocation">
+                        <i class="fa-solid fa-calculator me-1"></i>@T("حساب ومعاينة التوزيع", "Calculate & Preview")
+                    </button>
+                    @if ((hasApproved && CurrentUser.HasPermission("Purchases.LandedCost.Reallocate")) || (!hasApproved && CurrentUser.HasPermission("Purchases.LandedCost.Approve")))
+                    {
+                        <button type="button" class="btn btn-success btn-sm fw-semibold" id="btnApproveAllocation" disabled>
+                            <i class="fa-solid fa-check-double me-1"></i>@(hasApproved ? T("اعتماد إعادة التوزيع وتحديث التكلفة", "Approve Reallocation & Update Cost") : T("اعتماد التوزيع وتحديث المخزون", "Approve Allocation & Post to Inventory"))
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="lc-panel-body">
+                <div id="previewSummary" class="lc-kpi-strip d-none">
+                    <div class="lc-kpi is-teal">
+                        <div>
+                            <span class="lc-kpi-label">@T("إجمالي القابل للرسملة", "Total Capitalizable")</span>
+                            <span class="lc-kpi-val lc-num" id="sumCap">0.00</span>
+                        </div>
+                        <span class="lc-kpi-icon"><i class="fa-solid fa-coins"></i></span>
+                    </div>
+                    <div class="lc-kpi is-brass">
+                        <div>
+                            <span class="lc-kpi-label">@T("مصروفات مباشرة (غير محملة)", "Direct Expenses (Non-Cap)")</span>
+                            <span class="lc-kpi-val lc-num" id="sumNonCap">0.00</span>
+                        </div>
+                        <span class="lc-kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                    </div>
+                    <div class="lc-kpi">
+                        <div>
+                            <span class="lc-kpi-label">@T("المحمل سابقاً", "Previously Allocated")</span>
+                            <span class="lc-kpi-val lc-num" id="sumPrev">0.00</span>
+                        </div>
+                        <span class="lc-kpi-icon"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                    </div>
+                    <div class="lc-kpi is-teal">
+                        <div>
+                            <span class="lc-kpi-label">@T("صافي فرق التكلفة (Delta)", "Net Cost Delta")</span>
+                            <span class="lc-kpi-val lc-num text-success" id="sumDelta">0.00</span>
+                        </div>
+                        <span class="lc-kpi-icon"><i class="fa-solid fa-arrow-trend-up"></i></span>
+                    </div>
+                </div>
+                <div id="previewWarnings"></div>
+                <div id="manualAllocationContainer" class="mb-3 d-none"></div>
+                <div class="lc-table-wrap">
+                    <table class="table lc-table table-bordered align-middle" id="previewTable">
+                        <thead>
+                            <tr>
+                                <th>@T("الصنف", "Item")</th>
+                                <th>@T("إذن الاستلام", "Receipt")</th>
+                                <th>@T("المخزن", "Warehouse")</th>
+                                <th class="text-end">@T("الكمية", "Qty")</th>
+                                <th class="text-end">@T("تكلفة الوحدة قبل", "Base Unit")</th>
+                                <th class="text-end">@T("الإجمالي قبل", "Base Total")</th>
+                                <th class="text-end">@T("الشحن", "Freight")</th>
+                                <th class="text-end">@T("الجمارك", "Customs")</th>
+                                <th class="text-end">@T("التأمين", "Insurance")</th>
+                                <th class="text-end">@T("أخرى", "Other")</th>
+                                <th class="text-end">@T("إجمالي المحمل", "Total Alloc.")</th>
+                                <th class="text-end">@T("التكلفة النهائية", "Final Total")</th>
+                                <th class="text-end">@T("تكلفة الوحدة النهائية", "Final Unit")</th>
+                            </tr>
+                        </thead>
+                        <tbody id="previewBody">
+                            <tr>
+                                <td colspan="13">
+                                    <div class="lc-empty-state py-3">
+                                        <i class="fa-solid fa-calculator fs-4"></i>
+                                        <div class="small">@T("اضغط \"حساب ومعاينة التوزيع\" لعرض نصيب كل صنف وتكلفة الوحدة قبل وبعد التحميل.", "Click \"Calculate & Preview\" to compute each item's landed cost breakdown.")</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot id="previewFoot" class="d-none"></tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Allocations.Any())
+        {
+            <div class="lc-panel">
+                <div class="lc-panel-head">
+                    <h5 class="lc-panel-title"><i class="fa-solid fa-clock-rotate-left text-secondary"></i>@T("سجل إصدارات التوزيع المعتمدة", "Approved Allocation Revisions")</h5>
+                </div>
+                <div class="table-responsive">
+                    <table class="table lc-table">
+                        <thead>
+                            <tr>
+                                <th>@T("رقم التوزيع", "Allocation #")</th>
+                                <th>@T("الإصدار", "Rev")</th>
+                                <th>@T("التاريخ", "Date")</th>
+                                <th class="text-end">@T("القابل للرسملة", "Capitalizable")</th>
+                                <th class="text-end">@T("إجمالي الموزع", "Total Allocated")</th>
+                                <th class="text-end">@T("صافي الفرق", "Net Delta")</th>
+                                <th class="text-center">@T("الحالة", "Status")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.Allocations)
+                            {
+                                <tr>
+                                    <td class="fw-bold">@a.AllocationNumber</td>
+                                    <td class="lc-num">v@a.RevisionNumber</td>
+                                    <td class="lc-num text-muted">@SystemFormat.FormatDate(a.AllocationDate)</td>
+                                    <td class="text-end lc-num">@SystemFormat.FormatAmount(a.TotalCapitalizableExpensesLocal)</td>
+                                    <td class="text-end lc-num">@SystemFormat.FormatAmount(a.TotalAllocatedLocal)</td>
+                                    <td class="text-end fw-bold lc-num">@SystemFormat.FormatAmount(a.NetAllocationDeltaLocal)</td>
+                                    <td class="text-center">
+                                        @if (a.CapitalizationJournalEntryId.HasValue)
+                                        {
+                                            <a href="/JournalEntries/Details/@a.CapitalizationJournalEntryId" target="_blank" class="badge bg-primary text-decoration-none me-1">
+                                                قيد: @(a.CapitalizationJournalEntryNumber ?? $"#{a.CapitalizationJournalEntryId}")
+                                            </a>
+                                        }
+                                        @if (a.IsCurrent)
+                                        {
+                                            <span class="lc-status-pill lc-status-approved">@T("الحالي المعتمد", "Current Approved")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lc-status-pill lc-status-draft">@T("تاريخي", "Historical")</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+<!-- Modal: Link Receipt -->
+<div class="modal fade" id="linkReceiptModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-dolly text-success me-1"></i>@T("ربط إذن استلام معتمد بالشحنة", "Link Posted Goods Receipt")</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" id="searchReceiptInput" class="form-control" placeholder="@T("ابحث برقم إذن الاستلام...", "Search by receipt number...")" />
+                    <button class="btn btn-primary" type="button" onclick="searchAvailableReceipts()">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i>@T("بحث", "Search")
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle">
+                        <thead class="table-light">
+                            <tr><th>@T("رقم الإذن", "Receipt #")</th><th>@T("التاريخ", "Date")</th><th>@T("المورد", "Vendor")</th><th>@T("المخزن", "Warehouse")</th><th class="text-end">@T("القيمة", "Value")</th><th></th></tr>
+                        </thead>
+                        <tbody id="availableReceiptsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Link PO -->
+<div class="modal fade" id="linkPoModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-file-signature text-primary me-1"></i>@T("ربط أمر شراء بالشحنة", "Link Purchase Order")</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" id="searchPoInput" class="form-control" placeholder="@T("ابحث برقم أمر الشراء...", "Search by PO number...")" />
+                    <button class="btn btn-primary" type="button" onclick="searchAvailablePOs()">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i>@T("بحث", "Search")
+                    </button>
+                </div>
+                <table class="table table-sm table-hover align-middle">
+                    <thead class="table-light"><tr><th>@T("رقم الأمر", "PO #")</th><th>@T("التاريخ", "Date")</th><th>@T("المورد", "Vendor")</th><th class="text-end">@T("القيمة", "Total")</th><th></th></tr></thead>
+                    <tbody id="availablePosBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add/Edit Expense -->
+<div class="modal fade" id="expenseModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-receipt text-warning me-1"></i>@T("بيانات مصروف الاستيراد", "Import Expense Details")</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="expId" value="0" />
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1" for="expType">@T("نوع المصروف", "Expense Type")</label>
+                        <select id="expType" class="form-select form-select-sm" onchange="onExpenseTypeChanged()">
+                            <option value="1">@T("الشحن البحري", "Ocean Freight")</option>
+                            <option value="2">@T("الشحن الجوي", "Air Freight")</option>
+                            <option value="3">@T("التأمين", "Insurance")</option>
+                            <option value="4">@T("الجمارك", "Customs Duties")</option>
+                            <option value="5">@T("التخليص الجمركي", "Customs Clearance")</option>
+                            <option value="6">@T("النقل الداخلي", "Inland Transport")</option>
+                            <option value="7">@T("التفريغ والمناولة", "Loading & Unloading")</option>
+                            <option value="8">@T("رسوم الموانئ", "Port Fees")</option>
+                            <option value="9">@T("الفحص", "Inspection")</option>
+                            <option value="10">@T("التخزين", "Storage")</option>
+                            <option value="99">@T("مصروفات أخرى", "Other Expenses")</option>
+                        </select>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold mb-1" for="expDesc">@T("وصف المصروف", "Description")</label>
+                        <input type="text" id="expDesc" class="form-control form-control-sm" placeholder="@T("مثال: نولون شحن بحري...", "e.g., Ocean freight charge...")" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-dark mb-1">@T("الجهة المستحقة / طريقة السداد (الطرف الدائن)", "Payee / Credit Account")</label>
+                        <div class="d-flex flex-wrap gap-3 p-2 border rounded bg-light">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="radio" name="expPayTarget" id="payTargetMainVendor" value="mainVendor" onchange="syncExpenseTargetUI()" checked />
+                                <label class="form-check-label small fw-semibold" for="payTargetMainVendor">
+                                    @T("على حساب مورد الشحنة الرئيسي", "Main Shipment Vendor") @(string.IsNullOrWhiteSpace(Model.MainVendorName) ? "" : $"({Model.MainVendorName})")
+                                </label>
+                            </div>
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="radio" name="expPayTarget" id="payTargetOtherVendor" value="otherVendor" onchange="syncExpenseTargetUI()" />
+                                <label class="form-check-label small fw-semibold" for="payTargetOtherVendor">
+                                    @T("مورد آخر (شركة شحن / مخلص جمركي)", "Other Vendor (Carrier / Broker)")
+                                </label>
+                            </div>
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="radio" name="expPayTarget" id="payTargetAccount" value="glAccount" onchange="syncExpenseTargetUI()" />
+                                <label class="form-check-label small fw-semibold" for="payTargetAccount">
+                                    @T("حساب مالي (خزينة / بنك / حساب مصروف)", "GL Account (Cash / Bank / Expense)")
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-none" id="expVendorContainer">
+                        <label class="form-label small fw-semibold mb-1" for="expVendorId">@T("اختر المورد (شركة الشحن / المخلص)", "Select Vendor")</label>
+                        <select id="expVendorId" class="form-select form-select-sm">
+                            <option value="">@T("-- اختر المورد --", "-- Select Vendor --")</option>
+                            @foreach (var v in ViewBag.Vendors)
+                            {
+                                <option value="@v.Id">@v.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6 d-none" id="expGLContainer">
+                        <label class="form-label small fw-semibold mb-1" id="expGLLabel" for="expGLAccountId">@T("حساب السداد (الخزينة / البنك / الحساب الدائن)", "Payment / Credit GL Account")</label>
+                        <select id="expGLAccountId" class="form-select form-select-sm">
+                            <option value="">@T("-- اختر الحساب --", "-- Select Account --")</option>
+                            @foreach (var a in ViewBag.GLAccounts)
+                            {
+                                <option value="@a.Id">@a.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1" for="expCurrencyId">@T("العملة", "Currency")</label>
+                        <select id="expCurrencyId" class="form-select form-select-sm" onchange="resolveExpRate()">
+                            @foreach (var c in ViewBag.Currencies)
+                            {
+                                <option value="@c.Id">@c.Code</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1" for="expExchangeRate">@T("سعر الصرف", "Exchange Rate")</label>
+                        <input type="number" step="0.000001" id="expExchangeRate" class="form-control form-control-sm lc-num text-end" value="1" oninput="updateLiveExpCalc()" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1" for="expAmountForeign">@T("المبلغ بالعملة الأصلية", "Foreign Amount")</label>
+                        <input type="number" step="0.01" id="expAmountForeign" class="form-control form-control-sm lc-num text-end" oninput="updateLiveExpCalc()" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1" for="expTaxRate">@T("نسبة الضريبة %", "Tax Rate %")</label>
+                        <input type="number" step="0.01" id="expTaxRate" class="form-control form-control-sm lc-num text-end" value="0" oninput="updateLiveExpCalc()" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1" for="expInvoiceNum">@T("رقم المستند / الفاتورة (اختياري)", "Document / Invoice # (Optional)")</label>
+                        <input type="text" id="expInvoiceNum" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1" for="expInvoiceDate">@T("تاريخ المستند", "Document Date")</label>
+                        <input type="date" id="expInvoiceDate" class="form-control form-control-sm" value="@Model.ShipmentDate.ToString("yyyy-MM-dd")" onchange="resolveExpRate()" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1" for="expAllocationMethod">@T("طريقة التوزيع", "Allocation Method")</label>
+                        <select id="expAllocationMethod" class="form-select form-select-sm">
+                            <option value="1">@T("حسب قيمة الصنف", "By Value")</option>
+                            <option value="2">@T("حسب الكمية", "By Quantity")</option>
+                            <option value="3">@T("حسب الوزن", "By Weight")</option>
+                            <option value="4">@T("حسب الحجم", "By Volume")</option>
+                            <option value="5">@T("بالتساوي على الأصناف", "Equally by Items")</option>
+                            <option value="6">@T("بالتساوي على وحدات الكمية", "Equally by Units")</option>
+                            <option value="7">@T("توزيع يدوي", "Manual")</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 pt-1">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="expIsCapitalizable" checked onchange="syncExpenseTargetUI(); updateLiveExpCalc();" />
+                            <label class="form-check-label small fw-semibold" for="expIsCapitalizable">@T("قابل للتحميل على تكلفة المخزون (رسملة)", "Capitalizable to Inventory Cost")</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6 pt-1">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="expIsTaxRecoverable" onchange="updateLiveExpCalc()" />
+                            <label class="form-check-label small fw-semibold" for="expIsTaxRecoverable">@T("الضريبة قابلة للاسترداد", "Tax is Recoverable")</label>
+                        </div>
+                    </div>
+                    <!-- Live Local Calculation Strip -->
+                    <div class="col-12 mt-2">
+                        <div class="lc-live-calc">
+                            <div class="lc-live-calc-item">
+                                <small>@T("المبلغ المحلي (صافي)", "Local Net Amount")</small>
+                                <strong class="lc-num" id="liveExpLocal">0.00</strong>
+                            </div>
+                            <div class="lc-live-calc-item">
+                                <small>@T("الضريبة المحلية", "Local Tax")</small>
+                                <strong class="lc-num" id="liveExpTax">0.00</strong>
+                            </div>
+                            <div class="lc-live-calc-item">
+                                <small>@T("القابل للرسملة المتوقع", "Expected Capitalizable")</small>
+                                <strong class="lc-num text-primary" id="liveExpCap">0.00</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">@T("إغلاق", "Close")</button>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnSaveExpense">
+                    <i class="fa-solid fa-floppy-disk me-1"></i>@T("حفظ المصروف", "Save Expense")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="lc-toast-container" id="lcToastContainer"></div>
+
+@section Scripts {
+<script>
+    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    const shipmentId = parseInt(document.getElementById('shipmentId').value || '0');
+    let lastPreview = null;
+
+    const L10N = {
+        saveError: '@T("تعذر حفظ الشحنة", "Failed to save shipment")',
+        confirmDeleteShipment: '@T("هل أنت متأكد من حذف هذه الشحنة بالكامل؟", "Are you sure you want to delete this entire shipment?")',
+        noReceipts: '@T("لا توجد أذون استلام متاحة لأوامر الشراء المرتبطة.", "No available receipts for linked purchase orders.")',
+        linkBtn: '@T("ربط", "Link")',
+        noPOs: '@T("لا توجد أوامر شراء متاحة للمورد المحدد.", "No available purchase orders for the selected vendor.")',
+        confirmUnlinkPo: '@T("هل تريد فك ربط أمر الشراء من الشحنة؟", "Unlink this purchase order from the shipment?")',
+        glCreditLabel: '@T("حساب السداد الدائن (الخزينة / البنك / الحساب المحاسبي)", "Credit Payment Account (Cash / Bank / GL)")',
+        glDirectLabel: '@T("حساب المصروف المباشر (المدين)", "Direct Expense Account (Debit)")',
+        selectVendorErr: '@T("يرجى اختيار المورد.", "Please select a vendor.")',
+        confirmDeleteExp: '@T("هل تريد حذف هذا المصروف؟", "Are you sure you want to delete this expense?")',
+        confirmApprove: '@T("هل أنت متأكد من اعتماد توزيع مصاريف الاستيراد وتحديث تكلفة المخزون ومتوسط التكلفة المتحرك؟", "Confirm approving landed cost allocation and updating inventory moving-average cost?")',
+        totalsLabel: '@T("الإجمالي", "Totals")'
+    };
+
+    function showToast(msg, type = 'success') {
+        const container = document.getElementById('lcToastContainer');
+        const icon = type === 'success' ? 'fa-circle-check text-success'
+            : type === 'danger' ? 'fa-circle-xmark text-danger'
+            : 'fa-triangle-exclamation text-warning';
+        const el = document.createElement('div');
+        el.className = `lc-toast is-${type}`;
+        el.innerHTML = `<i class="fa-solid ${icon} mt-1"></i><div class="flex-grow-1">${msg}</div>`;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 4500);
+    }
+
+    function showAlert(msg, type = 'success') {
+        document.getElementById('alertContainer').innerHTML =
+            `<div class="alert alert-${type} alert-dismissible fade show py-2 small shadow-sm" role="alert">
+                ${msg}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>`;
+        showToast(msg, type);
+    }
+
+    function fmtAmt(v) {
+        return window.ErpFormat ? window.ErpFormat.formatAmount(v) : Number(v || 0).toFixed(2);
+    }
+
+    function setBtnLoading(btn, loading) {
+        if (!btn) return;
+        if (loading) {
+            btn.dataset.origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${btn.textContent.trim()}`;
+        } else {
+            btn.disabled = false;
+            if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+        }
+    }
+
+    function updateLiveExpCalc() {
+        const foreign = parseFloat(document.getElementById('expAmountForeign').value || '0') || 0;
+        const rate = parseFloat(document.getElementById('expExchangeRate').value || '1') || 1;
+        const taxRate = parseFloat(document.getElementById('expTaxRate').value || '0') || 0;
+        const isCap = document.getElementById('expIsCapitalizable').checked;
+        const isRec = document.getElementById('expIsTaxRecoverable').checked;
+
+        const local = foreign * rate;
+        const tax = local * (taxRate / 100);
+        const cap = isCap ? (local + (isRec ? 0 : tax)) : 0;
+
+        document.getElementById('liveExpLocal').textContent = fmtAmt(local);
+        document.getElementById('liveExpTax').textContent = fmtAmt(tax);
+        document.getElementById('liveExpCap').textContent = fmtAmt(cap);
+    }
+
+    document.getElementById('btnSaveShipment').addEventListener('click', async () => {
+        const btn = document.getElementById('btnSaveShipment');
+        setBtnLoading(btn, true);
+        try {
+            const estRaw = parseFloat(document.getElementById('estimatedCost').value);
+            const payload = {
+                id: shipmentId,
+                rowVersionBase64: document.getElementById('rowVersionBase64').value || '',
+                shipmentNumber: document.getElementById('shipmentNumber').value || '',
+                shipmentDate: document.getElementById('shipmentDate').value || new Date().toISOString().substring(0, 10),
+                mainVendorId: document.getElementById('mainVendorId').value ? parseInt(document.getElementById('mainVendorId').value) : null,
+                originCountry: document.getElementById('originCountry').value || '',
+                currencyId: parseInt(document.getElementById('currencyId').value || '1'),
+                estimatedCost: Number.isFinite(estRaw) ? estRaw : 0,
+                notes: document.getElementById('shipmentNotes').value || ''
+            };
+
+            const res = await fetch('@Url.Action("SaveShipment")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                showAlert(`${L10N.saveError} (HTTP ${res.status})`, 'danger');
+                return;
+            }
+            const data = await res.json();
+            if (data.success) {
+                window.location.href = `/LandedCost/Manage/${data.shipmentId}`;
+            } else {
+                showAlert(data.message, 'danger');
+            }
+        } finally {
+            setBtnLoading(btn, false);
+        }
+    });
+
+    async function deleteCurrentShipment() {
+        if (!confirm(L10N.confirmDeleteShipment)) return;
+        const form = new URLSearchParams({ shipmentId });
+        const res = await fetch('@Url.Action("DeleteShipment")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: form
+        });
+        const data = await res.json();
+        if (data.success) window.location.href = '@Url.Action("Index")';
+        else showAlert(data.message, 'danger');
+    }
+
+    async function searchAvailableReceipts() {
+        const q = document.getElementById('searchReceiptInput').value || '';
+        const tbody = document.getElementById('availableReceiptsBody');
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-3"><span class="spinner-border spinner-border-sm text-primary"></span></td></tr>';
+        const res = await fetch(`@Url.Action("SearchReceipts")?shipmentId=${shipmentId}&q=${encodeURIComponent(q)}`);
+        const list = await res.json();
+        if (!list.length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">${L10N.noReceipts}</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = list.map(r => `<tr>
+            <td class="fw-bold">${r.documentNumber}</td>
+            <td class="lc-num text-muted">${r.documentDate.substring(0, 10)}</td>
+            <td>${r.vendorName || '-'}</td>
+            <td>${r.warehouseName}</td>
+            <td class="text-end lc-num">${fmtAmt(r.originalGoodsValueLocal)}</td>
+            <td class="text-end"><button class="btn btn-xs btn-success py-0 px-2" onclick="linkReceipt(${r.receiptDocumentId})">${L10N.linkBtn}</button></td>
+        </tr>`).join('');
+    }
+
+    async function linkReceipt(receiptId) {
+        const form = new URLSearchParams({ shipmentId, receiptDocumentId: receiptId });
+        const res = await fetch('@Url.Action("LinkReceipt")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: form
+        });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else showAlert(data.message, 'danger');
+    }
+
+    async function unlinkReceipt(receiptId) {
+        const form = new URLSearchParams({ shipmentId, receiptDocumentId: receiptId });
+        const res = await fetch('@Url.Action("UnlinkReceipt")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: form
+        });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else showAlert(data.message, 'danger');
+    }
+
+    async function searchAvailablePOs() {
+        const q = document.getElementById('searchPoInput').value || '';
+        const vendorId = document.getElementById('mainVendorId').value || '';
+        const tbody = document.getElementById('availablePosBody');
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-3"><span class="spinner-border spinner-border-sm text-primary"></span></td></tr>';
+        const res = await fetch(`@Url.Action("SearchPurchaseOrders")?shipmentId=${shipmentId}&vendorId=${vendorId}&q=${encodeURIComponent(q)}`);
+        const list = await res.json();
+        if (!list.length) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-3">${L10N.noPOs}</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = list.map(p => `<tr>
+            <td class="fw-bold">${p.documentNumber}</td>
+            <td class="lc-num text-muted">${p.documentDate.substring(0, 10)}</td>
+            <td>${p.vendorName || '-'}</td>
+            <td class="text-end lc-num">${fmtAmt(p.totalAmountNet)} ${p.currencyCode}</td>
+            <td class="text-end"><button class="btn btn-xs btn-primary py-0 px-2" onclick="linkPO(${p.purchaseOrderId})">${L10N.linkBtn}</button></td>
+        </tr>`).join('');
+    }
+
+    async function linkPO(poId) {
+        const form = new URLSearchParams({ shipmentId, purchaseOrderId: poId });
+        const res = await fetch('@Url.Action("LinkPurchaseOrder")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: form
+        });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else showAlert(data.message, 'danger');
+    }
+
+    async function unlinkPO(poId) {
+        if (!confirm(L10N.confirmUnlinkPo)) return;
+        const form = new URLSearchParams({ shipmentId, purchaseOrderId: poId });
+        const res = await fetch('@Url.Action("UnlinkPurchaseOrder")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: form
+        });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else showAlert(data.message, 'danger');
+    }
+
+    function getSelectedPayTarget() {
+        return document.querySelector('input[name="expPayTarget"]:checked')?.value || 'mainVendor';
+    }
+
+    function syncExpenseTargetUI() {
+        const target = getSelectedPayTarget();
+        const isCap = document.getElementById('expIsCapitalizable').checked;
+        const mainVendorId = document.getElementById('mainVendorId').value;
+
+        if (target === 'mainVendor' && !mainVendorId) {
+            document.getElementById('payTargetOtherVendor').checked = true;
+            return syncExpenseTargetUI();
+        }
+
+        const vendorBox = document.getElementById('expVendorContainer');
+        const glBox = document.getElementById('expGLContainer');
+        const glLabel = document.getElementById('expGLLabel');
+
+        vendorBox.classList.toggle('d-none', target !== 'otherVendor');
+
+        if (target === 'glAccount') {
+            glBox.classList.remove('d-none');
+            glLabel.textContent = L10N.glCreditLabel;
+        } else if (!isCap) {
+            glBox.classList.remove('d-none');
+            glLabel.textContent = L10N.glDirectLabel;
+        } else {
+            glBox.classList.add('d-none');
+        }
+    }
+
+    function onExpenseTypeChanged() {
+        const t = parseInt(document.getElementById('expType').value);
+        const methodSel = document.getElementById('expAllocationMethod');
+        if (t === 1 || t === 2 || t === 3 || t === 6) methodSel.value = '1';
+        else if (t === 5) methodSel.value = '5';
+    }
+
+    async function resolveExpRate() {
+        const cid = parseInt(document.getElementById('expCurrencyId').value || '1');
+        const dt = document.getElementById('expInvoiceDate').value || document.getElementById('shipmentDate').value;
+        if (cid <= 1) {
+            document.getElementById('expExchangeRate').value = '1';
+            updateLiveExpCalc();
+            return;
+        }
+        const res = await fetch(`@Url.Action("ResolveExchangeRate")?currencyId=${cid}&date=${dt}`);
+        const data = await res.json();
+        if (data.success && data.rate > 0) {
+            document.getElementById('expExchangeRate').value = data.rate;
+            updateLiveExpCalc();
+        }
+    }
+
+    function resetExpenseForm() {
+        document.getElementById('expId').value = '0';
+        document.getElementById('expType').value = '1';
+        document.getElementById('expDesc').value = '';
+        const hasMainVendor = !!document.getElementById('mainVendorId').value;
+        document.getElementById(hasMainVendor ? 'payTargetMainVendor' : 'payTargetAccount').checked = true;
+        document.getElementById('expVendorId').value = '';
+        document.getElementById('expGLAccountId').value = '';
+        document.getElementById('expInvoiceNum').value = '';
+        document.getElementById('expCurrencyId').value = document.getElementById('currencyId').value || '1';
+        document.getElementById('expAmountForeign').value = '';
+        document.getElementById('expTaxRate').value = '0';
+        document.getElementById('expIsCapitalizable').checked = true;
+        document.getElementById('expIsTaxRecoverable').checked = false;
+        document.getElementById('expAllocationMethod').value = '1';
+        syncExpenseTargetUI();
+        resolveExpRate();
+        updateLiveExpCalc();
+    }
+
+    function editExpense(e) {
+        document.getElementById('expId').value = e.Id;
+        document.getElementById('expType').value = e.ExpenseType;
+        document.getElementById('expDesc').value = e.Description;
+        const mainVendorId = document.getElementById('mainVendorId').value;
+        if (e.VendorId) {
+            if (mainVendorId && String(e.VendorId) === String(mainVendorId)) {
+                document.getElementById('payTargetMainVendor').checked = true;
+                document.getElementById('expVendorId').value = '';
+            } else {
+                document.getElementById('payTargetOtherVendor').checked = true;
+                document.getElementById('expVendorId').value = e.VendorId;
+            }
+        } else {
+            document.getElementById('payTargetAccount').checked = true;
+            document.getElementById('expVendorId').value = '';
+        }
+        document.getElementById('expInvoiceNum').value = e.InvoiceNumber || '';
+        if (e.InvoiceDate) document.getElementById('expInvoiceDate').value = e.InvoiceDate.substring(0, 10);
+        document.getElementById('expGLAccountId').value = e.GLAccountId || '';
+        document.getElementById('expCurrencyId').value = e.CurrencyId;
+        document.getElementById('expExchangeRate').value = e.ExchangeRate;
+        document.getElementById('expAmountForeign').value = e.AmountForeign;
+        document.getElementById('expTaxRate').value = e.TaxRate;
+        document.getElementById('expIsCapitalizable').checked = e.IsCapitalizable;
+        document.getElementById('expIsTaxRecoverable').checked = e.IsTaxRecoverable;
+        document.getElementById('expAllocationMethod').value = e.AllocationMethod;
+        syncExpenseTargetUI();
+        updateLiveExpCalc();
+        new bootstrap.Modal(document.getElementById('expenseModal')).show();
+    }
+
+    document.getElementById('btnSaveExpense')?.addEventListener('click', async () => {
+        const target = getSelectedPayTarget();
+        const mainVendorId = document.getElementById('mainVendorId').value;
+        let resolvedVendorId = null;
+        if (target === 'mainVendor') {
+            resolvedVendorId = mainVendorId ? parseInt(mainVendorId) : null;
+        } else if (target === 'otherVendor') {
+            resolvedVendorId = document.getElementById('expVendorId').value ? parseInt(document.getElementById('expVendorId').value) : null;
+            if (!resolvedVendorId) {
+                showToast(L10N.selectVendorErr, 'warning');
+                return;
+            }
+        }
+
+        const btn = document.getElementById('btnSaveExpense');
+        setBtnLoading(btn, true);
+        try {
+            const isCap = document.getElementById('expIsCapitalizable').checked;
+            const resolvedGlId = (target === 'glAccount' || !isCap)
+                ? parseInt(document.getElementById('expGLAccountId').value || '0')
+                : 0;
+
+            const payload = {
+                id: parseInt(document.getElementById('expId').value || '0'),
+                importShipmentId: shipmentId,
+                expenseType: parseInt(document.getElementById('expType').value),
+                description: document.getElementById('expDesc').value,
+                vendorId: resolvedVendorId,
+                linkedVendorInvoiceId: null,
+                invoiceNumber: document.getElementById('expInvoiceNum').value,
+                invoiceDate: document.getElementById('expInvoiceDate').value || null,
+                glAccountId: resolvedGlId,
+                currencyId: parseInt(document.getElementById('expCurrencyId').value || '1'),
+                exchangeRate: parseFloat(document.getElementById('expExchangeRate').value || '1'),
+                amountForeign: parseFloat(document.getElementById('expAmountForeign').value || '0'),
+                taxRate: parseFloat(document.getElementById('expTaxRate').value || '0'),
+                isTaxRecoverable: document.getElementById('expIsTaxRecoverable').checked,
+                isCapitalizable: isCap,
+                allocationMethod: parseInt(document.getElementById('expAllocationMethod').value)
+            };
+
+            const res = await fetch('@Url.Action("SaveExpense")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) location.reload();
+            else showAlert(data.message, 'danger');
+        } finally {
+            setBtnLoading(btn, false);
+        }
+    });
+
+    async function deleteExpense(expId) {
+        if (!confirm(L10N.confirmDeleteExp)) return;
+        const form = new URLSearchParams({ expenseId: expId });
+        const res = await fetch('@Url.Action("DeleteExpense")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: form
+        });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else showAlert(data.message, 'danger');
+    }
+
+    function collectManualOverrides() {
+        const inputs = document.querySelectorAll('.manual-override-input');
+        const list = [];
+        inputs.forEach(inp => {
+            list.push({
+                importShipmentExpenseId: parseInt(inp.dataset.expId),
+                receiptDocumentLineId: parseInt(inp.dataset.lineId),
+                allocatedAmountLocal: parseFloat(inp.value || '0')
+            });
+        });
+        return list;
+    }
+
+    document.getElementById('btnPreviewAllocation')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btnPreviewAllocation');
+        setBtnLoading(btn, true);
+        try {
+            const overrides = collectManualOverrides();
+            const res = await fetch(`@Url.Action("PreviewAllocation")?shipmentId=${shipmentId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify(overrides)
+            });
+            const data = await res.json();
+            if (!data.success) {
+                showAlert(data.message, 'danger');
+                return;
+            }
+            lastPreview = data.preview;
+            document.getElementById('previewSummary').classList.remove('d-none');
+            document.getElementById('sumCap').textContent = fmtAmt(lastPreview.totalCapitalizableExpensesLocal);
+            document.getElementById('sumNonCap').textContent = fmtAmt(lastPreview.totalNonCapitalizableExpensesLocal);
+            document.getElementById('sumPrev').textContent = fmtAmt(lastPreview.totalPreviousAllocatedLocal);
+            document.getElementById('sumDelta').textContent = fmtAmt(lastPreview.netDeltaLocal);
+
+            const warnDiv = document.getElementById('previewWarnings');
+            warnDiv.innerHTML = (lastPreview.warnings || []).map(w => `<div class="alert alert-warning py-1 small">${w}</div>`).join('');
+
+            const lines = lastPreview.lines || [];
+            document.getElementById('previewBody').innerHTML = lines.map(l => `<tr>
+                <td class="fw-semibold">${l.itemCode} - ${l.itemName}</td>
+                <td class="lc-num">${l.receiptDocumentNumber}</td>
+                <td>${l.warehouseName}</td>
+                <td class="text-end lc-num">${l.quantityBase}</td>
+                <td class="text-end lc-num">${fmtAmt(l.baseUnitCostLocal)}</td>
+                <td class="text-end lc-num">${fmtAmt(l.baseTotalCostLocal)}</td>
+                <td class="text-end lc-num">${fmtAmt(l.freightShareLocal)}</td>
+                <td class="text-end lc-num">${fmtAmt(l.customsShareLocal)}</td>
+                <td class="text-end lc-num">${fmtAmt(l.insuranceShareLocal)}</td>
+                <td class="text-end lc-num">${fmtAmt(l.otherExpensesShareLocal)}</td>
+                <td class="text-end fw-bold text-primary lc-num">${fmtAmt(l.totalAllocatedCostLocal)}</td>
+                <td class="text-end fw-bold lc-num">${fmtAmt(l.finalTotalCostLocal)}</td>
+                <td class="text-end fw-bold text-success lc-num">${fmtAmt(l.finalUnitCostLocal)}</td>
+            </tr>`).join('');
+
+            const foot = document.getElementById('previewFoot');
+            if (lines.length > 0) {
+                const sum = fn => lines.reduce((acc, l) => acc + Number(fn(l) || 0), 0);
+                foot.classList.remove('d-none');
+                foot.innerHTML = `<tr>
+                    <td colspan="5" class="text-end">${L10N.totalsLabel}</td>
+                    <td class="text-end lc-num">${fmtAmt(sum(l => l.baseTotalCostLocal))}</td>
+                    <td class="text-end lc-num">${fmtAmt(sum(l => l.freightShareLocal))}</td>
+                    <td class="text-end lc-num">${fmtAmt(sum(l => l.customsShareLocal))}</td>
+                    <td class="text-end lc-num">${fmtAmt(sum(l => l.insuranceShareLocal))}</td>
+                    <td class="text-end lc-num">${fmtAmt(sum(l => l.otherExpensesShareLocal))}</td>
+                    <td class="text-end text-primary lc-num">${fmtAmt(sum(l => l.totalAllocatedCostLocal))}</td>
+                    <td class="text-end text-success lc-num">${fmtAmt(sum(l => l.finalTotalCostLocal))}</td>
+                    <td></td>
+                </tr>`;
+            } else {
+                foot.classList.add('d-none');
+            }
+
+            const btnApp = document.getElementById('btnApproveAllocation');
+            if (btnApp) btnApp.disabled = false;
+        } finally {
+            setBtnLoading(btn, false);
+        }
+    });
+
+    document.getElementById('btnApproveAllocation')?.addEventListener('click', async () => {
+        if (!confirm(L10N.confirmApprove)) return;
+        const btn = document.getElementById('btnApproveAllocation');
+        setBtnLoading(btn, true);
+        try {
+            const payload = {
+                importShipmentId: shipmentId,
+                rowVersionBase64: document.getElementById('rowVersionBase64').value,
+                manualOverrides: collectManualOverrides()
+            };
+            const res = await fetch('@Url.Action("ApproveAllocation")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                showAlert(`فشل الاعتماد (HTTP ${res.status})`, 'danger');
+                return;
+            }
+            const data = await res.json();
+            if (data.success) {
+                const jvBtn = data.capitalizationJournalEntryId
+                    ? `<a href="/JournalEntries/Details/${data.capitalizationJournalEntryId}" target="_blank" class="btn btn-sm btn-dark ms-2"><i class="fa-solid fa-book me-1"></i>عرض القيد المحاسبي</a>`
+                    : '';
+                showAlert(`<div><strong>${data.message}</strong> ${jvBtn} <a href="/InventoryCosting" target="_blank" class="btn btn-sm btn-outline-dark ms-1">متوسط التكلفة</a> <a href="/Reports/VendorStatement" target="_blank" class="btn btn-sm btn-outline-dark ms-1">كشف حساب المورد</a></div>`, 'success');
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showAlert(data.message, 'danger');
+            }
+        } finally {
+            setBtnLoading(btn, false);
+        }
+    });
+
+    // Keyboard shortcuts: Ctrl+S to save shipment, Enter in modal search inputs
+    document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            document.getElementById('btnSaveShipment')?.click();
+        }
+    });
+    document.getElementById('searchReceiptInput')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); searchAvailableReceipts(); }
+    });
+    document.getElementById('searchPoInput')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); searchAvailablePOs(); }
+    });
+
+    if (shipmentId > 0) {
+        const recModal = document.getElementById('linkReceiptModal');
+        recModal?.addEventListener('show.bs.modal', searchAvailableReceipts);
+        recModal?.addEventListener('shown.bs.modal', () => document.getElementById('searchReceiptInput')?.focus());
+
+        const poModal = document.getElementById('linkPoModal');
+        poModal?.addEventListener('show.bs.modal', searchAvailablePOs);
+        poModal?.addEventListener('shown.bs.modal', () => document.getElementById('searchPoInput')?.focus());
+
+        document.getElementById('expenseModal')?.addEventListener('shown.bs.modal', () => document.getElementById('expDesc')?.focus());
+        syncExpenseTargetUI();
+        @if (Model.Receipts.Any() && Model.Expenses.Any())
+        {
+            <text>document.getElementById('btnPreviewAllocation')?.click();</text>
+        }
+    }
+</script>
+}

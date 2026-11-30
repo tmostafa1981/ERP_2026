@@ -26,6 +26,12 @@ namespace ERP.Domain.Entities
         public decimal UnitCost { get; set; } = 0m;
         public decimal TotalCost { get; set; } = 0m;
 
+        public decimal? BaseUnitCost { get; set; }
+        public decimal? BaseTotalCost { get; set; }
+        public decimal LandedCostAllocated { get; set; } = 0m;
+        public int CostRevision { get; set; } = 0;
+        public string? LastCostUpdateSource { get; set; }
+
         public int? WarehouseId { get; set; }
         public int? CostCenterId { get; set; }
         public string? Notes { get; set; }

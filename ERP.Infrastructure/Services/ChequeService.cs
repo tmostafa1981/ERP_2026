@@ -1157,8 +1157,15 @@ namespace ERP.Infrastructure.Services
         {
             var setting = await _context.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.SettingKey == settingKey);
             string code = !string.IsNullOrWhiteSpace(setting?.SettingValue) ? setting.SettingValue : defaultCode;
-            return await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
+            var acc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(a => a.Code == code && a.IsActive && !a.IsGroup);
+            if (acc != null) return acc;
+
+            // Fallback for COAs where 1205 is Notes Receivable
+            return await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.IsActive && !a.IsGroup && (a.Code == "12050301" || a.Code == "12050101001"))
+                .OrderByDescending(a => a.Code == "12050301")
+                .FirstOrDefaultAsync();
         }
 
         private static ChequeOperationResultDto Fail(string message) =>

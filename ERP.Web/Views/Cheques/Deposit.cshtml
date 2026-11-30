@@ -1,8 +1,6 @@
 @model List<ERP.Application.DTOs.ChequeListItemDto>
 @{
     ViewData["Title"] = "إيداع الشيكات بالبنك (Cheque Bank Deposit)";
-    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new List<ERP.Domain.Entities.Bank>();
-    var bankAccounts = ViewBag.BankAccounts as List<ERP.Domain.Entities.GLAccount> ?? new List<ERP.Domain.Entities.GLAccount>();
 }
 
 <div class="container-fluid py-3">
@@ -28,23 +26,21 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold small">البنك</label>
-                    <select id="bankId" class="form-select form-select-sm">
-                        <option value="">-- اختياري --</option>
-                        @foreach (var b in banks)
-                        {
-                            <option value="@b.Id">@b.Code - @b.LocalizedName</option>
-                        }
-                    </select>
+                    <input type="hidden" id="bankId" value="" />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="bankSearchInput" class="form-control" autocomplete="off" placeholder="ابحث عن البنك..." />
+                        <button type="button" id="btnBankLookup" class="btn btn-outline-primary"><i class="fa-solid fa-magnifying-glass"></i> ...</button>
+                        <button type="button" id="btnClearBank" class="btn btn-outline-secondary"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold small">الحساب البنكي المودع به <span class="text-danger">*</span></label>
-                    <select id="bankAccountId" class="form-select form-select-sm" required>
-                        <option value="">-- اختر الحساب البنكي --</option>
-                        @foreach (var acc in bankAccounts)
-                        {
-                            <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
-                        }
-                    </select>
+                    <input type="hidden" id="bankAccountId" value="0" />
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="bankAccountSearchInput" class="form-control" autocomplete="off" placeholder="ابحث عن الحساب البنكي..." />
+                        <button type="button" id="btnBankAccountLookup" class="btn btn-outline-primary"><i class="fa-solid fa-magnifying-glass"></i> ...</button>
+                        <button type="button" id="btnClearBankAccount" class="btn btn-outline-secondary"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold small">ملاحظات</label>
@@ -104,6 +100,32 @@
 
 @section Scripts {
     <script>
+        $('#btnBankLookup').click(function () {
+            ErpLookup.openModal({
+                type: 'bank',
+                initialQuery: $('#bankSearchInput').val(),
+                onSelect: function (item) {
+                    $('#bankId').val(item.id);
+                    $('#bankSearchInput').val(`${item.code} - ${item.nameAr || item.nameEn}`);
+                }
+            });
+        });
+        $('#btnClearBank').click(() => { $('#bankId').val(''); $('#bankSearchInput').val(''); });
+
+        $('#btnBankAccountLookup').click(function () {
+            ErpLookup.openModal({
+                type: 'account',
+                title: 'اختيار الحساب البنكي المودع به',
+                initialQuery: $('#bankAccountSearchInput').val(),
+                extraFilters: { subLedgerType: '3', codePrefix: '120101,110102', excludeCodePrefix: '120103,110103' },
+                onSelect: function (item) {
+                    $('#bankAccountId').val(item.id);
+                    $('#bankAccountSearchInput').val(`${item.code} - ${item.nameAr || item.nameEn}`);
+                }
+            });
+        });
+        $('#btnClearBankAccount').click(() => { $('#bankAccountId').val('0'); $('#bankAccountSearchInput').val(''); });
+
         $('#chkAll').change(function () {
             $('.chk-cheque').prop('checked', $(this).is(':checked'));
         });

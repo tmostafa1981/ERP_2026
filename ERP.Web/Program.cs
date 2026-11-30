@@ -120,6 +120,7 @@ builder.Services.AddScoped<ERP.Application.Interfaces.IDocumentAdjustmentService
 builder.Services.AddScoped<ERP.Application.Interfaces.IFiscalPeriodService, ERP.Infrastructure.Services.FiscalPeriodService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IInventoryAvailabilityService, ERP.Infrastructure.Services.InventoryAvailabilityService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IInventoryCostingService, ERP.Infrastructure.Services.InventoryCostingService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.ILandedCostService, ERP.Infrastructure.Services.LandedCostService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.ISalesReportService, ERP.Infrastructure.Services.SalesReportService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IPurchaseReportService, ERP.Infrastructure.Services.PurchaseReportService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IInventoryReportService, ERP.Infrastructure.Services.InventoryReportService>();

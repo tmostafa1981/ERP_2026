@@ -491,7 +491,7 @@ namespace ERP.Infrastructure.Services
                 DocumentBaseNature.Adjustment => 2,
                 DocumentBaseNature.Invoice => 3,
                 DocumentBaseNature.Return => 4,
-                _ => 5
+                _ => 6
             };
 
             var nodes = docs.Select(d =>
@@ -533,6 +533,77 @@ namespace ERP.Infrastructure.Services
                 })
                 .DistinctBy(e => (e.SourceDocumentId, e.TargetDocumentId))
                 .ToList();
+
+            // Append Import Shipments & Landed Cost Allocations linked to any visible PO or Goods Receipt
+            var linkedShipments = await _context.ImportShipments
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(s => s.Receipts)
+                .Include(s => s.PurchaseOrders)
+                .Include(s => s.Expenses)
+                .Include(s => s.Allocations).ThenInclude(a => a.CapitalizationJournalEntry)
+                .Where(s => s.BranchId == rootDoc.BranchId &&
+                            (s.Receipts.Any(r => visibleDocIds.Contains(r.ReceiptDocumentId)) ||
+                             s.PurchaseOrders.Any(p => visibleDocIds.Contains(p.PurchaseOrderId))))
+                .ToListAsync();
+
+            foreach (var ship in linkedShipments)
+            {
+                int virtualNodeId = -ship.Id;
+                var curAlloc = ship.Allocations
+                    .Where(a => a.IsCurrent && a.IsApproved && !a.IsReversed)
+                    .OrderByDescending(a => a.RevisionNumber)
+                    .FirstOrDefault();
+
+                nodes.Add(new DocumentRelationshipNodeDto
+                {
+                    DocumentId = virtualNodeId,
+                    DocumentNumber = curAlloc != null ? $"{ship.ShipmentNumber} / {curAlloc.AllocationNumber}" : ship.ShipmentNumber,
+                    DocumentDate = curAlloc?.AllocationDate ?? ship.ShipmentDate,
+                    TransactionTypeName = curAlloc != null ? $"توزيع مصاريف استيراد (v{curAlloc.RevisionNumber})" : "شحنة استيراد (قيد التجهيز)",
+                    TransactionTypeCode = "LCA",
+                    Module = TransactionModule.Purchase,
+                    BaseNature = DocumentBaseNature.Adjustment,
+                    Status = curAlloc != null ? DocumentStatus.Posted : DocumentStatus.Draft,
+                    ConversionStatus = curAlloc != null ? DocumentConversionStatus.FullyConverted : DocumentConversionStatus.Unconverted,
+                    TotalAmountNet = curAlloc?.TotalAllocatedLocal ?? ship.Expenses.Sum(e => e.CapitalizableAmountLocal),
+                    CurrencyCode = "EGP",
+                    JournalEntryId = curAlloc?.CapitalizationJournalEntryId,
+                    JournalEntryNumber = curAlloc?.CapitalizationJournalEntry?.EntryNumber,
+                    StageColumn = 5,
+                    IsCurrent = false,
+                    CanView = true,
+                    CustomUrl = $"/LandedCost/Manage/{ship.Id}"
+                });
+
+                var matchingReceipts = ship.Receipts.Where(r => visibleDocIds.Contains(r.ReceiptDocumentId)).ToList();
+                if (matchingReceipts.Any())
+                {
+                    foreach (var r in matchingReceipts)
+                    {
+                        edges.Add(new DocumentRelationshipEdgeDto
+                        {
+                            SourceDocumentId = r.ReceiptDocumentId,
+                            TargetDocumentId = virtualNodeId,
+                            ConversionDate = r.LinkedAt,
+                            Notes = "توزيع مصاريف استيراد"
+                        });
+                    }
+                }
+                else
+                {
+                    foreach (var p in ship.PurchaseOrders.Where(po => visibleDocIds.Contains(po.PurchaseOrderId)))
+                    {
+                        edges.Add(new DocumentRelationshipEdgeDto
+                        {
+                            SourceDocumentId = p.PurchaseOrderId,
+                            TargetDocumentId = virtualNodeId,
+                            ConversionDate = p.LinkedAt,
+                            Notes = "شحنة استيراد مرتبطة"
+                        });
+                    }
+                }
+            }
 
             return new DocumentRelationshipMapDto
             {

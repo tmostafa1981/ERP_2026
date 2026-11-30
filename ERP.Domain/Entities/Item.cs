@@ -18,6 +18,8 @@ namespace ERP.Domain.Entities
         public bool IsService { get; set; } = false;
         public ERP.Domain.Enums.ItemTrackingType TrackingType { get; set; } = ERP.Domain.Enums.ItemTrackingType.None;
         public string? StorageLocation { get; set; }
+        public decimal Weight { get; set; } = 0m;
+        public decimal Volume { get; set; } = 0m;
         public bool IsActive { get; set; } = true;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }

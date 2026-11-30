@@ -2226,6 +2226,12 @@ namespace ERP.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal?>("BaseTotalCost")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal?>("BaseUnitCost")
+                        .HasColumnType("decimal(24, 8)");
+
                     b.Property<decimal>("ConversionRate")
                         .HasColumnType("decimal(24, 8)");
 
@@ -2233,6 +2239,9 @@ namespace ERP.Infrastructure.Migrations
                         .HasColumnType("decimal(24, 8)");
 
                     b.Property<int?>("CostCenterId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CostRevision")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2246,6 +2255,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("LandedCostAllocated")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<string>("LastCostUpdateSource")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("LineNumber")
                         .HasColumnType("int");
@@ -2857,6 +2872,278 @@ namespace ERP.Infrastructure.Migrations
                     b.ToTable("Governorates", (string)null);
                 });
 
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("CurrencyId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("EstimatedCost")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MainVendorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("OriginCountry")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("ShipmentDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ShipmentNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("MainVendorId");
+
+                    b.HasIndex("BranchId", "ShipmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ImportShipments_Branch_Number");
+
+                    b.HasIndex("BranchId", "ShipmentDate", "Status")
+                        .HasDatabaseName("IX_ImportShipments_Branch_Date_Status");
+
+                    b.ToTable("ImportShipments", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentExpense", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AllocationMethod")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AmountForeign")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("AmountLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CapitalizableAmountLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("CurrencyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("ExpenseType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GLAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GeneratedVendorInvoiceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ImportShipmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("InvoiceDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsCapitalizable")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsTaxRecoverable")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("JournalEntryHeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LinkedVendorInvoiceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("TaxAmountForeign")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("TaxAmountLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("VendorId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("GLAccountId");
+
+                    b.HasIndex("GeneratedVendorInvoiceId");
+
+                    b.HasIndex("JournalEntryHeaderId");
+
+                    b.HasIndex("LinkedVendorInvoiceId")
+                        .HasDatabaseName("IX_ImportShipmentExpenses_LinkedInvoice");
+
+                    b.HasIndex("VendorId");
+
+                    b.HasIndex("ImportShipmentId", "LineNumber")
+                        .HasDatabaseName("IX_ImportShipmentExpenses_Shipment_Line");
+
+                    b.ToTable("ImportShipmentExpenses", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentPurchaseOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ImportShipmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LinkedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("PurchaseOrderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseOrderId");
+
+                    b.HasIndex("ImportShipmentId", "PurchaseOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ImportShipmentPOs_Shipment_PO");
+
+                    b.ToTable("ImportShipmentPurchaseOrders", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentReceipt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ImportShipmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LinkedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ReceiptDocumentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptDocumentId")
+                        .HasDatabaseName("IX_ImportShipmentReceipts_ReceiptId");
+
+                    b.HasIndex("ImportShipmentId", "ReceiptDocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ImportShipmentReceipts_Shipment_Receipt");
+
+                    b.ToTable("ImportShipmentReceipts", (string)null);
+                });
+
             modelBuilder.Entity("ERP.Domain.Entities.Item", b =>
                 {
                     b.Property<int>("Id")
@@ -2918,6 +3205,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Volume")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("Weight")
+                        .HasColumnType("decimal(24, 8)");
 
                     b.HasKey("Id");
 
@@ -3581,6 +3874,223 @@ namespace ERP.Infrastructure.Migrations
                         .HasDatabaseName("IX_JournalEntryLines_SubLedger_Currency");
 
                     b.ToTable("JournalEntryLines", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AllocationDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("AllocationNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CapitalizationJournalEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ImportShipmentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsReversed")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("NetAllocationDeltaLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("TotalAllocatedLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("TotalCapitalizableExpensesLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("TotalNonCapitalizableExpensesLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("TotalPreviousAllocatedLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapitalizationJournalEntryId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("BranchId", "AllocationNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LandedCostAllocations_Branch_Number");
+
+                    b.HasIndex("ImportShipmentId", "IsCurrent")
+                        .HasDatabaseName("IX_LandedCostAllocations_Shipment_Current");
+
+                    b.HasIndex("ImportShipmentId", "RevisionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LandedCostAllocations_Shipment_Rev");
+
+                    b.ToTable("LandedCostAllocations", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocationDetail", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AllocatedAmountLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("AllocationMethod")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("BasisValue")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("ImportShipmentExpenseId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsManualOverride")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("LandedCostAllocationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReceiptDocumentLineId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImportShipmentExpenseId");
+
+                    b.HasIndex("ReceiptDocumentLineId");
+
+                    b.HasIndex("LandedCostAllocationId", "ImportShipmentExpenseId", "ReceiptDocumentLineId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LandedCostAllocDetails_Alloc_Exp_Line");
+
+                    b.ToTable("LandedCostAllocationDetails", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocationLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("BaseTotalCostLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("BaseUnitCostLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("CustomsShareLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("FinalTotalCostLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("FinalUnitCostLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("FreightShareLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("InsuranceShareLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LandedCostAllocationId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OtherExpensesShareLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("PreviousAllocatedCostLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<decimal>("QuantityBase")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("ReceiptDocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReceiptDocumentLineId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalAllocatedCostLocal")
+                        .HasColumnType("decimal(24, 8)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ReceiptDocumentId");
+
+                    b.HasIndex("ReceiptDocumentLineId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("LandedCostAllocationId", "ReceiptDocumentLineId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LandedCostAllocLines_Alloc_DocLine");
+
+                    b.ToTable("LandedCostAllocationLines", (string)null);
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.PartyGroup", b =>
@@ -6383,6 +6893,141 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipment", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Vendor", "MainVendor")
+                        .WithMany()
+                        .HasForeignKey("MainVendorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Currency");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("MainVendor");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentExpense", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Currency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "GLAccount")
+                        .WithMany()
+                        .HasForeignKey("GLAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.DocumentHeader", "GeneratedVendorInvoice")
+                        .WithMany()
+                        .HasForeignKey("GeneratedVendorInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.ImportShipment", "ImportShipment")
+                        .WithMany("Expenses")
+                        .HasForeignKey("ImportShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "JournalEntryHeader")
+                        .WithMany()
+                        .HasForeignKey("JournalEntryHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.DocumentHeader", "LinkedVendorInvoice")
+                        .WithMany()
+                        .HasForeignKey("LinkedVendorInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Currency");
+
+                    b.Navigation("GLAccount");
+
+                    b.Navigation("GeneratedVendorInvoice");
+
+                    b.Navigation("ImportShipment");
+
+                    b.Navigation("JournalEntryHeader");
+
+                    b.Navigation("LinkedVendorInvoice");
+
+                    b.Navigation("Vendor");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentPurchaseOrder", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.ImportShipment", "ImportShipment")
+                        .WithMany("PurchaseOrders")
+                        .HasForeignKey("ImportShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.DocumentHeader", "PurchaseOrder")
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ImportShipment");
+
+                    b.Navigation("PurchaseOrder");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentReceipt", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.ImportShipment", "ImportShipment")
+                        .WithMany("Receipts")
+                        .HasForeignKey("ImportShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.DocumentHeader", "ReceiptDocument")
+                        .WithMany()
+                        .HasForeignKey("ReceiptDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ImportShipment");
+
+                    b.Navigation("ReceiptDocument");
+                });
+
             modelBuilder.Entity("ERP.Domain.Entities.Item", b =>
                 {
                     b.HasOne("ERP.Domain.Entities.ItemGroup", "ItemGroup")
@@ -6630,6 +7275,110 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("Currency");
 
                     b.Navigation("JournalEntryHeader");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocation", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "CapitalizationJournalEntry")
+                        .WithMany()
+                        .HasForeignKey("CapitalizationJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.ImportShipment", "ImportShipment")
+                        .WithMany("Allocations")
+                        .HasForeignKey("ImportShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("CapitalizationJournalEntry");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("ImportShipment");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocationDetail", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.ImportShipmentExpense", "ImportShipmentExpense")
+                        .WithMany("AllocationDetails")
+                        .HasForeignKey("ImportShipmentExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.LandedCostAllocation", "LandedCostAllocation")
+                        .WithMany("Details")
+                        .HasForeignKey("LandedCostAllocationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.DocumentLine", "ReceiptDocumentLine")
+                        .WithMany()
+                        .HasForeignKey("ReceiptDocumentLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ImportShipmentExpense");
+
+                    b.Navigation("LandedCostAllocation");
+
+                    b.Navigation("ReceiptDocumentLine");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocationLine", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.LandedCostAllocation", "LandedCostAllocation")
+                        .WithMany("Lines")
+                        .HasForeignKey("LandedCostAllocationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.DocumentHeader", "ReceiptDocument")
+                        .WithMany()
+                        .HasForeignKey("ReceiptDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.DocumentLine", "ReceiptDocumentLine")
+                        .WithMany()
+                        .HasForeignKey("ReceiptDocumentLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("LandedCostAllocation");
+
+                    b.Navigation("ReceiptDocument");
+
+                    b.Navigation("ReceiptDocumentLine");
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.PartyGroup", b =>
@@ -7249,6 +7998,22 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("Cities");
                 });
 
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipment", b =>
+                {
+                    b.Navigation("Allocations");
+
+                    b.Navigation("Expenses");
+
+                    b.Navigation("PurchaseOrders");
+
+                    b.Navigation("Receipts");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.ImportShipmentExpense", b =>
+                {
+                    b.Navigation("AllocationDetails");
+                });
+
             modelBuilder.Entity("ERP.Domain.Entities.Item", b =>
                 {
                     b.Navigation("ItemUnits");
@@ -7268,6 +8033,13 @@ namespace ERP.Infrastructure.Migrations
 
             modelBuilder.Entity("ERP.Domain.Entities.JournalEntryHeader", b =>
                 {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.LandedCostAllocation", b =>
+                {
+                    b.Navigation("Details");
+
                     b.Navigation("Lines");
                 });
 
