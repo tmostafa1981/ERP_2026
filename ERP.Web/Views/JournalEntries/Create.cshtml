@@ -1,45 +1,25 @@
+@using System.Globalization
 @using ERP.Domain.Enums
 @{
-    ViewData["Title"] = "إنشاء قيد يومية جديد";
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("إنشاء قيد يومية جديد", "New Journal Entry");
     var fiscalYear = ViewBag.CurrentFiscalYear as ERP.Domain.Entities.FiscalYear;
     var currencies = ViewBag.Currencies as List<ERP.Domain.Entities.Currency> ?? new List<ERP.Domain.Entities.Currency>();
+    string backArrow = isRtl ? "fa-arrow-right" : "fa-arrow-left";
 }
 
-<!-- Vue 3 CDN -->
-<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<!-- Vue 3 Local + CDN Fallback -->
+<script src="~/lib/vue/vue.global.prod.js"></script>
+<script>
+    if (typeof Vue === 'undefined') {
+        document.write('<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"><\/script>');
+    }
+</script>
 
-<style>
-    /* Paste Container Styles */
-    .paste-container {
-        outline: none;
-        border: 1px solid #dee2e6;
-        border-radius: 6px;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .paste-container:focus-within {
-        border-color: #0d6efd;
-        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
-    }
-    .row-has-error {
-        background-color: #fff5f5 !important;
-    }
-    .is-invalid-cell {
-        border-color: #dc3545 !important;
-        background-color: #fff8f8;
-    }
-    .invalid-cell-feedback {
-        font-size: 0.72rem;
-        color: #dc3545;
-        margin-top: 2px;
-        display: block;
-    }
-    .grid-input-sm {
-        font-size: 0.82rem;
-        padding: 0.25rem 0.4rem;
-    }
-</style>
+<link rel="stylesheet" href="~/css/journal-entries.css" asp-append-version="true" />
 
-<div id="journalEntryApp" class="container-fluid py-3">
+<div id="journalEntryApp" v-cloak class="jv-workspace">
     @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
     {
         EntityKind = ERP.Application.DTOs.TransactionEntityKind.JournalEntry,
@@ -49,51 +29,87 @@
         TransactionTypeName = "قيد يومية",
         BranchName = ViewBag.CurrentBranchName as string
     })
-    <!-- Header Title & Breadcrumb -->
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="mb-0 text-primary">
-                <i class="fa-solid fa-file-invoice-dollar me-2"></i> إنشاء قيد يومية عامة
-            </h4>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0 small">
-                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
-                    <li class="breadcrumb-item"><a asp-action="Index">قيود اليومية</a></li>
-                    <li class="breadcrumb-item active" aria-current="page">إنشاء قيد</li>
-                </ol>
-            </nav>
+    <!-- Executive Header Bar -->
+    <div class="jv-header-bar">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="fa-solid fa-book-journal-whills text-info fs-5"></i>
+                    <h4 class="jv-header-title">@T("إنشاء قيد يومية عامة", "New General Journal Entry")</h4>
+                    <span class="badge bg-light text-dark small">
+                        <i class="fa-solid fa-building me-1 text-secondary"></i>@ViewBag.CurrentBranchName
+                    </span>
+                    <span class="badge bg-light text-dark small">
+                        <i class="fa-solid fa-calendar me-1 text-secondary"></i>@(fiscalYear?.LocalizedName ?? T("السنة المالية الحالية", "Current Fiscal Year"))
+                    </span>
+                </div>
+                <div class="jv-header-sub">
+                    @T("قيد محاسبي متعدد العملات والحسابات المساعدة ومراكز التكلفة مع دعم اللصق المباشر من Excel", "Multi-currency GL & sub-ledger journal entry with direct Excel Ctrl+V paste")
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid @backArrow me-1"></i>@T("العودة للقائمة", "Back to List")
+                </a>
+            </div>
         </div>
-        <div>
-            <a asp-action="Index" class="btn btn-outline-secondary">
-                <i class="fa-solid fa-arrow-right me-1"></i> العودة للقائمة
-            </a>
+    </div>
+
+    <!-- Live Balance KPI Strip -->
+    <div class="jv-kpi-strip">
+        <div class="jv-kpi">
+            <div>
+                <span class="jv-kpi-label">@T("إجمالي المدين (محلي)", "Total Debit (Local)")</span>
+                <span class="jv-kpi-val jv-num text-primary">{{ formatMoney(totals.totalDebitLocal) }}</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-arrow-trend-up"></i></span>
+        </div>
+        <div class="jv-kpi is-ink">
+            <div>
+                <span class="jv-kpi-label">@T("إجمالي الدائن (محلي)", "Total Credit (Local)")</span>
+                <span class="jv-kpi-val jv-num">{{ formatMoney(totals.totalCreditLocal) }}</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-arrow-trend-down"></i></span>
+        </div>
+        <div :class="['jv-kpi', totals.differenceLocal === 0 ? 'is-teal' : 'is-danger']">
+            <div>
+                <span class="jv-kpi-label">@T("فرق التوازن (Difference)", "Balance Difference")</span>
+                <span :class="['jv-kpi-val jv-num', totals.differenceLocal === 0 ? 'text-success' : 'text-danger']">{{ formatMoney(totals.differenceLocal) }}</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-scale-balanced"></i></span>
+        </div>
+        <div :class="['jv-kpi', totals.isBalanced ? 'is-teal' : 'is-amber']">
+            <div>
+                <span class="jv-kpi-label">@T("حالة التوازن / الأسطر", "Status / Lines")</span>
+                <span :class="['jv-kpi-val', totals.isBalanced ? 'text-success' : 'text-danger']" style="font-size: 0.92rem;">
+                    <i :class="['fa-solid me-1', totals.isBalanced ? 'fa-circle-check' : 'fa-triangle-exclamation']"></i>
+                    {{ totals.isBalanced ? '@T("متوازن", "Balanced")' : '@T("غير متوازن", "Unbalanced")' }}
+                    <span class="text-muted small jv-num">({{ lines.length }})</span>
+                </span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-list-ol"></i></span>
         </div>
     </div>
 
     <!-- Alert / Notifications -->
-    <div v-if="notification.show" :class="['alert', 'alert-' + notification.type, 'alert-dismissible fade show shadow-sm']" role="alert">
+    <div v-if="notification.show" :class="['alert', 'alert-' + notification.type, 'alert-dismissible fade show shadow-sm py-2 small mb-2']" role="alert">
         <i class="fa-solid fa-circle-info me-2"></i>
         <span>{{ notification.message }}</span>
         <button type="button" class="btn-close" @@click="notification.show = false"></button>
     </div>
 
-    <!-- 1. Header Information Card -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
-                <i class="fa-solid fa-id-card me-1 text-primary"></i> بيانات رأس القيد (Journal Header)
+    <!-- 1. Header Information Panel -->
+    <div class="jv-panel">
+        <div class="jv-panel-head">
+            <h6 class="jv-panel-title">
+                <i class="fa-solid fa-id-card text-primary"></i>@T("بيانات رأس القيد (Journal Header)", "Journal Header Information")
             </h6>
-            <div>
-                <span class="badge bg-light text-dark border me-2">
-                    <i class="fa-solid fa-building me-1 text-secondary"></i> @ViewBag.CurrentBranchName
-                </span>
-                <span class="badge bg-light text-dark border">
-                    <i class="fa-solid fa-calendar me-1 text-secondary"></i> @(fiscalYear?.LocalizedName ?? "السنة المالية الحالية")
-                </span>
-            </div>
+            <span class="small text-muted d-none d-md-inline">
+                <i class="fa-regular fa-keyboard me-1"></i>@T("اختصار: Alt+N سطر جديد | Ctrl+S حفظ", "Shortcuts: Alt+N New Line | Ctrl+S Save")
+            </span>
         </div>
-        <div class="card-body">
-            <div class="row g-3">
+        <div class="jv-panel-body">
+            <div class="row g-2">
                 <!-- Entry Number Preview -->
                 <div class="col-md-3">
                     <label class="form-label small fw-bold">رقم القيد:</label>
@@ -149,50 +165,50 @@
         </div>
     </div>
 
-    <!-- 2. Details Grid Card (Vue.js & Excel Copy-Paste) -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center py-2">
-            <h6 class="mb-0 fw-bold">
-                <i class="fa-solid fa-table-list me-1"></i> أسطر القيد المحاسبي (Multi-Currency & Sub-Ledger Grid)
+    <!-- 2. Details Grid Panel -->
+    <div class="jv-panel">
+        <div class="jv-panel-head">
+            <h6 class="jv-panel-title">
+                <i class="fa-solid fa-table-list text-primary"></i>@T("أسطر القيد المحاسبي (Multi-Currency & Sub-Ledger Grid)", "Journal Entry Lines")
             </h6>
-            <div class="badge bg-light text-dark py-1 px-2">
+            <span class="badge bg-light text-dark border py-1 px-2">
                 <i class="fa-solid fa-file-excel text-success me-1"></i>
-                يدعم اللصق المباشر من Excel (Ctrl + V)
-            </div>
+                @T("يدعم اللصق المباشر من Excel (Ctrl + V)", "Supports Excel Paste (Ctrl + V)")
+            </span>
         </div>
 
-        <div class="card-body p-2">
+        <div class="jv-panel-body">
             <!-- Excel Paste Guide Banner -->
-            <div class="alert alert-light border py-1 px-3 mb-2 d-flex justify-content-between align-items-center small">
+            <div class="alert alert-light border py-1 px-2 mb-2 d-flex flex-wrap justify-content-between align-items-center small">
                 <span class="text-muted">
                     <i class="fa-solid fa-file-excel text-success me-1"></i>
-                    <strong>ترتيب أعمدة النسخ من Excel:</strong> 
+                    <strong>@T("ترتيب أعمدة Excel:", "Excel Columns:")</strong>
                     <template v-if="features.enableCostCenter">
-                        [1] كود الحساب &bull; [2] مدين &bull; [3] دائن &bull; [4] العملة (اختياري: USD, EUR...) &bull; [5] سعر الصرف (اختياري) &bull; [6] كود مركز التكلفة &bull; [7] البيان
+                        @T("[1] كود الحساب • [2] مدين • [3] دائن • [4] العملة • [5] سعر الصرف • [6] مركز التكلفة • [7] البيان", "[1] Account • [2] Debit • [3] Credit • [4] Currency • [5] Rate • [6] Cost Center • [7] Description")
                     </template>
                     <template v-else>
-                        [1] كود الحساب &bull; [2] مدين &bull; [3] دائن &bull; [4] العملة (اختياري: USD, EUR...) &bull; [5] سعر الصرف (اختياري) &bull; [6] البيان
+                        @T("[1] كود الحساب • [2] مدين • [3] دائن • [4] العملة • [5] سعر الصرف • [6] البيان", "[1] Account • [2] Debit • [3] Credit • [4] Currency • [5] Rate • [6] Description")
                     </template>
                 </span>
-                <span class="text-secondary small">اضغط داخل الجدول أو في الصفحة واضغط <strong>Ctrl + V</strong> للصق البيانات</span>
+                <span class="text-secondary small">@T("اضغط Ctrl + V للصق", "Press Ctrl + V to paste")</span>
             </div>
 
             <!-- Details Table -->
             <div class="table-responsive paste-container" tabindex="0">
-                <table class="table table-bordered table-sm align-middle mb-0" id="journalLinesTable">
-                    <thead class="table-dark text-center small">
+                <table class="table jv-table table-bordered align-middle mb-0" id="journalLinesTable">
+                    <thead class="text-center">
                         <tr>
                             <th style="width: 35px;">#</th>
-                            <th style="min-width: 130px;">نوع الحركة</th>
-                            <th style="min-width: 210px;">الطرف / الحساب المساعد</th>
-                            <th style="min-width: 270px;">الحساب المالي (GL)</th>
-                            <th style="width: 120px;">مدين</th>
-                            <th style="width: 120px;">دائن</th>
-                            <th style="width: 160px;">العملة والمعامل</th>
-                            <th style="width: 105px;" class="d-none d-md-table-cell">معادل محلي</th>
-                            <th v-if="features.enableCostCenter" style="min-width: 140px;">مركز التكلفة</th>
-                            <th>البيان</th>
-                            <th style="width: 45px;">إجراء</th>
+                            <th style="min-width: 125px;">@T("نوع الحركة", "Line Type")</th>
+                            <th style="min-width: 200px;">@T("الطرف / الحساب المساعد", "Party / Sub-Ledger")</th>
+                            <th style="min-width: 250px;">@T("الحساب المالي (GL)", "GL Account")</th>
+                            <th style="width: 115px;">@T("مدين", "Debit")</th>
+                            <th style="width: 115px;">@T("دائن", "Credit")</th>
+                            <th style="width: 155px;">@T("العملة والمعامل", "Currency / Rate")</th>
+                            <th style="width: 105px;" class="d-none d-md-table-cell">@T("معادل محلي", "Local Eq.")</th>
+                            <th v-if="features.enableCostCenter" style="min-width: 140px;">@T("مركز التكلفة", "Cost Center")</th>
+                            <th>@T("البيان", "Description")</th>
+                            <th style="width: 45px;">@T("إجراء", "Del")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -202,14 +218,14 @@
 
                             <!-- Line Type Dropdown -->
                             <td>
-                                <select class="form-select grid-input-sm fw-bold" 
-                                        v-model.number="line.subLedgerType" 
+                                <select class="form-select grid-input-sm fw-bold"
+                                        v-model.number="line.subLedgerType"
                                         @@change="onLineTypeChange(line)">
-                                    <option :value="0">حساب عام (Account)</option>
-                                    <option :value="1">عميل (Customer)</option>
-                                    <option :value="2">مورد (Vendor)</option>
-                                    <option :value="3">بنك (Bank)</option>
-                                    <option :value="4">موظف (Employee)</option>
+                                    <option :value="0">@T("حساب عام", "GL Account")</option>
+                                    <option :value="1">@T("عميل", "Customer")</option>
+                                    <option :value="2">@T("مورد", "Vendor")</option>
+                                    <option :value="3">@T("بنك", "Bank")</option>
+                                    <option :value="4">@T("موظف", "Employee")</option>
                                 </select>
                             </td>
 
@@ -460,54 +476,31 @@
             </div>
 
             <!-- Add/Clear Row Buttons -->
-            <div class="d-flex justify-content-between align-items-center mt-2 px-1">
-                <button type="button" class="btn btn-sm btn-outline-primary" @@click="addNewLine">
-                    <i class="fa-solid fa-plus me-1"></i> إضافة سطر محاسبي
+            <div class="d-flex justify-content-between align-items-center mt-2">
+                <button type="button" class="btn btn-sm btn-steel fw-semibold" @@click="addNewLine" title="Alt + N">
+                    <i class="fa-solid fa-plus me-1"></i>@T("إضافة سطر محاسبي", "Add Line")
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @@click="clearAllLines">
-                    <i class="fa-solid fa-broom me-1"></i> تفريغ الجدول
+                    <i class="fa-solid fa-broom me-1"></i>@T("تفريغ الجدول", "Clear Lines")
                 </button>
-            </div>
-        </div>
-
-        <!-- 3. Totals and Balance Bar (Real-Time) -->
-        <div class="card-footer bg-light border-top py-3">
-            <div class="row align-items-center text-center text-md-start">
-                <div class="col-md-3">
-                    <span class="text-muted d-block small">إجمالي المدين (محلي):</span>
-                    <h5 class="mb-0 text-primary fw-bold font-monospace">{{ formatMoney(totals.totalDebitLocal) }}</h5>
-                </div>
-                <div class="col-md-3">
-                    <span class="text-muted d-block small">إجمالي الدائن (محلي):</span>
-                    <h5 class="mb-0 text-primary fw-bold font-monospace">{{ formatMoney(totals.totalCreditLocal) }}</h5>
-                </div>
-                <div class="col-md-3">
-                    <span class="text-muted d-block small">فرق التوازن (Difference):</span>
-                    <h5 class="mb-0 fw-bold font-monospace" :class="totals.differenceLocal === 0 ? 'text-success' : 'text-danger'">
-                        {{ formatMoney(totals.differenceLocal) }}
-                    </h5>
-                </div>
-                <div class="col-md-3 text-center text-md-end mt-2 mt-md-0">
-                    <span v-if="totals.isBalanced" class="badge bg-success p-2 fs-6">
-                        <i class="fa-solid fa-check-circle me-1"></i> القيد متوازن
-                    </span>
-                    <span v-else class="badge bg-danger p-2 fs-6">
-                        <i class="fa-solid fa-triangle-exclamation me-1"></i> غير متوازن
-                    </span>
-                </div>
             </div>
         </div>
     </div>
 
-    <!-- Submit Action Buttons -->
-    <div class="d-flex justify-content-end gap-2 pt-2">
-        <a asp-action="Index" class="btn btn-secondary px-3">إلغاء</a>
-        <button type="button" class="btn btn-primary px-5 py-2 fw-bold" 
-                @@click="submitJournalEntry" 
-                :disabled="!totals.isBalanced || isSubmitting || hasAnyBlockingErrors">
-            <span v-if="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
-            <i v-else class="fa-solid fa-floppy-disk me-1"></i> حفظ قيد اليومية
-        </button>
+    <!-- Submit Action Bar -->
+    <div class="jv-action-bar">
+        <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">@T("إلغاء", "Cancel")</a>
+        <div class="d-flex align-items-center gap-3">
+            <span class="small fw-bold jv-num d-none d-md-inline" :class="totals.isBalanced ? 'text-success' : 'text-danger'">
+                @T("الفرق:", "Diff:") {{ formatMoney(totals.differenceLocal) }}
+            </span>
+            <button type="button" class="btn btn-success btn-sm px-4 fw-bold"
+                    @@click="submitJournalEntry"
+                    :disabled="!totals.isBalanced || isSubmitting || hasAnyBlockingErrors">
+                <span v-if="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
+                <i v-else class="fa-solid fa-floppy-disk me-1"></i>@T("حفظ قيد اليومية", "Save Journal Entry")
+            </button>
+        </div>
     </div>
 </div>
 
@@ -602,6 +595,18 @@
 
                 document.addEventListener('paste', (e) => {
                     this.handleExcelPaste(e);
+                });
+
+                document.addEventListener('keydown', (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                        e.preventDefault();
+                        if (this.totals.isBalanced && !this.isSubmitting && !this.hasAnyBlockingErrors) {
+                            this.submitJournalEntry();
+                        }
+                    } else if (e.altKey && e.key.toLowerCase() === 'n') {
+                        e.preventDefault();
+                        this.addNewLine();
+                    }
                 });
             },
 

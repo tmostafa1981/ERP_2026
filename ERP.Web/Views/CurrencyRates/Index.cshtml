@@ -1,150 +1,169 @@
 ﻿@model IEnumerable<ERP.Application.DTOs.CurrencyDailyRateDto>
+@using System.Globalization
 @using ERP.Domain.Entities
 @{
-    ViewData["Title"] = "سجل أسعار صرف العملات اليومية";
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("سجل أسعار صرف العملات اليومية", "Daily Currency Exchange Rates");
     var baseCurrency = ViewBag.BaseCurrency as Currency;
     var currencies = ViewBag.Currencies as List<Currency> ?? new List<Currency>();
     var allCurrencies = ViewBag.AllCurrencies as List<Currency> ?? new List<Currency>();
     var fromDate = (DateTime)ViewBag.FromDate;
     var toDate = (DateTime)ViewBag.ToDate;
     var selectedCurrencyId = ViewBag.SelectedCurrencyId as int?;
+    var ratesList = Model.ToList();
 }
 
-<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
-    <div>
-        <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark); font-size: 18px;">
-            <i class="fa-solid fa-chart-line text-primary me-2 ms-0"></i> سجل أسعار صرف العملات اليومية
-        </h4>
-        <span class="text-muted" style="font-size: 12.5px;">
-            إدارة ومتابعة أسعار صرف العملات الأجنبية مقابل العملة الأساسية حسب التاريخ
-        </span>
-    </div>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
 
-    <div class="d-flex gap-2">
-        <a asp-controller="Currency" asp-action="Index" class="btn btn-erp-outline btn-sm">
-            <i class="fa-solid fa-coins me-1"></i> دليل العملات
-        </a>
-        <button type="button" class="btn btn-erp-primary btn-sm" onclick="openCreateModal()">
-            <i class="fa-solid fa-plus me-1"></i> تسجيل سعر صرف يومي
-        </button>
-    </div>
-</div>
-
-<!-- Base Currency Info Card -->
-<div class="alert alert-info py-2 px-3 mb-3 d-flex align-items-center justify-content-between shadow-sm border-info-subtle">
-    <div class="d-flex align-items-center gap-2">
-        <i class="fa-solid fa-circle-info fs-5 text-info"></i>
-        <div>
-            <strong>العملة الأساسية للنظام:</strong>
-            <span class="badge bg-primary fs-6 ms-1 me-1">@(baseCurrency?.Code ?? "EGP") - @(baseCurrency?.LocalizedName ?? "جنيه مصري")</span>
-            <span class="text-muted small">(سعر الصرف دائمًا 1.000000 مقابل نفسها وتُسعر باقي العملات الأجنبية مقابلها).</span>
+<div class="md-workspace">
+    <!-- Executive Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-chart-line text-info fs-5"></i>
+                    <h4 class="md-header-title">@T("سجل أسعار صرف العملات اليومية", "Daily Currency Exchange Rates")</h4>
+                </div>
+                <div class="md-header-sub">
+                    @T("إدارة ومتابعة أسعار صرف العملات الأجنبية مقابل العملة الأساسية حسب التاريخ", "Manage and track foreign currency exchange rates against the base currency")
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a asp-controller="Currency" asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-coins me-1"></i>@T("دليل العملات", "Currencies")
+                </a>
+                <button type="button" class="btn btn-steel btn-sm fw-bold" onclick="openCreateModal()">
+                    <i class="fa-solid fa-plus me-1"></i>@T("تسجيل سعر صرف يومي", "Add Daily Rate")
+                </button>
+            </div>
         </div>
     </div>
-    <span class="badge bg-light text-dark border">
-        إجمالي السجلات المعروضة: <strong>@Model.Count()</strong>
-    </span>
-</div>
 
-<!-- Filters Toolbar -->
-<div class="erp-card mb-3">
-    <div class="erp-card-body p-2">
-        <form method="get" asp-action="Index" class="row g-2 align-items-center">
-            <div class="col-md-3">
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white">من تاريخ:</span>
-                    <input type="date" name="fromDate" value="@fromDate.ToString("yyyy-MM-dd")" class="form-control erp-form-control" />
-                </div>
+    <!-- Compact KPI Strip -->
+    <div class="md-kpi-strip">
+        <div class="md-kpi is-ink">
+            <div>
+                <span class="md-kpi-label">@T("العملة الأساسية للنظام", "System Base Currency")</span>
+                <span class="md-kpi-val">@(baseCurrency?.Code ?? "EGP") — @(baseCurrency?.LocalizedName ?? T("جنيه مصري", "Egyptian Pound"))</span>
             </div>
-            <div class="col-md-3">
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white">إلى تاريخ:</span>
-                    <input type="date" name="toDate" value="@toDate.ToString("yyyy-MM-dd")" class="form-control erp-form-control" />
-                </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-lock"></i></span>
+        </div>
+        <div class="md-kpi is-teal">
+            <div>
+                <span class="md-kpi-label">@T("إجمالي السجلات المعروضة", "Displayed Records")</span>
+                <span class="md-kpi-val md-num">@ratesList.Count</span>
             </div>
-            <div class="col-md-3">
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white">العملة:</span>
-                    <select name="currencyId" class="form-select erp-form-control">
-                        <option value="">-- كل العملات --</option>
-                        @foreach (var c in currencies)
-                        {
-                            <option value="@c.Id" selected="@(selectedCurrencyId == c.Id)">@c.Code - @c.LocalizedName</option>
-                        }
-                    </select>
-                </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-list-ol"></i></span>
+        </div>
+        <div class="md-kpi">
+            <div>
+                <span class="md-kpi-label">@T("العملات المسعرة", "Active Currencies")</span>
+                <span class="md-kpi-val md-num">@currencies.Count</span>
             </div>
-            <div class="col-auto">
-                <button type="submit" class="btn btn-erp-primary btn-sm px-3">
-                    <i class="fa-solid fa-filter me-1"></i> تصفية
-                </button>
-                <a asp-action="Index" class="btn btn-erp-outline btn-sm">
-                    إلغاء التصفية
-                </a>
-            </div>
-        </form>
+            <span class="md-kpi-icon"><i class="fa-solid fa-coins"></i></span>
+        </div>
     </div>
-</div>
 
-<!-- Data Grid -->
-<div class="erp-table-container">
-    <table class="table erp-table mb-0 align-middle">
-        <thead>
-            <tr>
-                <th style="width: 130px;">التاريخ</th>
-                <th style="width: 100px;">العملة</th>
-                <th style="width: 160px;">اسم العملة</th>
-                <th style="width: 80px;" class="text-center">الرمز</th>
-                <th style="width: 160px;" class="text-end">سعر الصرف (مقابل @(baseCurrency?.Code ?? "EGP"))</th>
-                <th>ملاحظات</th>
-                <th style="width: 140px;">المسجل</th>
-                <th style="width: 150px;">تاريخ التسجيل</th>
-                <th style="width: 100px;" class="text-center">الإجراءات</th>
-            </tr>
-        </thead>
-        <tbody>
-            @if (!Model.Any())
-            {
-                <tr>
-                    <td colspan="9" class="text-center py-4 text-muted">
-                        <i class="fa-solid fa-calendar-xmark fa-2x mb-2 d-block"></i>
-                        لا توجد أسعار صرف مسجلة في هذه الفترة المحددة.
-                    </td>
-                </tr>
-            }
-            else
-            {
-                @foreach (var item in Model)
-                {
+    <!-- Filters Toolbar -->
+    <div class="md-panel">
+        <div class="md-panel-body">
+            <form method="get" asp-action="Index" class="row g-2 align-items-center">
+                <div class="col-md-3">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light">@T("من تاريخ:", "From:")</span>
+                        <input type="date" name="fromDate" value="@fromDate.ToString("yyyy-MM-dd")" class="form-control" />
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light">@T("إلى تاريخ:", "To:")</span>
+                        <input type="date" name="toDate" value="@toDate.ToString("yyyy-MM-dd")" class="form-control" />
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light">@T("العملة:", "Currency:")</span>
+                        <select name="currencyId" class="form-select">
+                            <option value="">@T("-- كل العملات --", "-- All Currencies --")</option>
+                            @foreach (var c in currencies)
+                            {
+                                <option value="@c.Id" selected="@(selectedCurrencyId == c.Id)">@c.Code - @c.LocalizedName</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-steel btn-sm px-3 fw-semibold">
+                        <i class="fa-solid fa-filter me-1"></i>@T("تصفية", "Filter")
+                    </button>
+                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                        @T("إلغاء التصفية", "Reset")
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Data Grid -->
+    <div class="md-panel mb-0">
+        <div class="md-table-wrap">
+            <table class="table md-table table-hover mb-0 align-middle">
+                <thead>
                     <tr>
-                        <td class="fw-bold font-monospace">@SystemFormat.FormatDate(item.RateDate)</td>
-                        <td>
-                            <span class="badge bg-secondary-subtle text-dark border">@item.CurrencyCode</span>
-                        </td>
-                        <td>@item.CurrencyName</td>
-                        <td class="text-center font-monospace">@(item.CurrencySymbol ?? "-")</td>
-                        <td class="text-end font-monospace fw-bold fs-6 text-primary">
-                            @SystemFormat.FormatCost(item.ExchangeRate)
-                        </td>
-                        <td class="small text-muted">@(string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes)</td>
-                        <td class="small">@(string.IsNullOrWhiteSpace(item.CreatedByUserId) ? "-" : item.CreatedByUserId)</td>
-                        <td class="small font-monospace text-muted">@item.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                        <td class="text-center">
-                            <div class="btn-group btn-group-sm">
-                                <button type="button" class="btn btn-erp-outline btn-sm" title="تعديل"
-                                        onclick="openEditModal(@item.Id, @item.CurrencyId, '@item.RateDate.ToString("yyyy-MM-dd")', @item.ExchangeRate, '@(item.Notes?.Replace("'", "\\'"))')">
-                                    <i class="fa-solid fa-pen-to-square text-primary"></i>
-                                </button>
-                                <button type="button" class="btn btn-erp-outline btn-sm" title="حذف"
-                                        onclick="confirmDeleteRate(@item.Id, '@item.CurrencyCode', '@item.RateDate.ToString("yyyy-MM-dd")')">
-                                    <i class="fa-solid fa-trash text-danger"></i>
-                                </button>
-                            </div>
-                        </td>
+                        <th style="width: 120px;">@T("التاريخ", "Date")</th>
+                        <th style="width: 90px;">@T("العملة", "Code")</th>
+                        <th style="width: 155px;">@T("اسم العملة", "Currency Name")</th>
+                        <th style="width: 75px;" class="text-center">@T("الرمز", "Symbol")</th>
+                        <th style="width: 165px;" class="text-end">@T("سعر الصرف", "Rate") (1 @(baseCurrency?.Code ?? "EGP"))</th>
+                        <th>@T("ملاحظات", "Notes")</th>
+                        <th style="width: 130px;">@T("المسجل", "Created By")</th>
+                        <th style="width: 140px;">@T("تاريخ التسجيل", "Created At")</th>
+                        <th style="width: 95px;" class="text-center">@T("الإجراءات", "Actions")</th>
                     </tr>
-                }
-            }
-        </tbody>
-    </table>
+                </thead>
+                <tbody>
+                    @if (!ratesList.Any())
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center py-4 text-muted">
+                                <i class="fa-solid fa-calendar-xmark fa-2x mb-2 d-block"></i>
+                                @T("لا توجد أسعار صرف مسجلة في هذه الفترة المحددة.", "No exchange rates recorded in this date range.")
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in ratesList)
+                        {
+                            <tr>
+                                <td class="fw-bold md-num">@SystemFormat.FormatDate(item.RateDate)</td>
+                                <td><span class="badge bg-secondary-subtle text-dark border">@item.CurrencyCode</span></td>
+                                <td>@item.CurrencyName</td>
+                                <td class="text-center md-num">@(item.CurrencySymbol ?? "-")</td>
+                                <td class="text-end md-num fw-bold text-primary">@SystemFormat.FormatCost(item.ExchangeRate)</td>
+                                <td class="small text-muted">@(string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes)</td>
+                                <td class="small">@(string.IsNullOrWhiteSpace(item.CreatedByUserId) ? "-" : item.CreatedByUserId)</td>
+                                <td class="small md-num text-muted">@item.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-primary btn-sm" title="@T("تعديل", "Edit")"
+                                                onclick="openEditModal(@item.Id, @item.CurrencyId, '@item.RateDate.ToString("yyyy-MM-dd")', @item.ExchangeRate, '@(item.Notes?.Replace("'", "\\'"))')">
+                                            <i class="fa-solid fa-pen-to-square"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm" title="@T("حذف", "Delete")"
+                                                onclick="confirmDeleteRate(@item.Id, '@item.CurrencyCode', '@item.RateDate.ToString("yyyy-MM-dd")')">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 <!-- Modal: Create / Edit Rate -->

@@ -1,0 +1,167 @@
+/* ==========================================================================
+   ERP Master Data (Item, CurrencyRates, Vendor, Customer)
+   Clean Enterprise Swiss-Grid / SAP-Style Density (No AI-slop gradients)
+   ========================================================================== */
+
+:root {
+    --md-ink: #0f172a;
+    --md-ink-soft: #1e293b;
+    --md-steel: #0284c7;
+    --md-steel-hover: #0369a1;
+    --md-teal: #0d9488;
+    --md-teal-soft: #ecfdf5;
+    --md-amber: #d97706;
+    --md-amber-soft: #fffbeb;
+    --md-slate: #475569;
+    --md-muted: #64748b;
+    --md-canvas: #f1f5f9;
+    --md-surface: #ffffff;
+    --md-border: #dbe2ea;
+    --md-border-strong: #cbd5e1;
+    --md-radius: 6px;
+}
+
+.md-workspace {
+    background-color: var(--md-canvas);
+    min-height: calc(100vh - 84px);
+    padding: 0.4rem 0.65rem 0.85rem;
+}
+
+.md-num {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+    white-space: nowrap;
+}
+
+/* Header Bar */
+.md-header-bar {
+    background-color: var(--md-ink);
+    color: #ffffff;
+    border-radius: var(--md-radius);
+    padding: 0.45rem 0.8rem;
+    margin-bottom: 0.4rem;
+    border-bottom: 3px solid var(--md-steel);
+}
+
+.md-header-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.md-header-sub {
+    font-size: 0.76rem;
+    color: #cbd5e1;
+    margin-top: 0.1rem;
+}
+
+/* Compact KPI Strip */
+.md-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.35rem;
+    margin-bottom: 0.4rem;
+}
+
+.md-kpi {
+    background: var(--md-surface);
+    border: 1px solid var(--md-border);
+    border-inline-start: 3px solid var(--md-steel);
+    border-radius: var(--md-radius);
+    padding: 0.32rem 0.6rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.md-kpi.is-ink { border-inline-start-color: var(--md-ink); }
+.md-kpi.is-teal { border-inline-start-color: var(--md-teal); }
+.md-kpi.is-amber { border-inline-start-color: var(--md-amber); }
+
+.md-kpi-label {
+    font-size: 0.73rem;
+    color: var(--md-slate);
+    font-weight: 600;
+    display: block;
+}
+
+.md-kpi-val {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--md-ink);
+}
+
+.md-kpi-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #f0f9ff;
+    color: var(--md-steel);
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.md-kpi.is-ink .md-kpi-icon { background: #e2e8f0; color: var(--md-ink); }
+.md-kpi.is-teal .md-kpi-icon { background: var(--md-teal-soft); color: var(--md-teal); }
+.md-kpi.is-amber .md-kpi-icon { background: var(--md-amber-soft); color: var(--md-amber); }
+
+/* Filter & Table Panels */
+.md-panel {
+    background: var(--md-surface);
+    border: 1px solid var(--md-border);
+    border-radius: var(--md-radius);
+    margin-bottom: 0.4rem;
+}
+
+.md-panel-body {
+    padding: 0.4rem 0.65rem;
+}
+
+.md-table-wrap {
+    overflow-x: auto;
+}
+
+.md-table {
+    margin-bottom: 0;
+    font-size: 0.81rem;
+}
+
+.md-table thead th {
+    background: #f1f5f9;
+    color: var(--md-ink);
+    font-weight: 700;
+    border-bottom: 1.5px solid var(--md-border-strong);
+    white-space: nowrap;
+    padding: 0.3rem 0.45rem;
+}
+
+.md-table tbody td {
+    padding: 0.24rem 0.45rem;
+    vertical-align: middle;
+    border-color: #eef2f6;
+}
+
+.md-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.btn-steel {
+    background-color: var(--md-steel);
+    border-color: var(--md-steel);
+    color: #ffffff;
+}
+
+.btn-steel:hover {
+    background-color: var(--md-steel-hover);
+    border-color: var(--md-steel-hover);
+    color: #ffffff;
+}
+
+@media (max-width: 768px) {
+    .md-workspace { padding: 0.4rem; }
+}

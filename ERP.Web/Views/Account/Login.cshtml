@@ -34,89 +34,148 @@
 
     <style>
         body {
-            background-color: #0f172a;
+            background: radial-gradient(circle at 20% 20%, #1e293b 0%, #0f172a 55%, #090d16 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 0.75rem;
         }
         .login-card {
             width: 100%;
             max-width: 940px;
             background: #ffffff;
-            border-radius: 6px;
+            border-radius: 10px;
             overflow: hidden;
-            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3), 0 10px 10px -5px rgba(0,0,0,0.2);
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.08);
         }
         .login-banner {
-            background: linear-gradient(135deg, #1e40af 0%, #0f172a 100%);
+            background: linear-gradient(155deg, #1e293b 0%, #0f172a 65%, #090d16 100%);
             color: #ffffff;
-            padding: 40px;
+            padding: 2rem;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            border-inline-end: 3px solid #0284c7;
+        }
+        .btn-login-steel {
+            background-color: #0284c7;
+            border-color: #0284c7;
+            color: #ffffff;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .btn-login-steel:hover, .btn-login-steel:focus {
+            background-color: #0369a1;
+            border-color: #0369a1;
+            color: #ffffff;
+        }
+        .login-form-pane {
+            padding: 1.75rem 2rem;
         }
         .step-badge {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 20px; height: 20px;
-            background: #1e40af;
-            color: #fff;
+            width: 20px;
+            height: 20px;
+            background: #e2e8f0;
+            color: #334155;
             border-radius: 50%;
             font-size: 10px;
             font-weight: 700;
             margin-inline-end: 6px;
             flex-shrink: 0;
+            transition: all 0.2s ease;
         }
-        .erp-form-label { font-size: 12.5px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; }
-        .dropdown-item.loading { opacity: 0.6; pointer-events: none; }
-        select:disabled { opacity: 0.5; cursor: not-allowed; }
+        .login-banner .step-badge {
+            background: rgba(255, 255, 255, 0.14);
+            color: #cbd5e1;
+        }
+        .step-item.is-done .step-badge,
+        .step-badge.is-done {
+            background: #0d9488 !important;
+            color: #ffffff !important;
+        }
+        .step-item.is-done {
+            color: #ffffff !important;
+            font-weight: 600;
+        }
+        .erp-form-label {
+            font-size: 12.5px;
+            font-weight: 600;
+            margin-bottom: 3px;
+            display: flex;
+            align-items: center;
+            color: #1e293b;
+        }
+        .form-control-sm, .form-select-sm {
+            font-size: 13px;
+            padding: 0.42rem 0.65rem;
+        }
+        select:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            background-color: #f1f5f9;
+        }
+        @@media (max-width: 767px) {
+            .login-form-pane { padding: 1.25rem; }
+        }
     </style>
 </head>
 <body>
-    <div class="container p-3">
+    <div class="container p-0">
         <div class="login-card mx-auto">
             <div class="row g-0">
 
-                <!-- Banner Column -->
+                <!-- Enterprise Brand & Live Checklist Column -->
                 <div class="col-md-5 login-banner d-none d-md-flex flex-column">
                     <div>
-                        <div class="d-flex align-items-center gap-2 mb-4">
-                            <i class="fa-solid fa-layer-group fs-3 text-info"></i>
-                            <span class="fs-4 fw-bold">@Localizer["AppName"]</span>
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-2 bg-info bg-opacity-25 p-2">
+                                <i class="fa-solid fa-layer-group fs-4 text-info"></i>
+                            </span>
+                            <span class="fs-4 fw-bold tracking-tight">@Localizer["AppName"]</span>
                         </div>
-                        <h5 class="fw-bold mb-3">@Localizer["EnterpriseSubtitle"]</h5>
-                        <p class="text-white-50" style="font-size: 13px; line-height: 1.8;">
+                        <h6 class="fw-bold mb-2 text-white">@Localizer["EnterpriseSubtitle"]</h6>
+                        <p class="text-white-50 mb-3" style="font-size: 12.5px; line-height: 1.65;">
                             @Localizer["LoginSubtitle"]
                         </p>
-                        <div class="mt-4 pt-3 border-top border-secondary border-opacity-25" style="font-size: 12px;">
-                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50">
+
+                        <div class="pt-3 border-top border-secondary border-opacity-25" style="font-size: 12px;">
+                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50 step-item" id="bannerStep1">
                                 <span class="step-badge">1</span> @Localizer["FiscalYear"]
                             </div>
-                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50">
+                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50 step-item" id="bannerStep2">
                                 <span class="step-badge">2</span> @Localizer["EmployeeCode"]
                             </div>
-                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50">
+                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50 step-item" id="bannerStep3">
                                 <span class="step-badge">3</span> @Localizer["SisterCompany"]
                             </div>
-                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50">
+                            <div class="d-flex align-items-center gap-2 mb-2 text-white-50 step-item" id="bannerStep4">
                                 <span class="step-badge">4</span> @Localizer["Branch"]
                             </div>
-                            <div class="d-flex align-items-center gap-2 text-white-50">
+                            <div class="d-flex align-items-center gap-2 text-white-50 step-item" id="bannerStep5">
                                 <span class="step-badge">5</span> @Localizer["Password"]
                             </div>
                         </div>
                     </div>
-                    <div class="pt-4 border-top border-secondary border-opacity-25" style="font-size: 11.5px;">
-                        <span class="d-block text-white-50"><i class="fa-solid fa-shield-halved text-success me-1 ms-0"></i> @Localizer["SecurityScope"]</span>
-                        <span class="d-block text-white-50 mt-1"><i class="fa-solid fa-server me-1 ms-0"></i> @Localizer["AuthEnforcer"]</span>
+
+                    <div class="pt-3 mt-3 border-top border-secondary border-opacity-25" style="font-size: 11.5px;">
+                        <span class="d-block text-white-50"><i class="fa-solid fa-shield-halved text-success me-1"></i> @Localizer["SecurityScope"]</span>
+                        <span class="d-block text-white-50 mt-1"><i class="fa-solid fa-server text-info me-1"></i> @Localizer["AuthEnforcer"]</span>
                     </div>
                 </div>
 
                 <!-- Form Column -->
-                <div class="col-md-7 p-4 p-lg-5">
-                    <div class="d-flex justify-content-between align-items-start mb-4">
+                <div class="col-md-7 login-form-pane">
+                    <!-- Mobile Brand Header -->
+                    <div class="d-flex d-md-none align-items-center gap-2 mb-3 pb-2 border-bottom">
+                        <i class="fa-solid fa-layer-group fs-4 text-primary"></i>
+                        <span class="fw-bold fs-5 text-dark">@Localizer["AppName"]</span>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-start mb-3">
                         <div>
                             <h5 class="fw-bold mb-1" style="color: var(--erp-text-dark);">@Localizer["SignIn"]</h5>
                             <span class="text-muted" style="font-size: 12px;">@Localizer["LoginSubtitle"]</span>
@@ -151,82 +210,87 @@
                     </div>
 
                     <form asp-action="Login" method="post" id="loginForm">
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger p-2 mb-3" style="font-size: 12px;"></div>
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger p-2 mb-2" style="font-size: 12px;"></div>
 
                         <!-- Step 1: Fiscal Year -->
-                        <div class="mb-3">
+                        <div class="mb-2">
                             <label asp-for="FiscalYearId" class="erp-form-label">
-                                <span class="step-badge">1</span>
-                                <i class="fa-regular fa-calendar me-1 ms-0 text-primary"></i>
+                                <span class="step-badge" id="formBadge1">1</span>
+                                <i class="fa-regular fa-calendar me-1 text-primary"></i>
                                 @Localizer["FiscalYear"]
                             </label>
                             <select asp-for="FiscalYearId" asp-items="Model.FiscalYears"
-                                    class="form-select erp-form-select" id="FiscalYearId">
+                                    class="form-select form-select-sm erp-form-select" id="FiscalYearId">
                                 <option value="">@Localizer["SelectFiscalYear"]</option>
                             </select>
                             <span asp-validation-for="FiscalYearId" class="text-danger" style="font-size: 11px;"></span>
                         </div>
 
                         <!-- Step 2: Employee Code -->
-                        <div class="mb-3">
+                        <div class="mb-2">
                             <label asp-for="EmployeeCode" class="erp-form-label">
-                                <span class="step-badge">2</span>
-                                <i class="fa-solid fa-id-badge me-1 ms-0 text-primary"></i>
+                                <span class="step-badge" id="formBadge2">2</span>
+                                <i class="fa-solid fa-id-badge me-1 text-primary"></i>
                                 @Localizer["EmployeeCode"]
                             </label>
                             <input asp-for="EmployeeCode" id="EmployeeCode"
-                                   class="form-control erp-form-control"
+                                   class="form-control form-control-sm erp-form-control"
                                    placeholder="ADMIN"
                                    autocomplete="username" />
                             <span asp-validation-for="EmployeeCode" class="text-danger" style="font-size: 11px;"></span>
-                            <div id="employeeStatus" class="mt-1" style="font-size: 11px; min-height: 16px;"></div>
+                            <div id="employeeStatus" class="mt-1" style="font-size: 11px; min-height: 15px;"></div>
                         </div>
 
-                        <!-- Step 3: Sister Company -->
+                        <!-- Step 3 & 4: Company & Branch -->
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-6">
+                                <label asp-for="CompanyId" class="erp-form-label">
+                                    <span class="step-badge" id="formBadge3">3</span>
+                                    <i class="fa-solid fa-building-columns me-1 text-primary"></i>
+                                    @Localizer["SisterCompany"]
+                                </label>
+                                <select asp-for="CompanyId" id="CompanyId"
+                                        class="form-select form-select-sm erp-form-select" disabled>
+                                    <option value="">@Localizer["SelectCompany"]</option>
+                                </select>
+                                <span asp-validation-for="CompanyId" class="text-danger" style="font-size: 11px;"></span>
+                            </div>
+                            <div class="col-sm-6">
+                                <label asp-for="BranchId" class="erp-form-label">
+                                    <span class="step-badge" id="formBadge4">4</span>
+                                    <i class="fa-solid fa-code-branch me-1 text-primary"></i>
+                                    @Localizer["BranchContext"]
+                                </label>
+                                <select asp-for="BranchId" id="BranchId"
+                                        class="form-select form-select-sm erp-form-select" disabled>
+                                    <option value="">@Localizer["SelectBranch"]</option>
+                                </select>
+                                <span asp-validation-for="BranchId" class="text-danger" style="font-size: 11px;"></span>
+                            </div>
+                        </div>
+
+                        <!-- Step 5: Password with Show/Hide Toggle -->
                         <div class="mb-3">
-                            <label asp-for="CompanyId" class="erp-form-label">
-                                <span class="step-badge">3</span>
-                                <i class="fa-solid fa-building-columns me-1 ms-0 text-primary"></i>
-                                @Localizer["SisterCompany"]
-                            </label>
-                            <select asp-for="CompanyId" id="CompanyId"
-                                    class="form-select erp-form-select" disabled>
-                                <option value="">@Localizer["SelectCompany"]</option>
-                            </select>
-                            <span asp-validation-for="CompanyId" class="text-danger" style="font-size: 11px;"></span>
-                        </div>
-
-                        <!-- Step 4: Branch -->
-                        <div class="mb-3">
-                            <label asp-for="BranchId" class="erp-form-label">
-                                <span class="step-badge">4</span>
-                                <i class="fa-solid fa-code-branch me-1 ms-0 text-primary"></i>
-                                @Localizer["BranchContext"]
-                            </label>
-                            <select asp-for="BranchId" id="BranchId"
-                                    class="form-select erp-form-select" disabled>
-                                <option value="">@Localizer["SelectBranch"]</option>
-                            </select>
-                            <span asp-validation-for="BranchId" class="text-danger" style="font-size: 11px;"></span>
-                        </div>
-
-                        <!-- Step 5: Password -->
-                        <div class="mb-4">
                             <label asp-for="Password" class="erp-form-label">
-                                <span class="step-badge">5</span>
-                                <i class="fa-solid fa-lock me-1 ms-0 text-primary"></i>
+                                <span class="step-badge" id="formBadge5">5</span>
+                                <i class="fa-solid fa-lock me-1 text-primary"></i>
                                 @Localizer["Password"]
                             </label>
-                            <input asp-for="Password" type="password"
-                                   class="form-control erp-form-control"
-                                   placeholder="••••••••"
-                                   autocomplete="current-password" required />
+                            <div class="input-group input-group-sm">
+                                <input asp-for="Password" type="password" id="Password"
+                                       class="form-control form-control-sm erp-form-control"
+                                       placeholder="••••••••"
+                                       autocomplete="current-password" required />
+                                <button class="btn btn-outline-secondary" type="button" id="togglePassword" title="@(isRtl ? "إظهار / إخفاء كلمة المرور" : "Show / Hide Password")">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
                             <span asp-validation-for="Password" class="text-danger" style="font-size: 11px;"></span>
                         </div>
 
                         <!-- Submit -->
-                        <button type="submit" class="btn btn-erp-primary w-100 py-2 fw-semibold mb-3">
-                            <i class="fa-solid fa-right-to-bracket me-2 ms-0"></i>
+                        <button type="submit" id="btnLoginSubmit" class="btn btn-login-steel w-100 py-2 fw-semibold">
+                            <i class="fa-solid fa-right-to-bracket me-2"></i>
                             @Localizer["AuthenticateAndLaunch"]
                         </button>
                     </form>
@@ -246,19 +310,40 @@
             var noBranchText      = '@Html.Raw(Localizer["NoBranchAccess"].Value)';
             var loadingText       = '...';
 
-            // ── Reset company & branch dropdowns ──────────────────────────────────
+            function syncStepProgress() {
+                var s1 = !!$('#FiscalYearId').val();
+                var s2 = !!$('#EmployeeCode').val().trim();
+                var s3 = !!$('#CompanyId').val();
+                var s4 = !!$('#BranchId').val();
+                var s5 = !!$('#Password').val();
+                var states = [s1, s2, s3, s4, s5];
+                states.forEach(function (done, idx) {
+                    var n = idx + 1;
+                    $('#bannerStep' + n).toggleClass('is-done', done);
+                    $('#formBadge' + n).toggleClass('is-done', done);
+                });
+            }
+
+            $('#togglePassword').on('click', function () {
+                var $pwd = $('#Password');
+                var isPwd = $pwd.attr('type') === 'password';
+                $pwd.attr('type', isPwd ? 'text' : 'password');
+                $(this).find('i').toggleClass('fa-eye fa-eye-slash');
+            });
+
             function resetCompany() {
                 $('#CompanyId').empty().append($('<option>').val('').text(selectCompanyText));
                 $('#CompanyId').prop('disabled', true);
                 resetBranch();
+                syncStepProgress();
             }
 
             function resetBranch() {
                 $('#BranchId').empty().append($('<option>').val('').text(selectBranchText));
                 $('#BranchId').prop('disabled', true);
+                syncStepProgress();
             }
 
-            // ── Load companies by employee code ───────────────────────────────────
             function loadCompanies() {
                 var empCode = $('#EmployeeCode').val().trim();
                 if (!empCode) { resetCompany(); return; }
@@ -282,8 +367,10 @@
                                 $cmp.val(res.companies[0].id);
                                 loadBranches();
                             }
+                            syncStepProgress();
                         } else {
                             $('#employeeStatus').html('<span class="text-danger" style="font-size:11px;"><i class="fa-solid fa-circle-xmark me-1"></i>' + (res.message || 'Employee not found') + '</span>');
+                            syncStepProgress();
                         }
                     },
                     error: function () {
@@ -292,7 +379,6 @@
                 });
             }
 
-            // ── Load branches by employee code + company ───────────────────────────
             function loadBranches() {
                 var empCode   = $('#EmployeeCode').val().trim();
                 var companyId = $('#CompanyId').val();
@@ -317,24 +403,35 @@
                         } else {
                             $br.append($('<option>').val('').text(noBranchText));
                         }
+                        syncStepProgress();
                     }
                 });
             }
 
-            // ── Event bindings ────────────────────────────────────────────────────
+            $('#FiscalYearId, #BranchId').on('change', syncStepProgress);
+            $('#Password').on('input', syncStepProgress);
+
             $('#EmployeeCode').on('input', function () {
+                syncStepProgress();
                 clearTimeout(empTimer);
                 empTimer = setTimeout(loadCompanies, 450);
             });
 
             $('#CompanyId').on('change', function () {
+                syncStepProgress();
                 loadBranches();
             });
 
-            // ── Auto-trigger if employee code pre-filled (validation re-render) ──
+            $('#loginForm').on('submit', function () {
+                var $btn = $('#btnLoginSubmit');
+                $btn.prop('disabled', true);
+                $btn.html('<span class="spinner-border spinner-border-sm me-2"></span>' + $btn.text().trim());
+            });
+
             if ($('#EmployeeCode').val()) {
                 loadCompanies();
             }
+            syncStepProgress();
         });
     </script>
 </body>

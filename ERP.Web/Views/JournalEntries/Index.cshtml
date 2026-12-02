@@ -1,134 +1,155 @@
+@using System.Globalization
 @{
-    ViewData["Title"] = "قيود اليومية العامة (Journal Entries)";
-    var fiscalYears = ViewBag.FiscalYears as List<ERP.Domain.Entities.FiscalYear> ?? new List<ERP.Domain.Entities.FiscalYear>();
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("قيود اليومية العامة (Journal Entries)", "Journal Entries");
 }
 
 <!-- DataTables CSS -->
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" />
 <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" />
+<link rel="stylesheet" href="~/css/journal-entries.css" asp-append-version="true" />
 
-<div class="container-fluid py-3">
-    <!-- Header -->
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="mb-0 text-primary">
-                <i class="fa-solid fa-file-invoice-dollar me-2"></i> قيود اليومية العامة (Journal Entries)
-            </h4>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0 small">
-                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
-                    <li class="breadcrumb-item">النواة المحاسبية</li>
-                    <li class="breadcrumb-item active" aria-current="page">قيود اليومية</li>
-                </ol>
-            </nav>
+<div class="jv-workspace">
+    <!-- Executive Header Bar -->
+    <div class="jv-header-bar">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-book-journal-whills text-info fs-5"></i>
+                    <h4 class="jv-header-title">@T("قيود اليومية العامة (Journal Entries)", "General Journal Entries")</h4>
+                </div>
+                <div class="jv-header-sub">
+                    @T("إدارة واستعراض قيود اليومية اليدوية والآلية ومتابعة توازن الحسابات", "Manage manual and automated GL journal entries across currencies and cost centers")
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-action="Create" class="btn btn-steel btn-sm fw-bold">
+                    <i class="fa-solid fa-plus me-1"></i>@T("إنشاء قيد جديد", "New Journal Entry")
+                </a>
+                <a asp-controller="Accounts" asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-list-check me-1"></i>@T("دليل الحسابات", "Chart of Accounts")
+                </a>
+            </div>
         </div>
-        <div>
-            <a asp-action="Create" class="btn btn-primary">
-                <i class="fa-solid fa-plus me-1"></i> إنشاء قيد جديد
-            </a>
-            <a asp-controller="Accounts" asp-action="Index" class="btn btn-outline-secondary ms-2">
-                <i class="fa-solid fa-list-check me-1"></i> دليل الحسابات
-            </a>
+    </div>
+
+    <!-- Live KPI Strip -->
+    <div class="jv-kpi-strip">
+        <div class="jv-kpi is-ink">
+            <div>
+                <span class="jv-kpi-label">@T("إجمالي القيود (المطابقة)", "Matching Entries")</span>
+                <span class="jv-kpi-val jv-num" id="kpiTotalEntries">0</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-layer-group"></i></span>
+        </div>
+        <div class="jv-kpi is-teal">
+            <div>
+                <span class="jv-kpi-label">@T("المرحلة (الصفحة الحالية)", "Posted (Current Page)")</span>
+                <span class="jv-kpi-val jv-num" id="kpiPostedEntries">0</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-circle-check"></i></span>
+        </div>
+        <div class="jv-kpi">
+            <div>
+                <span class="jv-kpi-label">@T("إجمالي المدين (الصفحة)", "Page Debit (Local)")</span>
+                <span class="jv-kpi-val jv-num text-primary" id="kpiPageDebit">0.00</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-arrow-trend-up"></i></span>
+        </div>
+        <div class="jv-kpi is-amber">
+            <div>
+                <span class="jv-kpi-label">@T("إجمالي الدائن (الصفحة)", "Page Credit (Local)")</span>
+                <span class="jv-kpi-val jv-num" id="kpiPageCredit">0.00</span>
+            </div>
+            <span class="jv-kpi-icon"><i class="fa-solid fa-scale-balanced"></i></span>
         </div>
     </div>
 
     <!-- Alert Messages -->
     @if (TempData["SuccessMessage"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <div class="alert alert-success alert-dismissible fade show py-2 small mb-2" role="alert">
             <i class="fa-solid fa-check-circle me-1"></i> @TempData["SuccessMessage"]
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
     @if (TempData["ErrorMessage"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show py-2 small mb-2" role="alert">
             <i class="fa-solid fa-triangle-exclamation me-1"></i> @TempData["ErrorMessage"]
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
 
-    <!-- Filters Card -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-body py-2">
+    <!-- Filters Panel -->
+    <div class="jv-panel">
+        <div class="jv-panel-body">
             <div class="row g-2 align-items-end">
-                <!-- From Entry Number -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold mb-1">من رقم القيد:</label>
-                    <input type="text" id="filterFromEntryNumber" class="form-control form-control-sm font-monospace" placeholder="مثال: 1 أو JV-3-2026-00001">
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("من رقم القيد:", "From Entry #:")</label>
+                    <input type="text" id="filterFromEntryNumber" class="form-control form-control-sm font-monospace" placeholder="@T("مثال: JV-...", "e.g. JV-...")">
                 </div>
-
-                <!-- To Entry Number -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold mb-1">إلى رقم القيد:</label>
-                    <input type="text" id="filterToEntryNumber" class="form-control form-control-sm font-monospace" placeholder="مثال: 50 أو JV-3-2026-00050">
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("إلى رقم القيد:", "To Entry #:")</label>
+                    <input type="text" id="filterToEntryNumber" class="form-control form-control-sm font-monospace" placeholder="@T("مثال: JV-...", "e.g. JV-...")">
                 </div>
-
-                <!-- From Date -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold mb-1">من تاريخ:</label>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("من تاريخ:", "From Date:")</label>
                     <input type="date" id="filterFromDate" class="form-control form-control-sm">
                 </div>
-
-                <!-- To Date -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold mb-1">إلى تاريخ:</label>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("إلى تاريخ:", "To Date:")</label>
                     <input type="date" id="filterToDate" class="form-control form-control-sm">
                 </div>
-
-                <!-- Status Filter -->
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold mb-1">حالة القيد:</label>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("حالة القيد:", "Status:")</label>
                     <select id="filterStatus" class="form-select form-select-sm">
-                        <option value="">-- جميع الحالات --</option>
-                        <option value="1">مسودة (Draft)</option>
-                        <option value="2">مرحل (Posted)</option>
+                        <option value="">@T("-- جميع الحالات --", "-- All Statuses --")</option>
+                        <option value="1">@T("مسودة (Draft)", "Draft")</option>
+                        <option value="2">@T("مرحل (Posted)", "Posted")</option>
                     </select>
                 </div>
-
-                <!-- Source Document Type -->
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold mb-1">مصدر القيد:</label>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("مصدر القيد:", "Source:")</label>
                     <select id="filterSourceDocType" class="form-select form-select-sm">
-                        <option value="">-- جميع المصادر --</option>
-                        <option value="1">قيد يدوي (Manual JV)</option>
-                        <option value="2">فاتورة مبيعات</option>
-                        <option value="3">فاتورة مشتريات</option>
-                        <option value="4">سند قبض</option>
-                        <option value="5">سند صرف</option>
-                        <option value="6">إعادة تقييم عملة</option>
+                        <option value="">@T("-- جميع المصادر --", "-- All Sources --")</option>
+                        <option value="1">@T("قيد يدوي (Manual JV)", "Manual JV")</option>
+                        <option value="2">@T("فاتورة مبيعات", "Sales Invoice")</option>
+                        <option value="3">@T("فاتورة مشتريات", "Purchase Invoice")</option>
+                        <option value="4">@T("سند قبض", "Receipt Voucher")</option>
+                        <option value="5">@T("سند صرف", "Payment Voucher")</option>
+                        <option value="6">@T("إعادة تقييم عملة", "Currency Revaluation")</option>
                     </select>
                 </div>
-
-                <!-- Filter & Reset Buttons -->
-                <div class="col-md-4 d-flex gap-2">
-                    <button type="button" id="btnApplyFilters" class="btn btn-sm btn-primary flex-fill">
-                        <i class="fa-solid fa-magnifying-glass me-1"></i> بحث
+                <div class="col-12 d-flex justify-content-end gap-2 mt-1">
+                    <button type="button" id="btnApplyFilters" class="btn btn-sm btn-steel px-3 fw-semibold">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i>@T("بحث", "Search")
                     </button>
-                    <button type="button" id="btnResetFilters" class="btn btn-sm btn-outline-secondary flex-fill">
-                        <i class="fa-solid fa-filter-circle-xmark me-1"></i> إعادة ضبط
+                    <button type="button" id="btnResetFilters" class="btn btn-sm btn-outline-secondary px-3">
+                        <i class="fa-solid fa-filter-circle-xmark me-1"></i>@T("إعادة ضبط", "Reset")
                     </button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Table Card -->
-    <div class="card shadow-sm border-0">
-        <div class="card-body">
-            <table id="journalEntriesTable" class="table table-striped table-hover align-middle w-100">
-                <thead class="table-dark">
+    <!-- Table Panel -->
+    <div class="jv-panel mb-0">
+        <div class="jv-panel-body">
+            <table id="journalEntriesTable" class="table jv-table table-striped table-hover align-middle w-100">
+                <thead>
                     <tr>
-                        <th style="width: 120px;">رقم القيد</th>
-                        <th style="width: 95px;">التاريخ</th>
-                        <th>البيان</th>
-                        <th style="width: 110px;">المرجع</th>
-                        <th style="width: 90px;" class="text-center">العملة</th>
-                        <th style="width: 120px;" class="text-end">المدين (محلي)</th>
-                        <th style="width: 120px;" class="text-end">الدائن (محلي)</th>
-                        <th style="width: 90px;" class="text-center">الحالة</th>
-                        <th style="width: 110px;" class="text-center">المصدر</th>
-                        <th style="width: 110px;" class="text-center">إجراءات</th>
+                        <th style="width: 120px;">@T("رقم القيد", "Entry #")</th>
+                        <th style="width: 95px;">@T("التاريخ", "Date")</th>
+                        <th>@T("البيان", "Description")</th>
+                        <th style="width: 110px;">@T("المرجع", "Reference")</th>
+                        <th style="width: 90px;" class="text-center">@T("العملة", "Currency")</th>
+                        <th style="width: 120px;" class="text-end">@T("المدين (محلي)", "Debit (Local)")</th>
+                        <th style="width: 120px;" class="text-end">@T("الدائن (محلي)", "Credit (Local)")</th>
+                        <th style="width: 95px;" class="text-center">@T("الحالة", "Status")</th>
+                        <th style="width: 110px;" class="text-center">@T("المصدر", "Source")</th>
+                        <th style="width: 110px;" class="text-center">@T("إجراءات", "Actions")</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -140,14 +161,33 @@
 @Html.AntiForgeryToken()
 
 @section Scripts {
-    <!-- DataTables JS -->
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
     <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
     <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
 
     <script>
+        const JV_L10N = {
+            linesSuffix: '@T("أسطر محاسبية", "lines")',
+            posted: '@T("معتمد / نافذ", "Posted")',
+            viewTitle: '@T("عرض وتفاصيل", "View Details")',
+            editTitle: '@T("تعديل القيد", "Edit Entry")',
+            deleteTitle: '@T("حذف القيد", "Delete Entry")',
+            confirmPost: (num) => @(isRtl ? "true" : "false")
+                ? `هل أنت متأكد من رغبتك في ترحيل قيد اليومية (${num})؟\nبعد الترحيل، لن يمكن تعديل أو حذف القيد.`
+                : `Confirm posting journal entry (${num})? Posted entries cannot be edited or deleted.`,
+            postErr: '@T("حدث خطأ أثناء محاولة ترحيل القيد.", "Error posting journal entry.")',
+            confirmDelete: (num) => @(isRtl ? "true" : "false")
+                ? `هل أنت متأكد من حذف قيد اليومية (${num})؟`
+                : `Are you sure you want to delete journal entry (${num})?`,
+            deleteErr: '@T("حدث خطأ أثناء محاولة حذف القيد.", "Error deleting journal entry.")'
+        };
+
         let journalEntriesTable = null;
+
+        function fmtAmt(v) {
+            return window.ErpFormat ? window.ErpFormat.formatAmount(v) : parseFloat(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
 
         $(document).ready(function () {
             journalEntriesTable = $('#journalEntriesTable').DataTable({
@@ -165,11 +205,22 @@
                         d.status = $('#filterStatus').val();
                         d.sourceDocType = $('#filterSourceDocType').val();
                         d.__RequestVerificationToken = $('input[name="__RequestVerificationToken"]').val();
+                    },
+                    dataSrc: function (json) {
+                        const rows = json.data || [];
+                        $('#kpiTotalEntries').text(json.recordsFiltered ?? json.recordsTotal ?? rows.length);
+                        $('#kpiPostedEntries').text(rows.filter(r => r.status === 2).length);
+                        const sumD = rows.reduce((s, r) => s + Number(r.totalDebitLocal || 0), 0);
+                        const sumC = rows.reduce((s, r) => s + Number(r.totalCreditLocal || 0), 0);
+                        $('#kpiPageDebit').text(fmtAmt(sumD));
+                        $('#kpiPageCredit').text(fmtAmt(sumC));
+                        return rows;
                     }
                 },
-                language: {
-                    url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/ar.json'
-                },
+                @if (isRtl)
+                {
+                    <text>language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/ar.json' },</text>
+                }
                 columns: [
                     {
                         data: 'entryNumber',
@@ -179,6 +230,7 @@
                     },
                     {
                         data: 'entryDate',
+                        className: 'jv-num text-muted',
                         render: function (data) {
                             return window.ErpFormat ? window.ErpFormat.formatDate(data) : data;
                         }
@@ -186,7 +238,7 @@
                     {
                         data: 'description',
                         render: function (data, type, row) {
-                            return `<div class="text-truncate" style="max-width: 250px;" title="${data}">${data}</div><small class="text-muted">${row.linesCount} أسطر محاسبية</small>`;
+                            return `<div class="text-truncate" style="max-width: 240px;" title="${data}">${data}</div><small class="text-muted">${row.linesCount} ${JV_L10N.linesSuffix}</small>`;
                         }
                     },
                     {
@@ -200,9 +252,7 @@
                         orderable: false,
                         className: 'text-center',
                         render: function (data) {
-                            if (!data || data.length === 0) {
-                                return '<span class="text-muted">-</span>';
-                            }
+                            if (!data || data.length === 0) return '<span class="text-muted">-</span>';
                             return data.map(c =>
                                 `<span class="badge bg-secondary-subtle text-secondary border font-monospace me-1" title="${c.name || c.code}">${c.code}</span>`
                             ).join('');
@@ -210,34 +260,29 @@
                     },
                     {
                         data: 'totalDebitLocal',
-                        className: 'text-end fw-bold text-primary',
-                        render: function (data) {
-                            return window.ErpFormat ? window.ErpFormat.formatAmount(data) : parseFloat(data).toLocaleString('en-US', { minimumFractionDigits: 5, maximumFractionDigits: 5 });
-                        }
+                        className: 'text-end fw-bold text-primary jv-num',
+                        render: function (data) { return fmtAmt(data); }
                     },
                     {
                         data: 'totalCreditLocal',
-                        className: 'text-end fw-bold text-primary',
-                        render: function (data) {
-                            return window.ErpFormat ? window.ErpFormat.formatAmount(data) : parseFloat(data).toLocaleString('en-US', { minimumFractionDigits: 5, maximumFractionDigits: 5 });
-                        }
+                        className: 'text-end fw-bold text-primary jv-num',
+                        render: function (data) { return fmtAmt(data); }
                     },
                     {
                         data: 'status',
                         className: 'text-center',
-                        render: function (data, type, row) {
+                        render: function (data) {
                             if (data === 2) {
-                                return `<span class="badge bg-success"><i class="fa-solid fa-check-circle me-1"></i>معتمد / نافذ</span>`;
-                            } else {
-                                return `<span class="badge bg-secondary">${data}</span>`;
+                                return `<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check-circle me-1"></i>${JV_L10N.posted}</span>`;
                             }
+                            return `<span class="badge bg-secondary-subtle text-dark border">${data}</span>`;
                         }
                     },
                     {
                         data: 'sourceDocTypeText',
                         className: 'text-center',
                         render: function (data, type, row) {
-                            let badgeClass = row.isManual ? 'bg-secondary' : 'bg-info text-dark';
+                            let badgeClass = row.isManual ? 'bg-secondary-subtle text-dark border' : 'bg-info-subtle text-info-emphasis border border-info-subtle';
                             return `<span class="badge ${badgeClass}">${data}</span>`;
                         }
                     },
@@ -247,14 +292,11 @@
                         className: 'text-center',
                         render: function (data, type, row) {
                             let btns = `<div class="btn-group btn-group-sm">`;
-                            btns += `<a href="@Url.Action("Details", "JournalEntries")/${data}" class="btn btn-outline-info" title="عرض وتفاصيل"><i class="fa-solid fa-eye"></i></a>`;
-
-                            // Edit and Delete button for manual entries
+                            btns += `<a href="@Url.Action("Details", "JournalEntries")/${data}" class="btn btn-outline-info text-dark" title="${JV_L10N.viewTitle}"><i class="fa-solid fa-eye"></i></a>`;
                             if (row.isManual) {
-                                btns += `<a href="@Url.Action("Edit", "JournalEntries")/${data}" class="btn btn-outline-primary" title="تعديل القيد"><i class="fa-solid fa-pen-to-square"></i></a>`;
-                                btns += `<button type="button" class="btn btn-outline-danger" onclick="deleteEntry(${data}, '${row.entryNumber}')" title="حذف القيد"><i class="fa-solid fa-trash-can"></i></button>`;
+                                btns += `<a href="@Url.Action("Edit", "JournalEntries")/${data}" class="btn btn-outline-primary" title="${JV_L10N.editTitle}"><i class="fa-solid fa-pen-to-square"></i></a>`;
+                                btns += `<button type="button" class="btn btn-outline-danger" onclick="deleteEntry(${data}, '${row.entryNumber}')" title="${JV_L10N.deleteTitle}"><i class="fa-solid fa-trash-can"></i></button>`;
                             }
-
                             btns += `</div>`;
                             return btns;
                         }
@@ -288,48 +330,27 @@
 
             $('#btnResetFilters').click(function () {
                 clearTimeout(entryNumberFilterTimer);
-                $('#filterFromEntryNumber').val('');
-                $('#filterToEntryNumber').val('');
-                $('#filterFromDate').val('');
-                $('#filterToDate').val('');
-                $('#filterStatus').val('');
-                $('#filterSourceDocType').val('');
+                $('#filterFromEntryNumber, #filterToEntryNumber, #filterFromDate, #filterToDate, #filterStatus, #filterSourceDocType').val('');
                 journalEntriesTable.ajax.reload();
             });
         });
 
-        // ─── Post Entry ──────────────────────────────────────────────────────
         function postEntry(id, num) {
-            if (!confirm(`هل أنت متأكد من رغبتك في ترحيل قيد اليومية (${num})؟\nبعد الترحيل، لن يمكن تعديل أو حذف القيد.`)) return;
-
+            if (!confirm(JV_L10N.confirmPost(num))) return;
             const token = $('input[name="__RequestVerificationToken"]').val();
-
             $.post('@Url.Action("Post", "JournalEntries")', { id: id, __RequestVerificationToken: token }, function (res) {
-                if (res.success) {
-                    journalEntriesTable.ajax.reload(null, false);
-                } else {
-                    alert(res.message);
-                }
-            }).fail(function () {
-                alert('حدث خطأ أثناء محاولة ترحيل القيد.');
-            });
+                if (res.success) journalEntriesTable.ajax.reload(null, false);
+                else alert(res.message);
+            }).fail(function () { alert(JV_L10N.postErr); });
         }
 
-        // ─── Delete Entry ────────────────────────────────────────────────────
         function deleteEntry(id, num) {
-            if (!confirm(`هل أنت متأكد من حذف قيد اليومية (${num})؟`)) return;
-
+            if (!confirm(JV_L10N.confirmDelete(num))) return;
             const token = $('input[name="__RequestVerificationToken"]').val();
-
             $.post('@Url.Action("Delete", "JournalEntries")', { id: id, __RequestVerificationToken: token }, function (res) {
-                if (res.success) {
-                    journalEntriesTable.ajax.reload(null, false);
-                } else {
-                    alert(res.message);
-                }
-            }).fail(function () {
-                alert('حدث خطأ أثناء محاولة حذف القيد.');
-            });
+                if (res.success) journalEntriesTable.ajax.reload(null, false);
+                else alert(res.message);
+            }).fail(function () { alert(JV_L10N.deleteErr); });
         }
     </script>
 }

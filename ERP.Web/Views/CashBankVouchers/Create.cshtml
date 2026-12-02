@@ -1,11 +1,16 @@
+@using System.Globalization
 @using ERP.Domain.Enums
 @{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+
     var type = (VoucherType)(ViewBag.VoucherType ?? VoucherType.Receipt);
     bool isReceipt = type == VoucherType.Receipt;
-    ViewData["Title"] = isReceipt ? "إنشاء سند قبض جديد" : "إنشاء سند صرف جديد";
+    ViewData["Title"] = isReceipt ? T("إنشاء سند قبض جديد", "New Receipt Voucher") : T("إنشاء سند صرف جديد", "New Payment Voucher");
     var fiscalYear = ViewBag.CurrentFiscalYear as ERP.Domain.Entities.FiscalYear;
     var currencies = ViewBag.Currencies as List<ERP.Domain.Entities.Currency> ?? new List<ERP.Domain.Entities.Currency>();
     var cashBankAccounts = ViewBag.CashBankAccounts as List<ERP.Domain.Entities.GLAccount> ?? new List<ERP.Domain.Entities.GLAccount>();
+    string backArrow = isRtl ? "fa-arrow-right" : "fa-arrow-left";
 }
 
 <!-- Vue 3 Local + CDN Fallback -->
@@ -16,58 +21,9 @@
     }
 </script>
 
-<style>
-    [v-cloak] {
-        display: none !important;
-    }
-    .voucher-card {
-        border-radius: 8px;
-        transition: box-shadow 0.2s ease;
-    }
-    .grid-input-sm {
-        font-size: 0.82rem;
-        padding: 0.25rem 0.4rem;
-    }
-    .is-invalid-cell {
-        border-color: #dc3545 !important;
-        background-color: #fff8f8;
-    }
-    .invalid-cell-feedback {
-        font-size: 0.72rem;
-        color: #dc3545;
-        margin-top: 2px;
-        display: block;
-    }
-    .lookup-results-dropdown {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        right: 0;
-        z-index: 1050;
-        background: white;
-        border: 1px solid #ced4da;
-        border-radius: 4px;
-        max-height: 220px;
-        overflow-y: auto;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    }
-    .lookup-item {
-        padding: 6px 10px;
-        cursor: pointer;
-        border-bottom: 1px solid #f1f3f5;
-        font-size: 0.83rem;
-    }
-    .lookup-item:hover, .lookup-item.active {
-        background-color: #e9ecef;
-    }
-    .badge-locked {
-        background-color: #e3f2fd;
-        color: #0d47a1;
-        border: 1px solid #bbdefb;
-    }
-</style>
+<link rel="stylesheet" href="~/css/cash-bank-voucher.css" asp-append-version="true" />
 
-<div id="voucherApp" v-cloak class="container-fluid py-3">
+<div id="voucherApp" v-cloak class="cbv-workspace">
     @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
     {
         EntityKind = ERP.Application.DTOs.TransactionEntityKind.CashBankVoucher,
@@ -75,82 +31,119 @@
         VoucherType = (int)type,
         FiscalYearId = fiscalYear?.Id,
         Mode = "Create",
-        TransactionTypeName = isReceipt ? "سند قبض" : "سند صرف",
+        TransactionTypeName = isReceipt ? T("سند قبض", "Receipt Voucher") : T("سند صرف", "Payment Voucher"),
         BranchName = ViewBag.CurrentBranchName as string
     })
-    <!-- Header Title & Breadcrumb -->
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 :class="['mb-0', isReceipt ? 'text-success' : 'text-danger']">
-                <i :class="['fa-solid me-2', isReceipt ? 'fa-arrow-down' : 'fa-arrow-up']"></i>
-                {{ isReceipt ? 'إنشاء سند قبض نقدي / بنكي (Receipt Voucher)' : 'إنشاء سند صرف نقدي / بنكي (Payment Voucher)' }}
-            </h4>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0 small">
-                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
-                    <li class="breadcrumb-item"><a asp-action="Index">سندات القبض والصرف</a></li>
-                    <li class="breadcrumb-item active" aria-current="page">{{ isReceipt ? 'سند قبض جديد' : 'سند صرف جديد' }}</li>
-                </ol>
-            </nav>
+
+    <!-- Executive Header Bar -->
+    <div :class="['cbv-header-bar', !isReceipt ? 'is-payment' : '']">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i :class="['fa-solid fs-5', isReceipt ? 'fa-circle-arrow-down text-success' : 'fa-circle-arrow-up text-danger']"></i>
+                    <h4 class="cbv-header-title">
+                        {{ isReceipt ? '@T("إنشاء سند قبض نقدي / بنكي (Receipt Voucher)", "New Cash / Bank Receipt Voucher")' : '@T("إنشاء سند صرف نقدي / بنكي (Payment Voucher)", "New Cash / Bank Payment Voucher")' }}
+                    </h4>
+                    <span class="badge bg-light text-dark small">
+                        <i class="fa-solid fa-building me-1 text-secondary"></i>@ViewBag.CurrentBranchName
+                    </span>
+                    <span class="badge bg-light text-dark small">
+                        <i class="fa-solid fa-calendar me-1 text-secondary"></i>@(fiscalYear?.LocalizedName ?? T("السنة المالية الحالية", "Current Fiscal Year"))
+                    </span>
+                </div>
+                <div class="cbv-header-sub">
+                    @T("إدخال سريع لقيود القبض والصرف النقدي والبنكي والشيكات مع الترحيل الفوري", "Fast entry for cash, bank transfer, and cheque vouchers with instant GL posting")
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap cbv-no-print">
+                <div class="cbv-mode-switch">
+                    <button type="button" @@click="switchType(1)" :class="['cbv-mode-btn', isReceipt ? 'active-receipt' : '']">
+                        <i class="fa-solid fa-arrow-down me-1"></i>@T("نمط القبض", "Receipt")
+                    </button>
+                    <button type="button" @@click="switchType(2)" :class="['cbv-mode-btn', !isReceipt ? 'active-payment' : '']">
+                        <i class="fa-solid fa-arrow-up me-1"></i>@T("نمط الصرف", "Payment")
+                    </button>
+                </div>
+                <a asp-action="Index" class="btn btn-sm btn-outline-light">
+                    <i class="fa-solid @backArrow me-1"></i>@T("العودة للقائمة", "Back to List")
+                </a>
+            </div>
         </div>
-        <div class="d-flex gap-2">
-            <!-- Mode Switcher -->
-            <button type="button" @@click="switchType(1)" :class="['btn btn-sm', isReceipt ? 'btn-success' : 'btn-outline-success']">
-                <i class="fa-solid fa-arrow-down me-1"></i> نمط القبض
-            </button>
-            <button type="button" @@click="switchType(2)" :class="['btn btn-sm', !isReceipt ? 'btn-danger' : 'btn-outline-danger']">
-                <i class="fa-solid fa-arrow-up me-1"></i> نمط الصرف
-            </button>
-            <a asp-action="Index" class="btn btn-sm btn-outline-secondary">
-                <i class="fa-solid fa-arrow-right me-1"></i> العودة للقائمة
-            </a>
+    </div>
+
+    <!-- Live KPI Summary Strip -->
+    <div class="cbv-kpi-strip">
+        <div class="cbv-kpi is-ink">
+            <div>
+                <span class="cbv-kpi-label">@T("عدد بنود السند", "Voucher Lines")</span>
+                <span class="cbv-kpi-val cbv-num">{{ lines.length }}</span>
+            </div>
+            <span class="cbv-kpi-icon"><i class="fa-solid fa-list-ol"></i></span>
+        </div>
+        <div class="cbv-kpi">
+            <div>
+                <span class="cbv-kpi-label">@T("الإجمالي بالعملة", "Total Foreign Amount")</span>
+                <span class="cbv-kpi-val cbv-num text-primary">{{ formatNumber(header.totalAmountForeign) }}</span>
+            </div>
+            <span class="cbv-kpi-icon"><i class="fa-solid fa-money-bill-wave"></i></span>
+        </div>
+        <div :class="['cbv-kpi', isReceipt ? 'is-receipt' : 'is-payment']">
+            <div>
+                <span class="cbv-kpi-label">@T("الإجمالي بالمحلي (EGP)", "Total Local (EGP)")</span>
+                <span :class="['cbv-kpi-val cbv-num', isReceipt ? 'text-success' : 'text-danger']">{{ formatNumber(header.totalAmountLocal) }}</span>
+            </div>
+            <span class="cbv-kpi-icon"><i class="fa-solid fa-coins"></i></span>
+        </div>
+        <div class="cbv-kpi is-amber">
+            <div>
+                <span class="cbv-kpi-label">@T("سعر الصرف المطبق", "Applied Exchange Rate")</span>
+                <span class="cbv-kpi-val cbv-num">{{ Number(header.exchangeRate || 0).toFixed(4) }}</span>
+            </div>
+            <span class="cbv-kpi-icon"><i class="fa-solid fa-arrow-right-arrow-left"></i></span>
         </div>
     </div>
 
     <!-- Alert / Notifications -->
-    <div v-if="notification.show" :class="['alert', 'alert-' + notification.type, 'alert-dismissible fade show shadow-sm']" role="alert">
+    <div v-if="notification.show" :class="['alert', 'alert-' + notification.type, 'alert-dismissible fade show shadow-sm py-2 small']" role="alert">
         <i class="fa-solid fa-circle-info me-2"></i>
         <span>{{ notification.message }}</span>
         <button type="button" class="btn-close" @@click="notification.show = false"></button>
     </div>
 
-    <!-- 1. Header Information Card -->
-    <div class="card shadow-sm border-0 mb-3 voucher-card">
-        <div :class="['card-header py-2 d-flex justify-content-between align-items-center', isReceipt ? 'bg-success text-white' : 'bg-primary text-white']">
-            <h6 class="mb-0 fw-bold">
-                <i class="fa-solid fa-receipt me-1"></i> بيانات رأس السند الأساسية
+    <!-- 1. Header Information Panel -->
+    <div class="cbv-panel">
+        <div class="cbv-panel-head">
+            <h6 class="cbv-panel-title">
+                <i :class="['fa-solid fa-receipt', isReceipt ? 'text-success' : 'text-danger']"></i>
+                @T("بيانات رأس السند الأساسية", "Voucher Header Information")
             </h6>
-            <div>
-                <span class="badge bg-light text-dark me-2">
-                    <i class="fa-solid fa-building me-1 text-secondary"></i> @ViewBag.CurrentBranchName
-                </span>
-                <span class="badge bg-light text-dark">
-                    <i class="fa-solid fa-calendar me-1 text-secondary"></i> @(fiscalYear?.LocalizedName ?? "السنة المالية الحالية")
-                </span>
-            </div>
+            <span class="small text-muted d-none d-md-inline">
+                <i class="fa-regular fa-keyboard me-1"></i>@T("اختصار: Alt+N سطر جديد | Ctrl+S حفظ", "Shortcuts: Alt+N New Line | Ctrl+S Save")
+            </span>
         </div>
-        <div class="card-body">
-            <div class="row g-3">
+        <div class="cbv-panel-body">
+            <div class="row g-2">
                 <!-- Voucher Number Preview -->
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">رقم السند:</label>
+                <div class="col-lg-3 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("رقم السند", "Voucher #")</label>
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light text-muted"><i class="fa-solid fa-hashtag"></i></span>
-                        <input type="text" class="form-control fw-bold text-primary" :value="header.voucherNumber" readonly />
+                        <input type="text" class="form-control fw-bold text-primary cbv-num" :value="header.voucherNumber" readonly />
                     </div>
                 </div>
 
                 <!-- Voucher Date -->
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">تاريخ السند <span class="text-danger">*</span>:</label>
+                <div class="col-lg-3 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("تاريخ السند", "Voucher Date") <span class="text-danger">*</span></label>
                     <input type="date" class="form-control form-control-sm" v-model="header.voucherDate" @@change="onDateChange" required />
                 </div>
 
                 <!-- Cash / Bank Account -->
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">{{ isReceipt ? 'إيداع إلى حساب الخزينة / البنك' : 'صرف من حساب الخزينة / البنك' }} <span class="text-danger">*</span>:</label>
+                <div class="col-lg-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">{{ isReceipt ? '@T("إيداع إلى حساب الخزينة / البنك", "Deposit To Cash / Bank Account")' : '@T("صرف من حساب الخزينة / البنك", "Pay From Cash / Bank Account")' }} <span class="text-danger">*</span></label>
                     <select class="form-select form-select-sm fw-bold" v-model.number="header.cashBankAccountId" required>
-                        <option :value="0">-- اختر الخزينة أو البنك --</option>
+                        <option :value="0">@T("-- اختر الخزينة أو البنك --", "-- Select Cash or Bank --")</option>
                         @foreach (var acc in cashBankAccounts)
                         {
                             <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
@@ -159,11 +152,11 @@
                 </div>
 
                 <!-- Currency -->
-                <div class="col-md-3">
+                <div class="col-lg-3 col-md-4">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small fw-bold mb-0">العملة <span class="text-danger">*</span>:</label>
-                        <span v-if="isCurrencyLocked" class="badge bg-warning-subtle text-dark border px-1" title="عملة السند مقيدة بعملة الطرف">
-                            <i class="fa-solid fa-lock me-1"></i> مقيدة بالطرف
+                        <label class="form-label small fw-bold mb-0">@T("العملة", "Currency") <span class="text-danger">*</span></label>
+                        <span v-if="isCurrencyLocked" class="badge bg-warning-subtle text-dark border px-1" title="@T("عملة السند مقيدة بعملة الطرف", "Currency locked to party currency")">
+                            <i class="fa-solid fa-lock me-1"></i>@T("مقيدة بالطرف", "Locked")
                         </span>
                     </div>
                     <select class="form-select form-select-sm" v-model.number="header.currencyId" :disabled="isCurrencyLocked" @@change="onCurrencyChange">
@@ -177,14 +170,14 @@
                 </div>
 
                 <!-- Exchange Rate -->
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold">سعر الصرف:</label>
-                    <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end font-monospace fw-bold" 
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("سعر الصرف", "Exchange Rate")</label>
+                    <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end cbv-num fw-bold"
                            :class="{ 'border-danger bg-danger-subtle': isRateError }"
                            v-model.number="header.exchangeRate"
                            @(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "" : "readonly")
                            @@input="recalcTotals()"
-                           title="@(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "سعر الصرف (يمكنك تعديله يدوياً)" : "سعر الصرف المعتمد حسب تاريخ السند")" />
+                           title="@(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? T("سعر الصرف (يمكنك تعديله يدوياً)", "Exchange rate (editable)") : T("سعر الصرف المعتمد حسب تاريخ السند", "Approved rate as of voucher date"))" />
                     <div class="mt-1 small" v-if="rateStatusMessage">
                         <span :class="isRateError ? 'text-danger fw-bold' : 'text-muted'" style="font-size: 11px;">
                             {{ rateStatusMessage }}
@@ -193,118 +186,347 @@
                 </div>
 
                 <!-- Reference Number -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold">رقم المرجع / الإيصال الورقي:</label>
-                    <input type="text" class="form-control form-control-sm" v-model="header.referenceNumber" placeholder="رقم الإيصال اليدوي" />
+                <div class="col-lg-3 col-md-4">
+                    <label class="form-label small fw-bold mb-1">@T("رقم المرجع / الإيصال الورقي", "Reference / Manual Receipt #")</label>
+                    <input type="text" class="form-control form-control-sm" v-model="header.referenceNumber" placeholder="@T("رقم الإيصال اليدوي", "Manual receipt #")" />
                 </div>
 
                 <!-- General Statement / Notes -->
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">البيان العام للسند:</label>
-                    <input type="text" class="form-control form-control-sm" v-model="header.notes" placeholder="ملاحظات أو سبب السند" />
+                <div class="col-lg-4 col-md-12">
+                    <label class="form-label small fw-bold mb-1">@T("البيان العام للسند", "General Statement / Notes")</label>
+                    <input type="text" class="form-control form-control-sm" v-model="header.notes" placeholder="@T("ملاحظات أو سبب السند", "Voucher notes or purpose")" />
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- 2. Detail Lines Card -->
-    <div class="card shadow-sm border-0 mb-3 voucher-card">
-        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
-                <i class="fa-solid fa-list-check me-1 text-primary"></i> بنود وأطراف السند (Voucher Detail Lines)
+    <!-- 2. Detail Lines Panel -->
+    <div class="cbv-panel">
+        <div class="cbv-panel-head">
+            <h6 class="cbv-panel-title">
+                <i class="fa-solid fa-list-check text-primary"></i>
+                @T("بنود وأطراف السند (Voucher Detail Lines)", "Voucher Detail Lines")
             </h6>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-success" @@click="openExcelPaste" title="نسخ ولصق سريع للبنود من إكسيل">
-                    <i class="fa-solid fa-file-excel me-1"></i> لصق من Excel
+            <div class="d-flex gap-2 flex-wrap cbv-no-print">
+                <button type="button" class="btn btn-sm btn-outline-success" @@click="openExcelPaste" title="@T("نسخ ولصق سريع للبنود من إكسيل", "Paste lines from Excel")">
+                    <i class="fa-solid fa-file-excel me-1"></i>@T("لصق من Excel", "Paste Excel")
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" @@click="copyToExcel" :disabled="!lines || lines.length === 0" title="نسخ البيانات الحالية إلى الحافظة بصيغة إكسيل">
-                    <i class="fa-solid fa-copy me-1"></i> نسخ إلى Excel
+                <button type="button" class="btn btn-sm btn-outline-secondary" @@click="copyToExcel" :disabled="!lines || lines.length === 0" title="@T("نسخ البيانات الحالية إلى الحافظة بصيغة إكسيل", "Copy lines to Excel")">
+                    <i class="fa-solid fa-copy me-1"></i>@T("نسخ إلى Excel", "Copy Excel")
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-primary" @@click="addNewLine">
-                    <i class="fa-solid fa-plus me-1"></i> إضافة سطر جديد
+                <button type="button" class="btn btn-sm btn-primary fw-semibold" @@click="addNewLine" title="Alt + N">
+                    <i class="fa-solid fa-plus me-1"></i>@T("إضافة سطر جديد", "Add Line")
                 </button>
             </div>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-bordered table-sm align-middle mb-0" id="voucherLinesTable" style="font-size: 0.85rem;">
-                    <thead class="table-dark text-center small">
+        <div class="cbv-table-wrap">
+            <table class="table cbv-table table-bordered align-middle mb-0" id="voucherLinesTable">
+                <thead>
+                    <tr>
+                        <th style="width: 38px;">#</th>
+                        <th style="min-width: 130px;">@T("نوع الحركة", "Line Type")</th>
+                        <th style="min-width: 210px;">@T("الطرف / الحساب المساعد", "Party / Sub-Ledger")</th>
+                        <th style="min-width: 240px;">@T("الحساب المالي (GL)", "GL Account")</th>
+                        <th style="width: 145px;">@T("طريقة الدفع", "Payment Method")</th>
+                        <th style="width: 125px;">@T("المبلغ بالعملة", "Foreign Amt")</th>
+                        <th style="width: 125px;">@T("المعادل المحلي", "Local Amt")</th>
+                        <th v-if="features.enableCostCenter" style="min-width: 150px;">@T("مركز التكلفة", "Cost Center")</th>
+                        <th style="min-width: 160px;">@T("البيان / ملاحظات السطر", "Line Description")</th>
+                        <th style="width: 48px;" class="cbv-no-print">@T("إجراء", "Del")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template v-for="(line, idx) in lines" :key="line.id">
+                        <!-- Main Line Row -->
                         <tr>
-                            <th style="width: 35px;">#</th>
-                            <th style="min-width: 120px;">نوع الحركة</th>
-                            <th style="min-width: 200px;">الطرف / الحساب المساعد</th>
-                            <th style="min-width: 240px;">الحساب المالي (GL)</th>
-                            <th style="width: 135px;">طريقة الدفع</th>
-                            <th style="width: 120px;">المبلغ بالعملة</th>
-                            <th style="width: 120px;">المعادل المحلي</th>
-                            <th v-if="features.enableCostCenter" style="min-width: 140px;">مركز التكلفة</th>
-                            <th>البيان / ملاحظات السطر</th>
-                            <th style="width: 45px;">إجراء</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <template v-for="(line, idx) in lines" :key="line.id">
-                            <!-- Main Line Row -->
-                            <tr>
-                                <!-- # -->
-                                <td class="text-center fw-bold text-muted small">{{ idx + 1 }}</td>
+                            <!-- # -->
+                            <td class="text-center fw-bold text-muted small cbv-num">{{ idx + 1 }}</td>
 
-                                <!-- Line Type Dropdown -->
-                                <td>
-                                    <select class="form-select grid-input-sm fw-bold" 
-                                            v-model.number="line.lineType" 
-                                            @@change="onLineTypeChange(line)">
-                                        <option :value="1">عميل (Customer)</option>
-                                        <option :value="2">مورد (Vendor)</option>
-                                        <option :value="3">حساب عام (Account)</option>
-                                        <option :value="4">بنك (Bank)</option>
-                                    </select>
-                                </td>
+                            <!-- Line Type Dropdown -->
+                            <td>
+                                <select class="form-select grid-input-sm fw-bold"
+                                        v-model.number="line.lineType"
+                                        @@change="onLineTypeChange(line)">
+                                    <option :value="1">@T("عميل", "Customer")</option>
+                                    <option :value="2">@T("مورد", "Vendor")</option>
+                                    <option :value="3">@T("حساب عام", "GL Account")</option>
+                                    <option :value="4">@T("بنك", "Bank")</option>
+                                </select>
+                            </td>
 
-                                <!-- Sub-Ledger (Dual-Mode Searchable Lookup matching JournalEntries) -->
-                                <td>
-                                    <!-- If Customer or Vendor: Searchable Lookup -->
-                                    <div v-if="line.lineType === 1 || line.lineType === 2">
-                                        <!-- Selected State -->
-                                        <div v-if="line.subLedgerId" class="d-flex align-items-center justify-content-between p-1 px-2 bg-light border rounded small">
-                                            <span class="fw-bold text-dark text-truncate" :title="line.subLedgerDisplayName">
-                                                <i :class="line.lineType === 1 ? 'fa-solid fa-user text-primary' : 'fa-solid fa-truck text-secondary'" class="me-1"></i>
-                                                {{ line.subLedgerDisplayName }}
-                                            </span>
-                                            <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearSubLedger(line)" title="مسح">
-                                                <i class="fa-solid fa-xmark"></i>
-                                            </button>
+                            <!-- Sub-Ledger -->
+                            <td>
+                                <div v-if="line.lineType === 1 || line.lineType === 2">
+                                    <div v-if="line.subLedgerId" class="cbv-selected-chip">
+                                        <span class="fw-bold text-dark text-truncate" :title="line.subLedgerDisplayName">
+                                            <i :class="line.lineType === 1 ? 'fa-solid fa-user text-primary' : 'fa-solid fa-truck text-secondary'" class="me-1"></i>
+                                            {{ line.subLedgerDisplayName }}
+                                        </span>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearSubLedger(line)" title="@T("مسح", "Clear")">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                    <div v-else class="input-group input-group-sm position-relative">
+                                        <input type="text" class="form-control grid-input-sm"
+                                               :placeholder="line.lineType === 1 ? '@T("كود / اسم / ضريبي العميل...", "Customer code / name...")' : '@T("كود / اسم / ضريبي المورد...", "Vendor code / name...")'"
+                                               v-model="line.subLedgerSearchQuery"
+                                               @@input="onSubLedgerQuickSearch(line)"
+                                               @@keydown="onSearchKeydown($event, line, 'subledger')"
+                                               @@focus="onSubLedgerQuickSearch(line)"
+                                               :class="{ 'is-invalid-cell': !line.subLedgerId }">
+                                        <button class="btn btn-outline-secondary btn-sm px-2" type="button"
+                                                @@click="openSubLedgerModal(line)" title="@T("بحث متقدم [...]", "Advanced Search [...]")">
+                                            <i class="fa-solid fa-ellipsis"></i>
+                                        </button>
+                                        <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'subledger'"
+                                             class="dropdown-menu show p-0 shadow-lg border-primary"
+                                             style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1050; max-height: 220px; overflow-y: auto;">
+                                            <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
+                                                <span class="spinner-border spinner-border-sm me-1"></span>@T("جاري البحث...", "Searching...")
+                                            </div>
+                                            <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
+                                                @T("لا توجد نتائج مطابقة", "No matching results")
+                                            </div>
+                                            <div v-else>
+                                                <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id"
+                                                   href="#" class="dropdown-item py-1 px-2 border-bottom small"
+                                                   :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
+                                                   @@click.prevent="selectSubLedgerItem(line, item)">
+                                                    <div class="d-flex justify-content-between align-items-center">
+                                                        <span class="font-monospace fw-bold">{{ item.code }}</span>
+                                                        <span v-if="item.subTitle" class="badge bg-light text-dark border">{{ item.subTitle }}</span>
+                                                    </div>
+                                                    <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
+                                                </a>
+                                            </div>
                                         </div>
-                                        <!-- Unselected State: Quick Search + Modal Button [...] -->
-                                        <div v-else class="input-group input-group-sm position-relative">
-                                            <input type="text" class="form-control grid-input-sm" 
-                                                   :placeholder="line.lineType === 1 ? 'كود / اسم / ضريبي العميل...' : 'كود / اسم / ضريبي المورد...'"
-                                                   v-model="line.subLedgerSearchQuery" 
-                                                   @@input="onSubLedgerQuickSearch(line)"
-                                                   @@keydown="onSearchKeydown($event, line, 'subledger')"
-                                                   @@focus="onSubLedgerQuickSearch(line)"
-                                                   :class="{ 'is-invalid-cell': !line.subLedgerId }">
-                                            <button class="btn btn-outline-secondary btn-sm px-2" type="button" 
-                                                    @@click="openSubLedgerModal(line)" title="بحث متقدم [...]">
+                                    </div>
+                                    <span v-if="!line.subLedgerId" class="invalid-cell-feedback">@T("يرجى تحديد الطرف", "Select party")</span>
+                                </div>
+                                <div v-else-if="line.lineType === 4" class="text-center">
+                                    <span class="badge bg-secondary-subtle text-secondary border">@T("من شجرة الحسابات", "From COA")</span>
+                                </div>
+                                <div v-else class="text-center text-muted small">-</div>
+                            </td>
+
+                            <!-- Financial Account (GL / Control Account) -->
+                            <td>
+                                <div v-if="line.lineType === 1 || line.lineType === 2">
+                                    <div v-if="line.accountId" class="cbv-selected-chip">
+                                        <span class="fw-bold text-dark font-monospace text-truncate" :title="line.accountDisplayName">
+                                            <i class="fa-solid fa-lock text-muted me-1"></i>{{ line.accountDisplayName }}
+                                        </span>
+                                        <span class="badge bg-primary-subtle text-primary border ms-1" style="font-size: 0.65rem; white-space: nowrap;">@T("حساب رقابة", "Control")</span>
+                                    </div>
+                                    <div v-else class="text-danger small py-1 px-2 bg-light border rounded">
+                                        <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i>
+                                        <span v-if="line.subLedgerId">@T("لا يوجد حساب رقابة مرتبط بالطرف!", "No control account linked!")</span>
+                                        <span v-else class="text-muted">@T("اختر الطرف أولاً...", "Select party first...")</span>
+                                    </div>
+                                </div>
+                                <div v-else>
+                                    <div v-if="line.accountId" class="cbv-selected-chip">
+                                        <span class="fw-bold text-dark font-monospace text-truncate" :title="line.accountDisplayName">
+                                            <i :class="line.lineType === 4 ? 'fa-solid fa-building-columns text-info' : 'fa-solid fa-book-bookmark text-primary'" class="me-1"></i>
+                                            {{ line.accountDisplayName }}
+                                        </span>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearAccount(line)" title="@T("مسح", "Clear")">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                    <div v-else class="input-group input-group-sm position-relative">
+                                        <input type="text" class="form-control grid-input-sm"
+                                               placeholder="@T("ابحث برقم أو اسم الحساب...", "Search account code / name...")"
+                                               v-model="line.accountSearchQuery"
+                                               @@input="onAccountQuickSearch(line)"
+                                               @@keydown="onSearchKeydown($event, line, 'account')"
+                                               @@focus="onAccountQuickSearch(line)"
+                                               :class="{ 'is-invalid-cell': !line.accountId }">
+                                        <button class="btn btn-outline-secondary btn-sm px-2" type="button"
+                                                @@click="openAccountModal(line)" title="@T("بحث متقدم [...]", "Advanced Search [...]")">
+                                            <i class="fa-solid fa-ellipsis"></i>
+                                        </button>
+                                        <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'account'"
+                                             class="dropdown-menu show p-0 shadow-lg border-primary"
+                                             style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1050; max-height: 220px; overflow-y: auto;">
+                                            <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
+                                                <span class="spinner-border spinner-border-sm me-1"></span>@T("جاري البحث...", "Searching...")
+                                            </div>
+                                            <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
+                                                @T("لا توجد نتائج مطابقة", "No matching results")
+                                            </div>
+                                            <div v-else>
+                                                <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id"
+                                                   href="#" class="dropdown-item py-1 px-2 border-bottom small"
+                                                   :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
+                                                   @@click.prevent="selectAccountItem(line, item)">
+                                                    <div class="d-flex justify-content-between align-items-center">
+                                                        <span class="font-monospace fw-bold text-primary">{{ item.code }}</span>
+                                                        <span v-if="item.badgeText" class="badge bg-info-subtle text-info border" style="font-size:0.65rem;">{{ item.badgeText }}</span>
+                                                    </div>
+                                                    <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
+                                                    <div v-if="item.subTitle" class="text-muted" style="font-size:0.7rem;">{{ item.subTitle }}</div>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span v-if="!line.accountId" class="invalid-cell-feedback">@T("يرجى تحديد الحساب", "Select account")</span>
+                                </div>
+                            </td>
+
+                            <!-- Payment Method Dropdown (5th column preserved) -->
+                            <td>
+                                <select class="form-select grid-input-sm fw-bold"
+                                        :class="line.paymentMethod === 2 ? 'border-warning bg-warning-subtle text-dark' : ''"
+                                        v-model.number="line.paymentMethod"
+                                        @@change="onPaymentMethodChange(line)">
+                                    <option :value="1" :disabled="!isMethodAllowed(1, 'create')">@T("💵 نقداً", "💵 Cash")</option>
+                                    <option :value="2" :disabled="!isMethodAllowed(2, 'create')">@T("📝 شيك", "📝 Cheque")</option>
+                                    <option :value="3" :disabled="!isMethodAllowed(3, 'create')">@T("🏦 تحويل بنكي", "🏦 Bank Transfer")</option>
+                                    <option :value="4" :disabled="!isMethodAllowed(4, 'create')">@T("🔄 أخرى", "🔄 Other")</option>
+                                </select>
+                            </td>
+
+                            <!-- Foreign Amount -->
+                            <td>
+                                <input type="number"
+                                       step="0.01"
+                                       min="0.01"
+                                       class="form-control grid-input-sm text-end fw-bold cbv-num"
+                                       v-model.number="line.amountForeign"
+                                       @@input="onLineAmountChange(line)" />
+                            </td>
+
+                            <!-- Local Amount (Calculated) -->
+                            <td>
+                                <input type="number"
+                                       step="0.01"
+                                       class="form-control grid-input-sm text-end fw-bold bg-light cbv-num"
+                                       :value="line.amountLocal"
+                                       readonly />
+                            </td>
+
+                            <!-- Cost Center -->
+                            <td v-if="features.enableCostCenter">
+                                <div v-if="line.costCenterId" class="cbv-selected-chip">
+                                    <span class="fw-bold text-dark text-truncate" :title="line.costCenterDisplayName">
+                                        <i class="fa-solid fa-sitemap text-secondary me-1"></i>{{ line.costCenterDisplayName }}
+                                    </span>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearCostCenter(line)" title="@T("مسح", "Clear")">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                                <div v-else class="input-group input-group-sm position-relative">
+                                    <input type="text" class="form-control grid-input-sm"
+                                           placeholder="@T("كود أو اسم المركز...", "Cost center...")"
+                                           v-model="line.costCenterSearchQuery"
+                                           @@input="onCostCenterQuickSearch(line)"
+                                           @@keydown="onSearchKeydown($event, line, 'costcenter')"
+                                           @@focus="onCostCenterQuickSearch(line)">
+                                    <button class="btn btn-outline-secondary btn-sm px-2" type="button"
+                                            @@click="openCostCenterModal(line)" title="@T("بحث متقدم [...]", "Advanced Search [...]")">
+                                        <i class="fa-solid fa-ellipsis"></i>
+                                    </button>
+                                    <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'costcenter'"
+                                         class="dropdown-menu show p-0 shadow-lg border-primary"
+                                         style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1050; max-height: 220px; overflow-y: auto;">
+                                        <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
+                                            <span class="spinner-border spinner-border-sm me-1"></span>@T("جاري البحث...", "Searching...")
+                                        </div>
+                                        <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
+                                            @T("لا توجد نتائج مطابقة", "No matching results")
+                                        </div>
+                                        <div v-else>
+                                            <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id"
+                                               href="#" class="dropdown-item py-1 px-2 border-bottom small"
+                                               :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
+                                               @@click.prevent="selectCostCenterItem(line, item)">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <span class="font-monospace fw-bold text-secondary">{{ item.code }}</span>
+                                                </div>
+                                                <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <!-- Description -->
+                            <td>
+                                <input type="text" class="form-control grid-input-sm" v-model="line.description" placeholder="@T("بيان البند", "Line description")" />
+                            </td>
+
+                            <!-- Delete Action -->
+                            <td class="text-center cbv-no-print">
+                                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" @@click="removeLine(idx)" :disabled="lines.length <= 1" title="@T("حذف السطر", "Delete Line")">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </td>
+                        </tr>
+
+                        <!-- Line Cheque Details Sub-Row -->
+                        <tr v-if="line.paymentMethod === 2" class="cbv-cheque-row" :key="'chq_' + line.id">
+                            <td :colspan="features.enableCostCenter ? 10 : 9">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-auto">
+                                        <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                            <i class="fa-solid fa-money-check-dollar me-1"></i>@T("بيانات الشيك", "Cheque Details")
+                                        </span>
+                                    </div>
+                                    <div class="col-lg-2 col-md-4">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white small fw-bold">@T("رقم الشيك", "Cheque #") <span class="text-danger">*</span></span>
+                                            <input type="text" class="form-control form-control-sm" v-model="line.chequeNumber" placeholder="@T("مثال: 12345", "e.g., 12345")" required />
+                                        </div>
+                                    </div>
+                                    <div class="col-lg-2 col-md-4">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white small">@T("التحرير", "Issue")</span>
+                                            <input type="date" class="form-control form-control-sm" v-model="line.chequeDate" />
+                                        </div>
+                                    </div>
+                                    <div class="col-lg-2 col-md-4">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white small fw-bold">@T("الاستحقاق", "Due") <span class="text-danger">*</span></span>
+                                            <input type="date" class="form-control form-control-sm" v-model="line.dueDate" required />
+                                        </div>
+                                    </div>
+                                    <div class="col-lg-3 col-md-6">
+                                        <div class="input-group input-group-sm position-relative">
+                                            <span class="input-group-text bg-white small fw-bold">@T("البنك", "Bank") <span class="text-danger">*</span></span>
+                                            <div v-if="line.bankId" class="form-control form-control-sm bg-light d-flex justify-content-between align-items-center p-1 px-2">
+                                                <span class="fw-bold text-dark text-truncate" :title="line.bankDisplayName">
+                                                    <i class="fa-solid fa-building-columns text-primary me-1"></i>{{ line.bankDisplayName }}
+                                                </span>
+                                                <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearBank(line)" title="@T("مسح", "Clear")">
+                                                    <i class="fa-solid fa-xmark"></i>
+                                                </button>
+                                            </div>
+                                            <input v-else type="text" class="form-control form-control-sm"
+                                                   placeholder="@T("كود أو اسم البنك...", "Bank code / name...")"
+                                                   v-model="line.bankSearchQuery"
+                                                   @@input="onBankQuickSearch(line)"
+                                                   @@keydown="onSearchKeydown($event, line, 'bank')"
+                                                   @@focus="onBankQuickSearch(line)" />
+                                            <button v-if="!line.bankId" class="btn btn-outline-secondary btn-sm px-2" type="button" @@click="openBankModal(line)" title="@T("بحث متقدم في البنوك [...]", "Search Banks [...]")">
                                                 <i class="fa-solid fa-ellipsis"></i>
                                             </button>
-                                            <!-- Quick Search Results Dropdown -->
-                                            <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'subledger'" 
-                                                 class="dropdown-menu show p-0 shadow-lg border-primary" 
-                                                 style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1050; max-height: 220px; overflow-y: auto;">
+                                            <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'bank'"
+                                                 class="dropdown-menu show p-0 shadow-lg border-primary"
+                                                 style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1055; max-height: 200px; overflow-y: auto;">
                                                 <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
-                                                    <span class="spinner-border spinner-border-sm me-1"></span> جاري البحث...
+                                                    <span class="spinner-border spinner-border-sm me-1"></span>@T("جاري البحث...", "Searching...")
                                                 </div>
                                                 <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
-                                                    لا توجد نتائج مطابقة
+                                                    @T("لا توجد بنوك مطابقة", "No matching banks")
                                                 </div>
                                                 <div v-else>
-                                                    <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id" 
+                                                    <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id"
                                                        href="#" class="dropdown-item py-1 px-2 border-bottom small"
                                                        :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
-                                                       @@click.prevent="selectSubLedgerItem(line, item)">
+                                                       @@click.prevent="selectBankItem(line, item)">
                                                         <div class="d-flex justify-content-between align-items-center">
-                                                            <span class="font-monospace fw-bold">{{ item.code }}</span>
+                                                            <span class="font-monospace fw-bold text-primary">{{ item.code }}</span>
                                                             <span v-if="item.subTitle" class="badge bg-light text-dark border">{{ item.subTitle }}</span>
                                                         </div>
                                                         <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
@@ -312,316 +534,43 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <span v-if="!line.subLedgerId" class="invalid-cell-feedback">يرجى تحديد الطرف</span>
                                     </div>
-                                    <!-- Bank -->
-                                    <div v-else-if="line.lineType === 4" class="text-center">
-                                        <span class="badge bg-secondary-subtle text-secondary border">من شجرة الحسابات</span>
-                                    </div>
-                                    <!-- General Account -->
-                                    <div v-else class="text-center text-muted small">-</div>
-                                </td>
-
-                                <!-- Financial Account (GL / Control Account) -->
-                                <td>
-                                    <!-- ReadOnly for Customer or Vendor -->
-                                    <div v-if="line.lineType === 1 || line.lineType === 2">
-                                        <div v-if="line.accountId" class="d-flex align-items-center justify-content-between p-1 px-2 bg-light border rounded small">
-                                            <span class="fw-bold text-dark font-monospace text-truncate" :title="line.accountDisplayName">
-                                                <i class="fa-solid fa-lock text-muted me-1"></i> {{ line.accountDisplayName }}
-                                            </span>
-                                            <span class="badge bg-primary-subtle text-primary border ms-1" style="font-size: 0.65rem; white-space: nowrap;">حساب رقابة</span>
-                                        </div>
-                                        <div v-else class="text-danger small py-1 px-1 bg-light border rounded">
-                                            <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i>
-                                            <span v-if="line.subLedgerId">لا يوجد حساب رقابة مرتبط بالطرف!</span>
-                                            <span v-else class="text-muted">اختر الطرف أولاً...</span>
+                                    <div class="col-lg-2 col-md-6">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white small">@T("الساحب", "Drawer")</span>
+                                            <input type="text" class="form-control form-control-sm" v-model="line.drawerName" placeholder="@T("اسم محرر الشيك", "Drawer name")" />
                                         </div>
                                     </div>
-                                    <!-- Dual-Mode Searchable Lookup for Account / Bank -->
-                                    <div v-else>
-                                        <!-- Selected State -->
-                                        <div v-if="line.accountId" class="d-flex align-items-center justify-content-between p-1 px-2 bg-light border rounded small">
-                                            <span class="fw-bold text-dark font-monospace text-truncate" :title="line.accountDisplayName">
-                                                <i :class="line.lineType === 4 ? 'fa-solid fa-building-columns text-info' : 'fa-solid fa-book-bookmark text-primary'" class="me-1"></i>
-                                                {{ line.accountDisplayName }}
-                                            </span>
-                                            <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearAccount(line)" title="مسح">
-                                                <i class="fa-solid fa-xmark"></i>
-                                            </button>
-                                        </div>
-                                        <!-- Unselected State: Quick Search + Modal Button [...] -->
-                                        <div v-else class="input-group input-group-sm position-relative">
-                                            <input type="text" class="form-control grid-input-sm" 
-                                                   placeholder="ابحث برقم أو اسم الحساب..." 
-                                                   v-model="line.accountSearchQuery" 
-                                                   @@input="onAccountQuickSearch(line)"
-                                                   @@keydown="onSearchKeydown($event, line, 'account')"
-                                                   @@focus="onAccountQuickSearch(line)"
-                                                   :class="{ 'is-invalid-cell': !line.accountId }">
-                                            <button class="btn btn-outline-secondary btn-sm px-2" type="button" 
-                                                    @@click="openAccountModal(line)" title="بحث متقدم [...]">
-                                                <i class="fa-solid fa-ellipsis"></i>
-                                            </button>
-                                            <!-- Quick Search Results Dropdown -->
-                                            <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'account'" 
-                                                 class="dropdown-menu show p-0 shadow-lg border-primary" 
-                                                 style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1050; max-height: 220px; overflow-y: auto;">
-                                                <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
-                                                    <span class="spinner-border spinner-border-sm me-1"></span> جاري البحث...
-                                                </div>
-                                                <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
-                                                    لا توجد نتائج مطابقة
-                                                </div>
-                                                <div v-else>
-                                                    <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id" 
-                                                       href="#" class="dropdown-item py-1 px-2 border-bottom small"
-                                                       :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
-                                                       @@click.prevent="selectAccountItem(line, item)">
-                                                        <div class="d-flex justify-content-between align-items-center">
-                                                            <span class="font-monospace fw-bold text-primary">{{ item.code }}</span>
-                                                            <span v-if="item.badgeText" class="badge bg-info-subtle text-info border" style="font-size:0.65rem;">{{ item.badgeText }}</span>
-                                                        </div>
-                                                        <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
-                                                        <div v-if="item.subTitle" class="text-muted" style="font-size:0.7rem;">{{ item.subTitle }}</div>
-                                                    </a>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <span v-if="!line.accountId" class="invalid-cell-feedback">يرجى تحديد الحساب</span>
-                                    </div>
-                                </td>
-
-                                <!-- Payment Method Dropdown -->
-                                <td>
-                                    <select class="form-select grid-input-sm fw-bold" 
-                                            :class="line.paymentMethod === 2 ? 'border-warning bg-warning-subtle text-dark' : ''"
-                                            v-model.number="line.paymentMethod" 
-                                            @@change="onPaymentMethodChange(line)">
-                                        <option :value="1" :disabled="!isMethodAllowed(1, 'create')">💵 نقداً (Cash)</option>
-                                        <option :value="2" :disabled="!isMethodAllowed(2, 'create')">📝 شيك (Cheque)</option>
-                                        <option :value="3" :disabled="!isMethodAllowed(3, 'create')">🏦 تحويل بنكي</option>
-                                        <option :value="4" :disabled="!isMethodAllowed(4, 'create')">🔄 أخرى (Other)</option>
-                                    </select>
-                                </td>
-
-                                <!-- Foreign Amount -->
-                                <td>
-                                    <input type="number" 
-                                           step="0.01" 
-                                           min="0.01" 
-                                           class="form-control grid-input-sm text-end fw-bold font-monospace" 
-                                           v-model.number="line.amountForeign" 
-                                           @@input="onLineAmountChange(line)" />
-                                </td>
-
-                                <!-- Local Amount (Calculated) -->
-                                <td>
-                                    <input type="number" 
-                                           step="0.01" 
-                                           class="form-control grid-input-sm text-end fw-bold bg-light font-monospace" 
-                                           :value="line.amountLocal" 
-                                           readonly />
-                                </td>
-
-                                <!-- Cost Center (Dual-Mode Searchable Lookup) -->
-                                <td v-if="features.enableCostCenter">
-                                    <!-- Selected State -->
-                                    <div v-if="line.costCenterId" class="d-flex align-items-center justify-content-between p-1 px-2 bg-light border rounded small">
-                                        <span class="fw-bold text-dark text-truncate" :title="line.costCenterDisplayName">
-                                            <i class="fa-solid fa-sitemap text-secondary me-1"></i>
-                                            {{ line.costCenterDisplayName }}
-                                        </span>
-                                        <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearCostCenter(line)" title="مسح">
-                                            <i class="fa-solid fa-xmark"></i>
-                                        </button>
-                                    </div>
-                                    <!-- Unselected State: Quick Search + Modal Button [...] -->
-                                    <div v-else class="input-group input-group-sm position-relative">
-                                        <input type="text" class="form-control grid-input-sm" 
-                                               placeholder="كود أو اسم المركز..." 
-                                               v-model="line.costCenterSearchQuery" 
-                                               @@input="onCostCenterQuickSearch(line)"
-                                               @@keydown="onSearchKeydown($event, line, 'costcenter')"
-                                               @@focus="onCostCenterQuickSearch(line)">
-                                        <button class="btn btn-outline-secondary btn-sm px-2" type="button" 
-                                                @@click="openCostCenterModal(line)" title="بحث متقدم [...]">
-                                            <i class="fa-solid fa-ellipsis"></i>
-                                        </button>
-                                        <!-- Quick Search Results Dropdown -->
-                                        <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'costcenter'" 
-                                             class="dropdown-menu show p-0 shadow-lg border-primary" 
-                                             style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1050; max-height: 220px; overflow-y: auto;">
-                                            <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
-                                                <span class="spinner-border spinner-border-sm me-1"></span> جاري البحث...
-                                            </div>
-                                            <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
-                                                لا توجد نتائج مطابقة
-                                            </div>
-                                            <div v-else>
-                                                <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id" 
-                                                   href="#" class="dropdown-item py-1 px-2 border-bottom small"
-                                                   :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
-                                                   @@click.prevent="selectCostCenterItem(line, item)">
-                                                    <div class="d-flex justify-content-between align-items-center">
-                                                        <span class="font-monospace fw-bold text-secondary">{{ item.code }}</span>
-                                                    </div>
-                                                    <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
-                                                </a>
-                                            </div>
+                                    <div class="col-12 mt-1">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white small">@T("مبلغ الشيك:", "Cheque Amt:")</span>
+                                            <span class="input-group-text bg-light fw-bold text-primary cbv-num">{{ formatNumber(line.amountForeign) }}</span>
+                                            <span class="input-group-text bg-white small ms-2">@T("ملاحظات الشيك:", "Cheque Notes:")</span>
+                                            <input type="text" class="form-control form-control-sm" v-model="line.notes" placeholder="@T("ملاحظات تفصيلية خاصة بالشيك أو الفرع المسحوب عليه...", "Detailed cheque or branch notes...")" />
                                         </div>
                                     </div>
-                                </td>
-
-                                <!-- Description -->
-                                <td>
-                                    <input type="text" class="form-control grid-input-sm" v-model="line.description" placeholder="بيان البند" />
-                                </td>
-
-                                <!-- Delete Action -->
-                                <td class="text-center">
-                                    <button type="button" class="btn btn-sm text-danger p-0" @@click="removeLine(idx)" :disabled="lines.length <= 1" title="حذف السطر">
-                                        <i class="fa-solid fa-trash-can"></i>
-                                    </button>
-                                </td>
-                            </tr>
-
-                            <!-- Line Cheque Details Sub-Row (Only shown when PaymentMethod === Cheque) -->
-                            <tr v-if="line.paymentMethod === 2" class="bg-light-subtle border-start border-4 border-warning shadow-sm" :key="'chq_' + line.id">
-                                <td :colspan="features.enableCostCenter ? 10 : 9" class="p-2 bg-light">
-                                    <div class="row g-2 align-items-center">
-                                        <div class="col-auto">
-                                            <span class="badge bg-warning text-dark fw-bold px-2 py-1">
-                                                <i class="fa-solid fa-money-check-dollar me-1"></i> بيانات الشيك
-                                            </span>
-                                        </div>
-                                        <!-- رقم الشيك -->
-                                        <div class="col-md-2">
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text bg-white small fw-bold">رقم الشيك <span class="text-danger">*</span></span>
-                                                <input type="text" class="form-control form-control-sm" v-model="line.chequeNumber" placeholder="مثال: 12345" required />
-                                            </div>
-                                        </div>
-                                        <!-- تاريخ التحرير -->
-                                        <div class="col-md-2">
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text bg-white small">تاريخ التحرير</span>
-                                                <input type="date" class="form-control form-control-sm" v-model="line.chequeDate" />
-                                            </div>
-                                        </div>
-                                        <!-- تاريخ الاستحقاق -->
-                                        <div class="col-md-2">
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text bg-white small fw-bold">الاستحقاق <span class="text-danger">*</span></span>
-                                                <input type="date" class="form-control form-control-sm" v-model="line.dueDate" required />
-                                            </div>
-                                        </div>
-                                        <!-- البنك المسحوب عليه (Searchable Lookup) -->
-                                        <div class="col-md-3">
-                                            <div class="input-group input-group-sm position-relative">
-                                                <span class="input-group-text bg-white small fw-bold">البنك <span class="text-danger">*</span></span>
-                                                <!-- Selected Bank -->
-                                                <div v-if="line.bankId" class="form-control form-control-sm bg-light d-flex justify-content-between align-items-center p-1 px-2">
-                                                    <span class="fw-bold text-dark text-truncate" :title="line.bankDisplayName">
-                                                        <i class="fa-solid fa-building-columns text-primary me-1"></i>
-                                                        {{ line.bankDisplayName }}
-                                                    </span>
-                                                    <button type="button" class="btn btn-link btn-sm p-0 text-danger ms-1" @@click="clearBank(line)" title="مسح">
-                                                        <i class="fa-solid fa-xmark"></i>
-                                                    </button>
-                                                </div>
-                                                <!-- Unselected Bank: Quick Search + Modal Button -->
-                                                <input v-else type="text" class="form-control form-control-sm" 
-                                                       placeholder="كود أو اسم البنك..." 
-                                                       v-model="line.bankSearchQuery"
-                                                       @@input="onBankQuickSearch(line)"
-                                                       @@keydown="onSearchKeydown($event, line, 'bank')"
-                                                       @@focus="onBankQuickSearch(line)" />
-                                                <button v-if="!line.bankId" class="btn btn-outline-secondary btn-sm px-2" type="button" @@click="openBankModal(line)" title="بحث متقدم في البنوك [...]">
-                                                    <i class="fa-solid fa-ellipsis"></i>
-                                                </button>
-                                                <!-- Quick Search Results Dropdown -->
-                                                <div v-if="activeDropdown.show && activeDropdown.lineId === line.id && activeDropdown.field === 'bank'" 
-                                                     class="dropdown-menu show p-0 shadow-lg border-primary" 
-                                                     style="position: absolute; top: 100%; right: 0; left: 0; z-index: 1055; max-height: 200px; overflow-y: auto;">
-                                                    <div v-if="activeDropdown.loading" class="text-center py-2 small text-muted">
-                                                        <span class="spinner-border spinner-border-sm me-1"></span> جاري البحث...
-                                                    </div>
-                                                    <div v-else-if="activeDropdown.items.length === 0" class="text-center py-2 small text-muted">
-                                                        لا توجد بنوك مطابقة
-                                                    </div>
-                                                    <div v-else>
-                                                        <a v-for="(item, itemIdx) in activeDropdown.items" :key="item.id" 
-                                                           href="#" class="dropdown-item py-1 px-2 border-bottom small"
-                                                           :class="{ 'active': activeDropdown.selectedIndex === itemIdx }"
-                                                           @@click.prevent="selectBankItem(line, item)">
-                                                            <div class="d-flex justify-content-between align-items-center">
-                                                                <span class="font-monospace fw-bold text-primary">{{ item.code }}</span>
-                                                                <span v-if="item.subTitle" class="badge bg-light text-dark border">{{ item.subTitle }}</span>
-                                                            </div>
-                                                            <div class="text-truncate fw-semibold">{{ item.nameAr || item.nameEn }}</div>
-                                                        </a>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <!-- اسم الساحب -->
-                                        <div class="col-md-2">
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text bg-white small">الساحب</span>
-                                                <input type="text" class="form-control form-control-sm" v-model="line.drawerName" placeholder="اسم محرر الشيك" />
-                                            </div>
-                                        </div>
-                                        <!-- تفاصيل إضافية: مبلغ الشيك والملاحظات -->
-                                        <div class="col-md-12 mt-1">
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text bg-white small">مبلغ الشيك:</span>
-                                                <span class="input-group-text bg-light fw-bold text-primary">{{ formatNumber(line.amountForeign) }}</span>
-                                                <span class="input-group-text bg-white small ms-2">ملاحظات الشيك:</span>
-                                                <input type="text" class="form-control form-control-sm" v-model="line.notes" placeholder="ملاحظات تفصيلية خاصة بالشيك أو الفرع المسحوب عليه..." />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Summary Bar Footer -->
-        <div class="card-footer bg-light py-2">
-            <div class="row align-items-center">
-                <div class="col-md-4">
-                    <span class="small fw-bold text-muted">إجمالي البنود: </span>
-                    <span class="badge bg-secondary">{{ lines.length }} بنود</span>
-                </div>
-                <div class="col-md-4 text-end">
-                    <span class="small fw-bold me-2">الإجمالي بالعملة:</span>
-                    <span class="fw-bold fs-6 text-primary">{{ formatNumber(header.totalAmountForeign) }}</span>
-                </div>
-                <div class="col-md-4 text-end">
-                    <span class="small fw-bold me-2">الإجمالي بالمحلي (EGP):</span>
-                    <span class="fw-bold fs-5 text-success">{{ formatNumber(header.totalAmountLocal) }}</span>
-                </div>
-            </div>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
         </div>
     </div>
 
     <!-- Action Toolbar Buttons -->
-    <div class="d-flex justify-content-between align-items-center">
-        <div>
-            <a asp-action="Index" class="btn btn-outline-secondary">
-                <i class="fa-solid fa-xmark me-1"></i> إلغاء
-            </a>
-        </div>
-        <div class="d-flex gap-2">
-            <button v-if="features.canSaveDraft" type="button" class="btn btn-outline-primary" @@click="saveVoucher(false)" :disabled="isSubmitting">
-                <i class="fa-solid fa-save me-1"></i> حفظ كمسودة
+    <div class="cbv-action-bar cbv-no-print">
+        <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            <i class="fa-solid fa-xmark me-1"></i>@T("إلغاء", "Cancel")
+        </a>
+        <div class="d-flex gap-2 flex-wrap">
+            <button v-if="features.canSaveDraft" type="button" class="btn btn-outline-primary btn-sm fw-semibold" @@click="saveVoucher(false)" :disabled="isSubmitting">
+                <span v-if="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
+                <i v-else class="fa-solid fa-save me-1"></i>@T("حفظ كمسودة", "Save as Draft")
             </button>
-            <button type="button" class="btn btn-success px-4 fw-bold" @@click="saveVoucher(true)" :disabled="isSubmitting">
-                <i class="fa-solid fa-check-double me-1"></i> حفظ وترحيل فوري
+            <button type="button" id="btnSaveAndPostVoucher" class="btn btn-success btn-sm px-4 fw-bold" @@click="saveVoucher(true)" :disabled="isSubmitting">
+                <span v-if="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
+                <i v-else class="fa-solid fa-check-double me-1"></i>@T("حفظ وترحيل فوري", "Save & Post Immediately")
             </button>
         </div>
     </div>
@@ -637,7 +586,34 @@
     <script src="~/js/erp-grid-paste.js" asp-append-version="true"></script>
 
     <script>
-        const { createApp, ref, reactive, computed, onMounted } = Vue;
+        const { createApp, ref, reactive, onMounted } = Vue;
+
+        const CBV_L10N = {
+            pasteEngineMissing: '@T("محرك النسخ واللصق غير محمل.", "Paste engine is not loaded.")',
+            errTitle: '@T("خطأ", "Error")',
+            dataErrTitle: '@T("خطأ في البيانات", "Validation Error")',
+            rateErrTitle: '@T("خطأ في سعر الصرف", "Exchange Rate Error")',
+            baseCurrMsg: '@T("العملة الأساسية (1.0000)", "Base Currency (1.0000)")',
+            rateMsg: (dt, rate) => @(isRtl ? "true" : "false")
+                ? `سعر الصرف المعتمد حتى (${dt}): ${rate}`
+                : `Approved rate as of (${dt}): ${rate}`,
+            noRateMsg: '@T("لا يوجد سعر صرف مسجل حتى تاريخ السند!", "No exchange rate found up to voucher date!")',
+            rateConnErr: '@T("تعذر الاتصال للتحقق من سعر الصرف.", "Failed to verify exchange rate.")',
+            selectCashBank: '@T("يرجى تحديد حساب الخزينة أو البنك.", "Please select a Cash or Bank account.")',
+            atLeastOneLine: '@T("يجب إدخال سطر واحد على الأقل.", "At least one line is required.")',
+            lineAmountPositive: (n) => @(isRtl ? "true" : "false") ? `السطر ${n}: المبلغ يجب أن يكون أكبر من الصفر.` : `Line ${n}: Amount must be greater than zero.`,
+            noRateFull: '@T("لا يوجد سعر صرف مسجل لهذه العملة حتى تاريخ السند. يرجى تسجيل سعر الصرف بسجل أسعار الصرف أولاً للمتابعة.", "No exchange rate registered for this currency up to the voucher date.")',
+            linePartyReq: (n) => @(isRtl ? "true" : "false") ? `السطر ${n}: يرجى تحديد الطرف (العميل أو المورد).` : `Line ${n}: Please select a party (Customer or Vendor).`,
+            lineAccReq: (n) => @(isRtl ? "true" : "false") ? `السطر ${n}: لم يتم تحديد أو جلب الحساب المالي المرتبط.` : `Line ${n}: Please select a GL Account.`,
+            lineChqNumReq: (n) => @(isRtl ? "true" : "false") ? `السطر ${n}: يرجى إدخال رقم الشيك.` : `Line ${n}: Please enter the cheque number.`,
+            lineChqDueReq: (n) => @(isRtl ? "true" : "false") ? `السطر ${n}: يرجى تحديد تاريخ استحقاق الشيك.` : `Line ${n}: Please enter the cheque due date.`,
+            lineChqBankReq: (n) => @(isRtl ? "true" : "false") ? `السطر ${n}: يرجى اختيار البنك المسحوب عليه الشيك.` : `Line ${n}: Please select the drawn bank.`,
+            saveOkTitle: '@T("تم بنجاح!", "Saved Successfully!")',
+            okBtn: '@T("حسناً", "OK")',
+            saveFailTitle: '@T("فشل الحفظ", "Save Failed")',
+            connErrTitle: '@T("خطأ في الاتصال", "Connection Error")',
+            connErrMsg: '@T("حدث خطأ أثناء إرسال البيانات إلى الخادم.", "An error occurred while sending data to the server.")'
+        };
 
         createApp({
             setup() {
@@ -682,11 +658,7 @@
                     return 1;
                 }
 
-                const notification = reactive({
-                    show: false,
-                    type: 'info',
-                    message: ''
-                });
+                const notification = reactive({ show: false, type: 'info', message: '' });
 
                 const header = reactive({
                     voucherType: @((int)type),
@@ -711,22 +683,20 @@
                 const activeDropdown = reactive({
                     show: false,
                     lineId: null,
-                    field: null, // 'subledger', 'account', or 'costcenter'
+                    field: null,
                     items: [],
                     loading: false,
                     selectedIndex: -1
                 });
                 let quickSearchTimer = null;
 
-                const lines = ref([
-                    createDefaultLine()
-                ]);
+                const lines = ref([createDefaultLine()]);
 
                 function createDefaultLine() {
                     return {
                         id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-                        lineType: isReceipt.value ? 1 : 2, // 1: Customer (Receipt), 2: Vendor (Payment)
-                        paymentMethod: getFirstAllowedMethod(), // 1: Cash, 2: Cheque, 3: BankTransfer, 4: Other
+                        lineType: isReceipt.value ? 1 : 2,
+                        paymentMethod: getFirstAllowedMethod(),
                         chequeNumber: '',
                         chequeDate: '',
                         dueDate: '',
@@ -751,9 +721,7 @@
                         costCenterSearchQuery: '',
                         description: '',
                         notes: '',
-                        errors: {
-                            controlAccountMissing: false
-                        }
+                        errors: { controlAccountMissing: false }
                     };
                 }
 
@@ -792,7 +760,7 @@
 
                 function openExcelPaste() {
                     if (typeof ErpGridPaste === 'undefined') {
-                        Swal.fire('خطأ', 'محرك النسخ واللصق غير محمل.', 'error');
+                        Swal.fire(CBV_L10N.errTitle, CBV_L10N.pasteEngineMissing, 'error');
                         return;
                     }
 
@@ -808,7 +776,7 @@
                                 line.description = r.description || '';
                                 line.notes = r.notes || '';
 
-                                if (line.paymentMethod === 2) { // Cheque
+                                if (line.paymentMethod === 2) {
                                     line.chequeNumber = r.chequeNumber || '';
                                     line.chequeDate = r.chequeDate || header.voucherDate;
                                     line.dueDate = r.dueDate || header.voucherDate;
@@ -851,9 +819,7 @@
                 }
 
                 function copyToExcel() {
-                    if (typeof ErpGridPaste === 'undefined') {
-                        return;
-                    }
+                    if (typeof ErpGridPaste === 'undefined') return;
                     const exportData = lines.value.map(l => ({
                         paymentMethod: l.paymentMethod === 2 ? 'Cheque' : (l.paymentMethod === 3 ? 'BankTransfer' : (l.paymentMethod === 4 ? 'Other' : 'Cash')),
                         chequeNumber: l.chequeNumber || '',
@@ -879,26 +845,24 @@
                                 header.exchangeRate = res.rate;
                                 isRateError.value = false;
                                 rateStatusMessage.value = res.isBaseCurrency
-                                    ? 'العملة الأساسية (1.0000)'
-                                    : `سعر الصرف المعتمد حتى (${res.rateDate}): ${res.rate}`;
+                                    ? CBV_L10N.baseCurrMsg
+                                    : CBV_L10N.rateMsg(res.rateDate, res.rate);
                                 recalcTotals();
                             } else {
                                 header.exchangeRate = 0;
                                 isRateError.value = true;
-                                rateStatusMessage.value = res.message || 'لا يوجد سعر صرف مسجل حتى تاريخ السند!';
+                                rateStatusMessage.value = res.message || CBV_L10N.noRateMsg;
                                 recalcTotals();
                             }
                         })
                         .catch(() => {
                             isRateError.value = true;
-                            rateStatusMessage.value = 'تعذر الاتصال للتحقق من سعر الصرف.';
+                            rateStatusMessage.value = CBV_L10N.rateConnErr;
                         });
                 }
 
                 function onDateChange() {
-                    if (header.currencyId) {
-                        fetchRateForCurrency(header.currencyId, header.voucherDate);
-                    }
+                    if (header.currencyId) fetchRateForCurrency(header.currencyId, header.voucherDate);
                 }
 
                 function onCurrencyChange() {
@@ -926,9 +890,6 @@
                     activeDropdown.show = false;
                 }
 
-                // ============================================================
-                // Dual-Mode Searchable Lookups (Quick Search & Modal Popup)
-                // ============================================================
                 function onSubLedgerQuickSearch(line) {
                     const q = (line.subLedgerSearchQuery || '').trim();
                     const type = line.lineType === 1 ? 'customer' : 'vendor';
@@ -947,9 +908,7 @@
                                 activeDropdown.loading = false;
                             }
                         }).fail(() => {
-                            if (activeDropdown.lineId === line.id) {
-                                activeDropdown.loading = false;
-                            }
+                            if (activeDropdown.lineId === line.id) activeDropdown.loading = false;
                         });
                     }, 250);
                 }
@@ -971,9 +930,7 @@
                                 activeDropdown.loading = false;
                             }
                         }).fail(() => {
-                            if (activeDropdown.lineId === line.id) {
-                                activeDropdown.loading = false;
-                            }
+                            if (activeDropdown.lineId === line.id) activeDropdown.loading = false;
                         });
                     }, 250);
                 }
@@ -995,9 +952,7 @@
                                 activeDropdown.loading = false;
                             }
                         }).fail(() => {
-                            if (activeDropdown.lineId === line.id) {
-                                activeDropdown.loading = false;
-                            }
+                            if (activeDropdown.lineId === line.id) activeDropdown.loading = false;
                         });
                     }, 250);
                 }
@@ -1019,9 +974,7 @@
                                 activeDropdown.loading = false;
                             }
                         }).fail(() => {
-                            if (activeDropdown.lineId === line.id) {
-                                activeDropdown.loading = false;
-                            }
+                            if (activeDropdown.lineId === line.id) activeDropdown.loading = false;
                         });
                     }, 250);
                 }
@@ -1031,14 +984,10 @@
 
                     if (event.key === 'ArrowDown') {
                         event.preventDefault();
-                        if (activeDropdown.selectedIndex < activeDropdown.items.length - 1) {
-                            activeDropdown.selectedIndex++;
-                        }
+                        if (activeDropdown.selectedIndex < activeDropdown.items.length - 1) activeDropdown.selectedIndex++;
                     } else if (event.key === 'ArrowUp') {
                         event.preventDefault();
-                        if (activeDropdown.selectedIndex > 0) {
-                            activeDropdown.selectedIndex--;
-                        }
+                        if (activeDropdown.selectedIndex > 0) activeDropdown.selectedIndex--;
                     } else if (event.key === 'Enter') {
                         event.preventDefault();
                         if (activeDropdown.selectedIndex >= 0 && activeDropdown.items[activeDropdown.selectedIndex]) {
@@ -1071,9 +1020,7 @@
                     window.ErpLookup.openModal({
                         type: type,
                         initialQuery: line.subLedgerSearchQuery || '',
-                        onSelect: (item) => {
-                            selectSubLedgerItem(line, item);
-                        }
+                        onSelect: (item) => selectSubLedgerItem(line, item)
                     });
                 }
 
@@ -1082,9 +1029,7 @@
                         type: 'account',
                         initialQuery: line.accountSearchQuery || '',
                         filters: { transactionalOnly: 'true' },
-                        onSelect: (item) => {
-                            selectAccountItem(line, item);
-                        }
+                        onSelect: (item) => selectAccountItem(line, item)
                     });
                 }
 
@@ -1092,9 +1037,7 @@
                     window.ErpLookup.openModal({
                         type: 'costcenter',
                         initialQuery: line.costCenterSearchQuery || '',
-                        onSelect: (item) => {
-                            selectCostCenterItem(line, item);
-                        }
+                        onSelect: (item) => selectCostCenterItem(line, item)
                     });
                 }
 
@@ -1102,9 +1045,7 @@
                     window.ErpLookup.openModal({
                         type: 'bank',
                         initialQuery: line.bankSearchQuery || '',
-                        onSelect: (item) => {
-                            selectBankItem(line, item);
-                        }
+                        onSelect: (item) => selectBankItem(line, item)
                     });
                 }
 
@@ -1115,7 +1056,6 @@
                     activeDropdown.show = false;
                     line.errors.controlAccountMissing = false;
 
-                    // Lock and sync currency from party
                     const pType = line.lineType === 1 ? 'Customer' : (line.lineType === 2 ? 'Vendor' : null);
                     if (pType) {
                         fetch(`@Url.Action("GetPartyCurrency", "CurrencyRates")?partyType=${pType}&partyId=${item.id}`)
@@ -1211,46 +1151,45 @@
                 }
 
                 function saveVoucher(postImmediately) {
-                    // Validations
                     if (!header.cashBankAccountId) {
-                        Swal.fire('خطأ في البيانات', 'يرجى تحديد حساب الخزينة أو البنك.', 'error');
+                        Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.selectCashBank, 'error');
                         return;
                     }
 
                     if (lines.value.length === 0) {
-                        Swal.fire('خطأ في البيانات', 'يجب إدخال سطر واحد على الأقل.', 'error');
+                        Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.atLeastOneLine, 'error');
                         return;
                     }
 
                     for (let i = 0; i < lines.value.length; i++) {
                         const l = lines.value[i];
                         if (l.amountForeign <= 0) {
-                            Swal.fire('خطأ في البيانات', `السطر ${i + 1}: المبلغ يجب أن يكون أكبر من الصفر.`, 'error');
+                            Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.lineAmountPositive(i + 1), 'error');
                             return;
                         }
                         if (isRateError.value || !header.exchangeRate || header.exchangeRate <= 0) {
-                            Swal.fire('خطأ في سعر الصرف', rateStatusMessage.value || 'لا يوجد سعر صرف مسجل لهذه العملة حتى تاريخ السند. يرجى تسجيل سعر الصرف بسجل أسعار الصرف أولاً للمتابعة.', 'error');
+                            Swal.fire(CBV_L10N.rateErrTitle, rateStatusMessage.value || CBV_L10N.noRateFull, 'error');
                             return;
                         }
                         if ((l.lineType === 1 || l.lineType === 2) && !l.subLedgerId) {
-                            Swal.fire('خطأ في البيانات', `السطر ${i + 1}: يرجى تحديد الطرف (العميل أو المورد).`, 'error');
+                            Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.linePartyReq(i + 1), 'error');
                             return;
                         }
                         if (!l.accountId) {
-                            Swal.fire('خطأ في البيانات', `السطر ${i + 1}: لم يتم تحديد أو جلب الحساب المالي المرتبط.`, 'error');
+                            Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.lineAccReq(i + 1), 'error');
                             return;
                         }
                         if (l.paymentMethod === 2) {
                             if (!l.chequeNumber || !l.chequeNumber.trim()) {
-                                Swal.fire('خطأ في البيانات', `السطر ${i + 1}: يرجى إدخال رقم الشيك.`, 'error');
+                                Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.lineChqNumReq(i + 1), 'error');
                                 return;
                             }
                             if (!l.dueDate) {
-                                Swal.fire('خطأ في البيانات', `السطر ${i + 1}: يرجى تحديد تاريخ استحقاق الشيك.`, 'error');
+                                Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.lineChqDueReq(i + 1), 'error');
                                 return;
                             }
                             if (!l.bankId && !l.bankName) {
-                                Swal.fire('خطأ في البيانات', `السطر ${i + 1}: يرجى اختيار البنك المسحوب عليه الشيك.`, 'error');
+                                Swal.fire(CBV_L10N.dataErrTitle, CBV_L10N.lineChqBankReq(i + 1), 'error');
                                 return;
                             }
                         }
@@ -1304,20 +1243,20 @@
                             isSubmitting.value = false;
                             if (res.success) {
                                 Swal.fire({
-                                    title: 'تم بنجاح!',
+                                    title: CBV_L10N.saveOkTitle,
                                     text: res.message,
                                     icon: res.warning ? 'warning' : 'success',
-                                    confirmButtonText: 'حسناً'
+                                    confirmButtonText: CBV_L10N.okBtn
                                 }).then(() => {
                                     window.location.href = `@Url.Action("Index", "CashBankVouchers")`;
                                 });
                             } else {
-                                Swal.fire('فشل الحفظ', res.message, 'error');
+                                Swal.fire(CBV_L10N.saveFailTitle, res.message, 'error');
                             }
                         },
-                        error: function (xhr) {
+                        error: function () {
                             isSubmitting.value = false;
-                            Swal.fire('خطأ في الاتصال', 'حدث خطأ أثناء إرسال البيانات إلى الخادم.', 'error');
+                            Swal.fire(CBV_L10N.connErrTitle, CBV_L10N.connErrMsg, 'error');
                         }
                     });
                 }
@@ -1328,9 +1267,15 @@
                             activeDropdown.show = false;
                         }
                     });
-                });
-
-                onMounted(() => {
+                    document.addEventListener('keydown', (e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                            e.preventDefault();
+                            if (!isSubmitting.value) saveVoucher(features.canSaveDraft ? false : true);
+                        } else if (e.altKey && e.key.toLowerCase() === 'n') {
+                            e.preventDefault();
+                            addNewLine();
+                        }
+                    });
                     if (header.currencyId) {
                         fetchRateForCurrency(header.currencyId, header.voucherDate);
                     }

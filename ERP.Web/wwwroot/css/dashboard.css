@@ -1,0 +1,210 @@
+/* ==========================================================================
+   ERP Executive Dashboard - Enterprise UI/UX Stylesheet
+   Supports RTL (Arabic) & LTR (English) via CSS Logical Properties
+   ========================================================================== */
+
+.dash-workspace {
+    background-color: #f1f5f9;
+    min-height: calc(100vh - 84px);
+    padding: 0.5rem 0.75rem 1rem;
+}
+
+.dash-num {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+    white-space: nowrap;
+}
+
+.dash-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 0.6rem 0.95rem;
+    margin-bottom: 0.5rem;
+    border-bottom: 3px solid #0284c7;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.dash-hero-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.dash-hero-sub {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.74);
+    margin-top: 0.15rem;
+}
+
+.dash-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.45rem;
+    margin-bottom: 0.5rem;
+}
+
+.dash-kpi {
+    background: #ffffff;
+    border: 1px solid #dbe2ea;
+    border-inline-start: 4px solid #2563eb;
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dash-kpi:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.dash-kpi.is-sales { border-inline-start-color: #059669; }
+.dash-kpi.is-purchase { border-inline-start-color: #d97706; }
+.dash-kpi.is-cash { border-inline-start-color: #0284c7; }
+.dash-kpi.is-inv { border-inline-start-color: #0d9488; }
+
+.dash-kpi-label {
+    font-size: 0.75rem;
+    color: #475569;
+    font-weight: 600;
+    display: block;
+}
+
+.dash-kpi-val {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+.dash-kpi-meta {
+    font-size: 0.72rem;
+    color: #64748b;
+}
+
+.dash-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.dash-kpi.is-sales .dash-kpi-icon { background: #ecfdf5; color: #059669; }
+.dash-kpi.is-purchase .dash-kpi-icon { background: #fffbeb; color: #d97706; }
+.dash-kpi.is-cash .dash-kpi-icon { background: #f0f9ff; color: #0284c7; }
+.dash-kpi.is-inv .dash-kpi-icon { background: #f0fdfa; color: #0d9488; }
+
+.dash-panel {
+    background: #ffffff;
+    border: 1px solid #dbe2ea;
+    border-radius: 8px;
+    margin-bottom: 0.5rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    overflow: hidden;
+}
+
+.dash-panel-head {
+    padding: 0.4rem 0.75rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #dbe2ea;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.dash-panel-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.dash-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 0.45rem;
+    padding: 0.55rem 0.75rem;
+}
+
+.dash-tile {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #0f172a;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+
+.dash-tile:hover {
+    border-color: #0284c7;
+    background: #f8fafc;
+    color: #0369a1;
+    transform: translateY(-1px);
+}
+
+.dash-tile-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #f1f5f9;
+    font-size: 0.88rem;
+    flex-shrink: 0;
+}
+
+.dash-tile-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.dash-tile-sub {
+    font-size: 0.7rem;
+    color: #64748b;
+}
+
+.dash-table {
+    margin-bottom: 0;
+    font-size: 0.81rem;
+}
+
+.dash-table thead th {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-weight: 700;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding: 0.34rem 0.5rem;
+    white-space: nowrap;
+}
+
+.dash-table tbody td {
+    padding: 0.28rem 0.5rem;
+    vertical-align: middle;
+    border-color: #eef2f6;
+}
+
+@media (max-width: 768px) {
+    .dash-workspace {
+        padding: 0.5rem;
+    }
+}

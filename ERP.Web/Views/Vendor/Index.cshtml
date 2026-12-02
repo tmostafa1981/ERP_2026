@@ -9,32 +9,65 @@
     var governorates = ViewBag.Governorates as IEnumerable<ERP.Domain.Entities.Governorate> ?? new List<ERP.Domain.Entities.Governorate>();
     var currencies   = ViewBag.Currencies as IEnumerable<ERP.Domain.Entities.Currency> ?? new List<ERP.Domain.Entities.Currency>();
     var taxRates     = ViewBag.TaxRates as IEnumerable<ERP.Domain.Entities.TaxRate> ?? new List<ERP.Domain.Entities.TaxRate>();
+    var vendorsList  = Model?.ToList() ?? new List<ERP.Domain.Entities.Vendor>();
+    int activeVendors = vendorsList.Count(v => v.IsActive);
 }
 
-<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
-    <div>
-        <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark); font-size: 18px;">
-            <i class="fa-solid fa-truck-moving text-primary me-2 ms-0"></i> @Localizer["Vendors"]
-        </h4>
-        <span class="text-muted" style="font-size: 12.5px;">@Localizer["ManageVendors"] (@ViewBag.TotalCount)</span>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace">
+    <!-- Executive Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-truck-moving text-info fs-5"></i>
+                    <h4 class="md-header-title">@Localizer["Vendors"]</h4>
+                </div>
+                <div class="md-header-sub">@Localizer["ManageVendors"] (@ViewBag.TotalCount)</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-action="DownloadTemplate" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-file-excel me-1 ms-0"></i> تحميل نموذج Excel
+                </a>
+                <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#importVendorExcelModal">
+                    <i class="fa-solid fa-file-import me-1 ms-0"></i> استيراد من Excel
+                </button>
+                <button type="button" class="btn btn-steel btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#createVendorModal">
+                    <i class="fa-solid fa-plus me-1 ms-0"></i> @Localizer["AddNewVendor"]
+                </button>
+            </div>
+        </div>
     </div>
 
-    <div class="d-flex flex-wrap gap-2">
-        <a asp-action="DownloadTemplate" class="btn btn-outline-success btn-sm">
-            <i class="fa-solid fa-file-excel me-1 ms-0"></i> تحميل نموذج Excel
-        </a>
-        <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#importVendorExcelModal">
-            <i class="fa-solid fa-file-import me-1 ms-0"></i> استيراد من Excel
-        </button>
-        <button type="button" class="btn btn-erp-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createVendorModal">
-            <i class="fa-solid fa-plus me-1 ms-0"></i> @Localizer["AddNewVendor"]
-        </button>
+    <!-- Compact KPI Strip -->
+    <div class="md-kpi-strip">
+        <div class="md-kpi is-ink">
+            <div>
+                <span class="md-kpi-label">@Localizer["Vendors"]</span>
+                <span class="md-kpi-val md-num">@(ViewBag.TotalCount ?? vendorsList.Count)</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-truck-moving"></i></span>
+        </div>
+        <div class="md-kpi is-teal">
+            <div>
+                <span class="md-kpi-label">@Localizer["Status"] (@vendorsList.Count)</span>
+                <span class="md-kpi-val md-num text-success">@activeVendors</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-circle-check"></i></span>
+        </div>
+        <div class="md-kpi">
+            <div>
+                <span class="md-kpi-label">@Localizer["VendorCategory"]</span>
+                <span class="md-kpi-val md-num">@categories.Count()</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-tags"></i></span>
+        </div>
     </div>
-</div>
 
 @if (TempData["SuccessMessage"] != null)
 {
-    <div class="alert alert-success alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
+    <div class="alert alert-success alert-dismissible fade show py-2 mb-2 small" role="alert">
         <i class="fa-solid fa-circle-check me-2 ms-0"></i> @TempData["SuccessMessage"]
         <button type="button" class="btn-close p-2" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
@@ -42,15 +75,15 @@
 
 @if (TempData["ErrorMessage"] != null)
 {
-    <div class="alert alert-danger alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
+    <div class="alert alert-danger alert-dismissible fade show py-2 mb-2 small" role="alert">
         <i class="fa-solid fa-circle-exclamation me-2 ms-0"></i> @TempData["ErrorMessage"]
         <button type="button" class="btn-close p-2" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 }
 
 <!-- Search & Filters Toolbar -->
-<div class="erp-card mb-3">
-    <div class="erp-card-body p-2">
+<div class="md-panel">
+    <div class="md-panel-body">
         <form method="get" asp-action="Index" class="row g-2 align-items-center">
             <div class="col-md-4 col-lg-3">
                 <div class="input-group input-group-sm">
@@ -79,10 +112,10 @@
                 </select>
             </div>
             <div class="col-auto">
-                <button type="submit" class="btn btn-erp-primary btn-sm px-3">@Localizer["Search"]</button>
+                <button type="submit" class="btn btn-steel btn-sm px-3 fw-semibold">@Localizer["Search"]</button>
                 @if (!string.IsNullOrEmpty(ViewBag.SearchString as string) || (ViewBag.BranchId != null && (int)ViewBag.BranchId > 0) || (ViewBag.CategoryId != null && (int)ViewBag.CategoryId > 0))
                 {
-                    <a asp-action="Index" class="btn btn-erp-outline btn-sm">@Localizer["Cancel"]</a>
+                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">@Localizer["Cancel"]</a>
                 }
             </div>
         </form>
@@ -90,8 +123,9 @@
 </div>
 
 <!-- Desktop Data Grid -->
-<div class="erp-table-container">
-    <table class="erp-table">
+<div class="md-panel mb-0">
+    <div class="md-table-wrap">
+        <table class="table md-table table-hover align-middle mb-0">
         <thead>
             <tr>
                 <th style="width: 80px;">@Localizer["Code"]</th>
@@ -228,7 +262,9 @@
                 </tr>
             }
         </tbody>
-    </table>
+        </table>
+    </div>
+</div>
 </div>
 
 @if (Model != null && Model.Any())

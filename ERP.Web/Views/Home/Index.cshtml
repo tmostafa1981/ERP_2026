@@ -1,178 +1,349 @@
+@using System.Globalization
+@using Microsoft.EntityFrameworkCore
 @using Microsoft.Extensions.Localization
+@using ERP.Domain.Enums
 @inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
+@inject ERP.Application.Interfaces.ISystemFormatService SystemFormat
+@inject ERP.Infrastructure.Data.ErpDbContext DbContext
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
 
 @{
     ViewData["Title"] = Localizer["Dashboard"];
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
 }
+
+<link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
 
 @if (CurrentUserContext.IsAuthenticated)
 {
-    <!-- Header Section -->
-    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
-        <div>
-            <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark); font-size: 18px;">
-                @Localizer["Welcome"], @CurrentUserContext.Username
-            </h4>
-            <span class="text-muted" style="font-size: 12.5px;">
-                <i class="fa-solid fa-layer-group text-primary me-1 ms-0"></i> @Localizer["AppName"] &mdash; @Localizer["FoundationLive"]
-            </span>
-        </div>
+    int branchId = CurrentUserContext.BranchId;
+    int fyId = CurrentUserContext.FiscalYearId;
 
-        <div class="d-flex gap-2">
-            <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle px-3 py-2 d-flex align-items-center gap-1" style="font-size: 12px;">
-                <i class="fa-solid fa-circle-check"></i> @Localizer["SystemAuthorized"]
-            </span>
-        </div>
-    </div>
+    var salesDocsQuery = DbContext.DocumentHeaders.AsNoTracking()
+        .Where(d => d.BranchId == branchId && d.FiscalYearId == fyId &&
+                    d.Status == DocumentStatus.Posted &&
+                    d.TransactionType != null &&
+                    d.TransactionType.Module == TransactionModule.Sales &&
+                    d.TransactionType.BaseNature == DocumentBaseNature.Invoice);
 
-    <!-- Phase 1 Context Row (User, Branch, Fiscal Year, System Name) -->
-    <div class="row g-3 mb-4">
-        <!-- Current User Card -->
-        <div class="col-xl-3 col-md-6">
-            <div class="kpi-card">
-                <div class="kpi-icon bg-primary bg-opacity-10 text-primary">
-                    <i class="fa-solid fa-user-check"></i>
-                </div>
+    var purchaseDocsQuery = DbContext.DocumentHeaders.AsNoTracking()
+        .Where(d => d.BranchId == branchId && d.FiscalYearId == fyId &&
+                    d.Status == DocumentStatus.Posted &&
+                    d.TransactionType != null &&
+                    d.TransactionType.Module == TransactionModule.Purchase &&
+                    d.TransactionType.BaseNature == DocumentBaseNature.Invoice);
+
+    var vouchersQuery = DbContext.VoucherHeaders.AsNoTracking()
+        .Where(v => v.BranchId == branchId && v.FiscalYearId == fyId && v.Status == VoucherStatus.Posted);
+
+    int salesCount = await salesDocsQuery.CountAsync();
+    decimal salesTotal = await salesDocsQuery.SumAsync(d => (decimal?)d.TotalAmountNet) ?? 0m;
+
+    int purchaseCount = await purchaseDocsQuery.CountAsync();
+    decimal purchaseTotal = await purchaseDocsQuery.SumAsync(d => (decimal?)d.TotalAmountNet) ?? 0m;
+
+    int vouchersCount = await vouchersQuery.CountAsync();
+    decimal vouchersTotal = await vouchersQuery.SumAsync(v => (decimal?)v.TotalAmountLocal) ?? 0m;
+
+    int activeItemsCount = await DbContext.Items.AsNoTracking().CountAsync(i => i.IsActive);
+    int shipmentsCount = await DbContext.ImportShipments.AsNoTracking().CountAsync(s => s.BranchId == branchId);
+
+    var recentDocs = await DbContext.DocumentHeaders.AsNoTracking()
+        .Include(d => d.TransactionType)
+        .Where(d => d.BranchId == branchId && d.FiscalYearId == fyId)
+        .OrderByDescending(d => d.DocumentDate)
+        .ThenByDescending(d => d.Id)
+        .Take(6)
+        .Select(d => new
+        {
+            d.Id,
+            d.DocumentNumber,
+            d.DocumentDate,
+            d.TotalAmountNet,
+            d.Status,
+            Module = d.TransactionType != null ? (int)d.TransactionType.Module : 1,
+            TypeName = d.TransactionType != null ? (isRtl ? d.TransactionType.NameAr : (d.TransactionType.NameEn ?? d.TransactionType.NameAr)) : "-"
+        })
+        .ToListAsync();
+
+    var recentVouchers = await DbContext.VoucherHeaders.AsNoTracking()
+        .Where(v => v.BranchId == branchId && v.FiscalYearId == fyId)
+        .OrderByDescending(v => v.VoucherDate)
+        .ThenByDescending(v => v.Id)
+        .Take(6)
+        .Select(v => new
+        {
+            v.Id,
+            v.VoucherNumber,
+            v.VoucherDate,
+            v.VoucherType,
+            v.TotalAmountLocal,
+            v.Status
+        })
+        .ToListAsync();
+
+    <div class="dash-workspace">
+        <!-- Executive Hero Bar -->
+        <div class="dash-hero">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
-                    <div class="kpi-label">@Localizer["User"]</div>
-                    <div class="kpi-value">@CurrentUserContext.Username</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Current Branch Card -->
-        <div class="col-xl-3 col-md-6">
-            <div class="kpi-card">
-                <div class="kpi-icon bg-success bg-opacity-10 text-success">
-                    <i class="fa-solid fa-code-branch"></i>
-                </div>
-                <div>
-                    <div class="kpi-label">@Localizer["CurrentBranch"]</div>
-                    <div class="kpi-value">@CurrentUserContext.BranchName</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Current Fiscal Year Card -->
-        <div class="col-xl-3 col-md-6">
-            <div class="kpi-card">
-                <div class="kpi-icon bg-warning bg-opacity-10 text-warning">
-                    <i class="fa-regular fa-calendar-check"></i>
-                </div>
-                <div>
-                    <div class="kpi-label">@Localizer["CurrentFiscalYear"]</div>
-                    <div class="kpi-value">@CurrentUserContext.FiscalYearName</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- System Name Card -->
-        <div class="col-xl-3 col-md-6">
-            <div class="kpi-card">
-                <div class="kpi-icon bg-info bg-opacity-10 text-info">
-                    <i class="fa-solid fa-cubes"></i>
-                </div>
-                <div>
-                    <div class="kpi-label">@Localizer["SystemName"]</div>
-                    <div class="kpi-value" style="font-size: 16px;">NextGen ERP v1.0</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Quick Access & Basic System Information -->
-    <div class="row g-3">
-        <!-- Quick Access Shortcuts -->
-        <div class="col-lg-6">
-            <div class="erp-card h-100">
-                <div class="erp-card-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="fa-solid fa-bolt text-warning"></i>
-                        <span>@Localizer["QuickAccess"]</span>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <i class="fa-solid fa-gauge-high text-info fs-5"></i>
+                        <h4 class="dash-hero-title">@Localizer["Welcome"], @CurrentUserContext.Username</h4>
+                        <span class="badge bg-success bg-opacity-25 text-white border border-success-subtle small">
+                            <i class="fa-solid fa-circle-check me-1"></i>@Localizer["SystemAuthorized"]
+                        </span>
+                    </div>
+                    <div class="dash-hero-sub">
+                        <i class="fa-solid fa-code-branch me-1"></i>@CurrentUserContext.BranchName
+                        &nbsp;|&nbsp;
+                        <i class="fa-regular fa-calendar me-1"></i>@CurrentUserContext.FiscalYearName
                     </div>
                 </div>
-                <div class="erp-card-body">
-                    <p class="text-muted" style="font-size: 12.5px;">@Localizer["EnterpriseSubtitle"]:</p>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <a href="#" class="btn btn-erp-outline w-100 text-start py-2 d-flex align-items-center gap-2">
-                                <i class="fa-solid fa-code-branch text-primary"></i>
-                                <div>
-                                    <div class="fw-bold" style="font-size: 12px;">@Localizer["BranchManagement"]</div>
-                                    <div class="text-muted" style="font-size: 10.5px;">@Localizer["ManageBranches"]</div>
-                                </div>
-                            </a>
-                        </div>
-                        <div class="col-6">
-                            <a href="#" class="btn btn-erp-outline w-100 text-start py-2 d-flex align-items-center gap-2">
-                                <i class="fa-regular fa-calendar text-success"></i>
-                                <div>
-                                    <div class="fw-bold" style="font-size: 12px;">@Localizer["FiscalYears"]</div>
-                                    <div class="text-muted" style="font-size: 10.5px;">@Localizer["CurrentFiscalYear"]</div>
-                                </div>
-                            </a>
-                        </div>
-                        <div class="col-6">
-                            <a href="#" class="btn btn-erp-outline w-100 text-start py-2 d-flex align-items-center gap-2">
-                                <i class="fa-solid fa-users text-info"></i>
-                                <div>
-                                    <div class="fw-bold" style="font-size: 12px;">@Localizer["UserAccounts"]</div>
-                                    <div class="text-muted" style="font-size: 10.5px;">@Localizer["ManageUsers"]</div>
-                                </div>
-                            </a>
-                        </div>
-                        <div class="col-6">
-                            <a href="#" class="btn btn-erp-outline w-100 text-start py-2 d-flex align-items-center gap-2">
-                                <i class="fa-solid fa-shield-halved text-danger"></i>
-                                <div>
-                                    <div class="fw-bold" style="font-size: 12px;">@Localizer["RolePermissions"]</div>
-                                    <div class="text-muted" style="font-size: 10.5px;">@Localizer["SecurityAuth"]</div>
-                                </div>
-                            </a>
-                        </div>
-                    </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    @if (CurrentUserContext.HasPermission("Sales.Invoice.Add"))
+                    {
+                        <a href="@Url.Action("Create", "Documents", new { module = 1 })" class="btn btn-sm btn-success fw-semibold">
+                            <i class="fa-solid fa-plus me-1"></i>@T("فاتورة مبيعات", "Sales Invoice")
+                        </a>
+                    }
+                    @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
+                    {
+                        <a href="@Url.Action("Create", "CashBankVouchers", new { type = "Receipt" })" class="btn btn-sm btn-info text-dark fw-semibold">
+                            <i class="fa-solid fa-arrow-down me-1"></i>@T("سند قبض", "Receipt")
+                        </a>
+                    }
+                    @if (CurrentUserContext.HasPermission("Cash.PaymentVoucher.Add"))
+                    {
+                        <a href="@Url.Action("Create", "CashBankVouchers", new { type = "Payment" })" class="btn btn-sm btn-outline-light">
+                            <i class="fa-solid fa-arrow-up me-1"></i>@T("سند صرف", "Payment")
+                        </a>
+                    }
                 </div>
             </div>
         </div>
 
-        <!-- Basic System Information -->
-        <div class="col-lg-6">
-            <div class="erp-card h-100">
-                <div class="erp-card-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="fa-solid fa-circle-info text-primary"></i>
-                        <span>@Localizer["SystemInfo"]</span>
-                    </div>
+        <!-- Live KPI Summary Strip -->
+        <div class="dash-kpi-strip">
+            <div class="dash-kpi is-sales">
+                <div>
+                    <span class="dash-kpi-label">@T("فواتير المبيعات المعتمدة", "Posted Sales Invoices")</span>
+                    <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(salesTotal)</span>
+                    <span class="dash-kpi-meta dash-num">@salesCount @T("فاتورة", "invoices")</span>
                 </div>
-                <div class="erp-card-body p-0">
-                    <div class="erp-table-container border-0">
-                        <table class="erp-table">
+                <span class="dash-kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+            </div>
+
+            <div class="dash-kpi is-purchase">
+                <div>
+                    <span class="dash-kpi-label">@T("فواتير المشتريات المعتمدة", "Posted Purchase Invoices")</span>
+                    <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(purchaseTotal)</span>
+                    <span class="dash-kpi-meta dash-num">@purchaseCount @T("فاتورة", "invoices")</span>
+                </div>
+                <span class="dash-kpi-icon"><i class="fa-solid fa-cart-shopping"></i></span>
+            </div>
+
+            <div class="dash-kpi is-cash">
+                <div>
+                    <span class="dash-kpi-label">@T("سندات القبض والصرف المرحلة", "Posted Cash/Bank Vouchers")</span>
+                    <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(vouchersTotal)</span>
+                    <span class="dash-kpi-meta dash-num">@vouchersCount @T("سند", "vouchers")</span>
+                </div>
+                <span class="dash-kpi-icon"><i class="fa-solid fa-money-bill-transfer"></i></span>
+            </div>
+
+            <div class="dash-kpi is-inv">
+                <div>
+                    <span class="dash-kpi-label">@T("الأصناف النشطة والشحنات", "Active Items & Shipments")</span>
+                    <span class="dash-kpi-val dash-num">@activeItemsCount</span>
+                    <span class="dash-kpi-meta dash-num">@shipmentsCount @T("شحنة استيراد", "import shipments")</span>
+                </div>
+                <span class="dash-kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
+            </div>
+        </div>
+
+        <!-- Fiori-Style Role-Aware Quick Launchpad -->
+        <div class="dash-panel">
+            <div class="dash-panel-head">
+                <h6 class="dash-panel-title"><i class="fa-solid fa-bolt text-warning"></i>@Localizer["QuickAccess"]</h6>
+                <span class="small text-muted">@T("اختصارات سريعة حسب صلاحياتك", "Role-based quick actions")</span>
+            </div>
+            <div class="dash-tile-grid">
+                @if (CurrentUserContext.HasPermission("Sales.Invoice.View"))
+                {
+                    <a href="@Url.Action("Index", "Documents", new { module = 1 })" class="dash-tile">
+                        <span class="dash-tile-icon text-success"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@T("المبيعات", "Sales Documents")</div>
+                            <div class="dash-tile-sub">@T("فواتير وأوامر البيع", "Invoices & orders")</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Purchases.Invoice.View"))
+                {
+                    <a href="@Url.Action("Index", "Documents", new { module = 2 })" class="dash-tile">
+                        <span class="dash-tile-icon text-warning"><i class="fa-solid fa-cart-shopping"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@T("المشتريات", "Purchases")</div>
+                            <div class="dash-tile-sub">@T("فواتير وأذون الاستلام", "Invoices & receipts")</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Purchases.LandedCost.View"))
+                {
+                    <a href="@Url.Action("Index", "LandedCost")" class="dash-tile">
+                        <span class="dash-tile-icon text-info"><i class="fa-solid fa-ship"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@T("مصاريف الاستيراد", "Landed Cost")</div>
+                            <div class="dash-tile-sub">@T("الشحنات والرسملة", "Shipments & allocation")</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View"))
+                {
+                    <a href="@Url.Action("Index", "CashBankVouchers")" class="dash-tile">
+                        <span class="dash-tile-icon text-primary"><i class="fa-solid fa-money-bill-transfer"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@T("القبض والصرف", "Cash & Bank")</div>
+                            <div class="dash-tile-sub">@T("السندات والشيكات", "Vouchers & cheques")</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Accounting.JournalVoucher.View"))
+                {
+                    <a href="@Url.Action("Index", "JournalEntries")" class="dash-tile">
+                        <span class="dash-tile-icon text-secondary"><i class="fa-solid fa-book-journal-whills"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@T("قيود اليومية", "Journal Entries")</div>
+                            <div class="dash-tile-sub">@T("القيود المحاسبية", "GL vouchers")</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Inventory.Items.View,Inventory.StockBalances.View"))
+                {
+                    <a href="@Url.Action("Index", "InventoryCosting")" class="dash-tile">
+                        <span class="dash-tile-icon text-success"><i class="fa-solid fa-coins"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@T("تقييم المخزون", "Inventory Costing")</div>
+                            <div class="dash-tile-sub">@T("متوسط التكلفة", "Moving average")</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Organization.Branch.View"))
+                {
+                    <a href="@Url.Action("Index", "Branch")" class="dash-tile">
+                        <span class="dash-tile-icon text-primary"><i class="fa-solid fa-code-branch"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@Localizer["BranchManagement"]</div>
+                            <div class="dash-tile-sub">@Localizer["ManageBranches"]</div>
+                        </div>
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Administration.User.View"))
+                {
+                    <a href="@Url.Action("Index", "User")" class="dash-tile">
+                        <span class="dash-tile-icon text-danger"><i class="fa-solid fa-users"></i></span>
+                        <div>
+                            <div class="dash-tile-title">@Localizer["UserAccounts"]</div>
+                            <div class="dash-tile-sub">@Localizer["ManageUsers"]</div>
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <!-- Recent Transactions Grid (Documents + Vouchers) -->
+        <div class="row g-2">
+            <div class="col-lg-6">
+                <div class="dash-panel mb-0 h-100">
+                    <div class="dash-panel-head">
+                        <h6 class="dash-panel-title"><i class="fa-solid fa-clock-rotate-left text-primary"></i>@T("أحدث المستندات والفواتير", "Recent Documents")</h6>
+                        <a href="@Url.Action("Index", "Documents", new { module = 1 })" class="small text-decoration-none fw-semibold">@T("عرض الكل", "View All")</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table dash-table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>@T("رقم المستند", "Doc #")</th>
+                                    <th>@T("النوع", "Type")</th>
+                                    <th>@T("التاريخ", "Date")</th>
+                                    <th class="text-end">@T("الصافي", "Net Total")</th>
+                                    <th class="text-center">@T("الحالة", "Status")</th>
+                                </tr>
+                            </thead>
                             <tbody>
+                                @if (!recentDocs.Any())
+                                {
+                                    <tr><td colspan="5" class="text-center text-muted py-3">@T("لا توجد مستندات مسجلة في هذا الفرع بعد.", "No documents recorded in this branch yet.")</td></tr>
+                                }
+                                else
+                                {
+                                    foreach (var d in recentDocs)
+                                    {
+                                        <tr>
+                                            <td class="fw-bold"><a href="@Url.Action("Details", "Documents", new { id = d.Id })" class="text-decoration-none">@d.DocumentNumber</a></td>
+                                            <td class="small">@d.TypeName</td>
+                                            <td class="dash-num text-muted">@SystemFormat.FormatDate(d.DocumentDate)</td>
+                                            <td class="text-end fw-semibold dash-num">@SystemFormat.FormatAmount(d.TotalAmountNet)</td>
+                                            <td class="text-center">
+                                                <span class="badge @(d.Status == DocumentStatus.Posted ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-dark border")">
+                                                    @(d.Status == DocumentStatus.Posted ? T("مرحل", "Posted") : d.Status.ToString())
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="dash-panel mb-0 h-100">
+                    <div class="dash-panel-head">
+                        <h6 class="dash-panel-title"><i class="fa-solid fa-money-check-dollar text-success"></i>@T("أحدث سندات القبض والصرف", "Recent Cash/Bank Vouchers")</h6>
+                        <a href="@Url.Action("Index", "CashBankVouchers")" class="small text-decoration-none fw-semibold">@T("عرض الكل", "View All")</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table dash-table table-hover">
+                            <thead>
                                 <tr>
-                                    <td class="fw-semibold text-muted" style="width: 35%;">@Localizer["AppFramework"]:</td>
-                                    <td class="fw-bold">ASP.NET Core 8 MVC (.NET 8.0)</td>
+                                    <th>@T("رقم السند", "Voucher #")</th>
+                                    <th>@T("النوع", "Type")</th>
+                                    <th>@T("التاريخ", "Date")</th>
+                                    <th class="text-end">@T("المبلغ المحلي", "Local Amt")</th>
+                                    <th class="text-center">@T("الحالة", "Status")</th>
                                 </tr>
-                                <tr>
-                                    <td class="fw-semibold text-muted">@Localizer["OrmDatabase"]:</td>
-                                    <td>Entity Framework Core 8 / SQL Server</td>
-                                </tr>
-                                <tr>
-                                    <td class="fw-semibold text-muted">@Localizer["Architecture"]:</td>
-                                    <td>Clean Architecture (Web, Domain, App, Infra)</td>
-                                </tr>
-                                <tr>
-                                    <td class="fw-semibold text-muted">@Localizer["AuthContext"]:</td>
-                                    <td>ASP.NET Core Identity + Multi-culture Claims</td>
-                                </tr>
-                                <tr>
-                                    <td class="fw-semibold text-muted">@Localizer["AuthEnforcer"]:</td>
-                                    <td>Server-Side Authorization & User-Branch Scope</td>
-                                </tr>
-                                <tr>
-                                    <td class="fw-semibold text-muted">@Localizer["Phase1Status"]:</td>
-                                    <td><span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">@Localizer["FoundationLive"]</span></td>
-                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!recentVouchers.Any())
+                                {
+                                    <tr><td colspan="5" class="text-center text-muted py-3">@T("لا توجد سندات مسجلة في هذا الفرع بعد.", "No vouchers recorded in this branch yet.")</td></tr>
+                                }
+                                else
+                                {
+                                    foreach (var v in recentVouchers)
+                                    {
+                                        bool isRec = v.VoucherType == VoucherType.Receipt;
+                                        <tr>
+                                            <td class="fw-bold"><a href="@Url.Action("Details", "CashBankVouchers", new { id = v.Id })" class="text-decoration-none">@v.VoucherNumber</a></td>
+                                            <td>
+                                                <span class="badge @(isRec ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
+                                                    @(isRec ? T("قبض", "Receipt") : T("صرف", "Payment"))
+                                                </span>
+                                            </td>
+                                            <td class="dash-num text-muted">@SystemFormat.FormatDate(v.VoucherDate)</td>
+                                            <td class="text-end fw-semibold dash-num">@SystemFormat.FormatAmount(v.TotalAmountLocal)</td>
+                                            <td class="text-center">
+                                                <span class="badge @(v.Status == VoucherStatus.Posted ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-dark border")">
+                                                    @(v.Status == VoucherStatus.Posted ? T("مرحل", "Posted") : v.Status.ToString())
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
                             </tbody>
                         </table>
                     </div>
@@ -185,16 +356,16 @@ else
 {
     <!-- Not Logged In View -->
     <div class="d-flex align-items-center justify-content-center" style="min-height: 65vh;">
-        <div class="text-center p-5 bg-white border rounded shadow-sm" style="max-width: 500px;">
+        <div class="text-center p-4 bg-white border rounded shadow-sm" style="max-width: 460px;">
             <div class="mb-3 text-primary">
-                <i class="fa-solid fa-layer-group fa-4x"></i>
+                <i class="fa-solid fa-layer-group fa-3x"></i>
             </div>
-            <h3 class="fw-bold text-dark mb-2">@Localizer["AppName"]</h3>
-            <p class="text-muted mb-4" style="font-size: 13.5px;">
+            <h4 class="fw-bold text-dark mb-2">@Localizer["AppName"]</h4>
+            <p class="text-muted mb-3" style="font-size: 13px;">
                 @Localizer["EnterpriseSubtitle"]
             </p>
             <a asp-controller="Account" asp-action="Login" class="btn btn-erp-primary px-4 py-2 w-100">
-                <i class="fa-solid fa-right-to-bracket me-2 ms-0"></i> @Localizer["SignIn"]
+                <i class="fa-solid fa-right-to-bracket me-2"></i> @Localizer["SignIn"]
             </a>
         </div>
     </div>

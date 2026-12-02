@@ -947,7 +947,7 @@ namespace ERP.Tests.Unit
         }
 
         [Fact]
-        public async Task PurchaseModification_ReplaysChronologically_AndGeneratesAdjustmentJVForClosedPeriod()
+        public async Task PurchaseModification_ReplaysChronologically_AndUpdatesOriginalSalesJournalEntryDirectly()
         {
             var dbName = Guid.NewGuid().ToString();
             using var context = CreateDbContext(dbName);
@@ -994,6 +994,29 @@ namespace ERP.Tests.Unit
             await context.SaveChangesAsync();
             await costingService.ProcessReceiptCostAsync(docPurch);
 
+            // Original Journal Entry for Sale SINV-201 (Revenue 7500 + initial COGS 5000 = 12500)
+            var origSaleJv = new JournalEntryHeader
+            {
+                Id = 500,
+                BranchId = 1,
+                FiscalYearId = 1,
+                EntryNumber = "JV-1-2026-00002",
+                EntryDate = new DateTime(2026, 1, 15),
+                SourceDocumentType = SourceDocumentType.SalesInvoice,
+                SourceDocumentId = 201,
+                Status = JournalEntryStatus.Posted,
+                TotalDebitLocal = 12500m,
+                TotalCreditLocal = 12500m,
+                Lines = new List<JournalEntryLine>
+                {
+                    new JournalEntryLine { LineNumber = 1, AccountId = 105, DebitLocal = 7500m, CreditLocal = 0m, DebitForeign = 7500m, CurrencyId = 1, ExchangeRate = 1m, Description = "العميل" },
+                    new JournalEntryLine { LineNumber = 2, AccountId = 103, DebitLocal = 0m, CreditLocal = 7500m, CreditForeign = 7500m, CurrencyId = 1, ExchangeRate = 1m, Description = "إيرادات المبيعات" },
+                    new JournalEntryLine { LineNumber = 3, AccountId = 102, DebitLocal = 5000m, CreditLocal = 0m, DebitForeign = 0m, CurrencyId = 1, ExchangeRate = 1m, Description = "فاتورة مبيعات - SINV-201 (تكلفة البضاعة المباعة COGS)" },
+                    new JournalEntryLine { LineNumber = 4, AccountId = 101, DebitLocal = 0m, CreditLocal = 5000m, CreditForeign = 0m, CurrencyId = 1, ExchangeRate = 1m, Description = "فاتورة مبيعات - SINV-201 (تخفيض المخزون بتكلفة البضاعة المباعة)" }
+                }
+            };
+            context.JournalEntryHeaders.Add(origSaleJv);
+
             // Sale in January (Period 1, closed): 50 units @ 150 (COGS = 50 * 100 = 5000)
             var docSale = new DocumentHeader
             {
@@ -1007,6 +1030,7 @@ namespace ERP.Tests.Unit
                 Status = DocumentStatus.Posted,
                 CurrencyId = 1,
                 ExchangeRate = 1.0m,
+                JournalEntryHeaderId = 500,
                 TransactionType = await context.TransactionTypes.FindAsync(2),
                 Lines = new List<DocumentLine>
                 {
@@ -1035,23 +1059,159 @@ namespace ERP.Tests.Unit
             Assert.NotNull(summary);
             Assert.True(summary.AffectedSalesInvoicesCount > 0);
 
-            // Since Period 1 is closed:
-            // 1. An adjustment record must exist
+            // 1. Audit record exists and points directly to the original Sales JV (Id = 500), NOT a new separate JV
             var adjRecord = await context.CostAdjustmentRecords.FirstOrDefaultAsync(r => r.AffectedDocumentHeaderId == 201);
             Assert.NotNull(adjRecord);
-            Assert.True(adjRecord.IsClosedPeriod);
             Assert.Equal(1000m, adjRecord.CostDifference); // (120 - 100) * 50 = +1000 COGS difference
-            Assert.True(adjRecord.AdjustmentJournalEntryId.HasValue);
+            Assert.Equal(500, adjRecord.AdjustmentJournalEntryId);
 
-            // Check the generated adjustment JV
-            var adjJv = await context.JournalEntryHeaders
+            // 2. No extra/separate ManualJV adjustment entry was created
+            Assert.Equal(1, await context.JournalEntryHeaders.CountAsync());
+
+            // 3. Original Sales JV was updated in-place: COGS = 6000, Inventory = 6000, Total = 13500
+            var updatedOrigJv = await context.JournalEntryHeaders
                 .Include(j => j.Lines)
-                .FirstOrDefaultAsync(j => j.Id == adjRecord.AdjustmentJournalEntryId.Value);
+                .FirstOrDefaultAsync(j => j.Id == 500);
 
-            Assert.NotNull(adjJv);
-            // Must be strictly balanced
-            Assert.Equal(adjJv.TotalDebitLocal, adjJv.TotalCreditLocal);
-            Assert.Equal(1000m, adjJv.TotalDebitLocal);
+            Assert.NotNull(updatedOrigJv);
+            Assert.Equal("JV-1-2026-00002", updatedOrigJv.EntryNumber);
+            Assert.Equal(updatedOrigJv.TotalDebitLocal, updatedOrigJv.TotalCreditLocal);
+            Assert.Equal(13500m, updatedOrigJv.TotalDebitLocal);
+
+            var cogsLine = updatedOrigJv.Lines.First(l => l.AccountId == 102);
+            var invLine = updatedOrigJv.Lines.First(l => l.AccountId == 101);
+            Assert.Equal(6000m, cogsLine.DebitLocal);
+            Assert.Equal(6000m, invLine.CreditLocal);
+        }
+
+        [Fact]
+        public async Task EditOldPurchaseInvoice_ViaUniversalDocumentService_UpdatesOriginalSalesJVWithoutCreatingAdjustmentJV()
+        {
+            var dbName = Guid.NewGuid().ToString();
+            using var context = CreateDbContext(dbName);
+            await SeedBaseDataAsync(context);
+
+            var userContext = CreateUserContextMock(1);
+            var ttMock = new Mock<ITransactionTypeService>();
+            ttMock.Setup(t => t.HasPermissionAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>()))
+                .ReturnsAsync(true);
+
+            var serialService = new SerialNumberService(context);
+            var codeSeqMock = new Mock<ICodeSequenceService>();
+            var auditMock = new Mock<IAuditService>();
+            var fiscalService = new FiscalPeriodService(context, auditMock.Object);
+
+            var docService = new UniversalDocumentService(
+                context,
+                ttMock.Object,
+                serialService,
+                codeSeqMock.Object,
+                userContext.Object,
+                auditMock.Object,
+                fiscalService);
+
+            // 1. Create Purchase Invoice: 10 units @ 100 EGP = 1000 EGP
+            var purchDto = new DocumentHeaderDto
+            {
+                BranchId = 1,
+                FiscalYearId = 1,
+                TransactionTypeId = 1, // PINV
+                DocumentDate = new DateTime(2026, 2, 5),
+                PartyType = DocumentPartyType.Vendor,
+                PartyId = 1,
+                PaymentMethod = VoucherPaymentMethod.Other,
+                WarehouseId = 1,
+                CurrencyId = 1,
+                ExchangeRate = 1.0m,
+                Lines = new List<DocumentLineDto>
+                {
+                    new DocumentLineDto { ItemId = 1, Quantity = 10, UnitPrice = 100m, UnitId = 1, ConversionRate = 1.0m }
+                }
+            };
+
+            var (pOk, pMsg, purchId, _) = await docService.CreateDocumentAsync(purchDto, "user-1", postImmediately: true);
+            Assert.True(pOk, pMsg);
+
+            // 2. Create Sales Invoice: 4 units @ 200 EGP (Revenue = 800, initial COGS = 4 * 100 = 400)
+            var saleDto = new DocumentHeaderDto
+            {
+                BranchId = 1,
+                FiscalYearId = 1,
+                TransactionTypeId = 2, // SINV
+                DocumentDate = new DateTime(2026, 2, 10),
+                PartyType = DocumentPartyType.Customer,
+                PartyId = 1,
+                PaymentMethod = VoucherPaymentMethod.Other,
+                WarehouseId = 1,
+                CurrencyId = 1,
+                ExchangeRate = 1.0m,
+                Lines = new List<DocumentLineDto>
+                {
+                    new DocumentLineDto { ItemId = 1, Quantity = 4, UnitPrice = 200m, UnitId = 1, ConversionRate = 1.0m }
+                }
+            };
+
+            var (sOk, sMsg, saleId, _) = await docService.CreateDocumentAsync(saleDto, "user-1", postImmediately: true);
+            Assert.True(sOk, sMsg);
+
+            var saleBefore = await context.DocumentHeaders.AsNoTracking().FirstAsync(d => d.Id == saleId!.Value);
+            int origSaleJvId = saleBefore.JournalEntryHeaderId!.Value;
+            var origSaleJvBefore = await context.JournalEntryHeaders.AsNoTracking().FirstAsync(j => j.Id == origSaleJvId);
+            string origSaleJvNum = origSaleJvBefore.EntryNumber;
+            Assert.Equal(1200m, origSaleJvBefore.TotalDebitLocal); // 800 revenue + 400 COGS
+
+            // 3. Edit the old Purchase Invoice: change price from 100 to 150 EGP
+            var purchLineId = await context.DocumentLines.Where(l => l.DocumentHeaderId == purchId!.Value).Select(l => l.Id).FirstAsync();
+            var updatePurchDto = new DocumentHeaderDto
+            {
+                Id = purchId!.Value,
+                BranchId = 1,
+                FiscalYearId = 1,
+                TransactionTypeId = 1,
+                DocumentDate = new DateTime(2026, 2, 5),
+                PartyType = DocumentPartyType.Vendor,
+                PartyId = 1,
+                PaymentMethod = VoucherPaymentMethod.Other,
+                WarehouseId = 1,
+                CurrencyId = 1,
+                ExchangeRate = 1.0m,
+                Lines = new List<DocumentLineDto>
+                {
+                    new DocumentLineDto { Id = purchLineId, LineNumber = 1, ItemId = 1, Quantity = 10, UnitPrice = 150m, UnitId = 1, ConversionRate = 1.0m }
+                }
+            };
+
+            var (updOk, updMsg) = await docService.UpdateDocumentAsync(updatePurchDto, "user-1");
+            Assert.True(updOk, updMsg);
+
+            // 4. Verify Moving Average Cost updated to 150 EGP (6 remaining * 150 = 900 EGP)
+            var whCost = await context.ItemWarehouseCosts.AsNoTracking().FirstAsync(c => c.ItemId == 1 && c.WarehouseId == 1);
+            Assert.Equal(6m, whCost.CurrentQuantity);
+            Assert.Equal(150m, whCost.MovingAverageCost);
+            Assert.Equal(900m, whCost.TotalCost);
+
+            // 5. Verify Sales Invoice line cost updated to 150 * 4 = 600 EGP
+            var saleAfter = await context.DocumentHeaders
+                .Include(d => d.Lines)
+                .Include(d => d.JournalEntryHeader).ThenInclude(j => j!.Lines)
+                .FirstAsync(d => d.Id == saleId.Value);
+
+            Assert.Equal(150m, saleAfter.Lines.First().UnitCost);
+            Assert.Equal(600m, saleAfter.Lines.First().TotalCost);
+
+            // 6. Verify Sales Invoice STILL has the exact same JournalEntryHeader Id & EntryNumber, updated to COGS = 600 (Total = 1400)
+            Assert.Equal(origSaleJvId, saleAfter.JournalEntryHeaderId);
+            Assert.Equal(origSaleJvNum, saleAfter.JournalEntryHeader!.EntryNumber);
+            Assert.Equal(1400m, saleAfter.JournalEntryHeader.TotalDebitLocal);
+            Assert.Equal(1400m, saleAfter.JournalEntryHeader.TotalCreditLocal);
+
+            var cogsLine = saleAfter.JournalEntryHeader.Lines.First(l => l.AccountId == 102);
+            var invLine = saleAfter.JournalEntryHeader.Lines.First(l => l.AccountId == 101);
+            Assert.Equal(600m, cogsLine.DebitLocal);
+            Assert.Equal(600m, invLine.CreditLocal);
+
+            // 7. Strictly 2 Journal Entries exist in total (1 for Purchase Invoice + 1 for Sales Invoice; ZERO adjustment JVs!)
+            Assert.Equal(2, await context.JournalEntryHeaders.CountAsync());
         }
 
         [Fact]

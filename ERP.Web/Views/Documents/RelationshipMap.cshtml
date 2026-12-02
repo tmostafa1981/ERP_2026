@@ -1,186 +1,161 @@
 @model ERP.Application.DTOs.DocumentRelationshipMapDto?
+@inject ERP.Application.Interfaces.ISystemFormatService SystemFormat
+@using System.Globalization
 @using ERP.Domain.Enums
 @{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+
     ViewData["Title"] = Model != null
-        ? $"خريطة علاقات المستند - {Model.RootDocumentNumber}"
-        : "خريطة علاقات ومسار المستندات";
+        ? T($"خريطة علاقات المستند - {Model.RootDocumentNumber}", $"Relationship Map - {Model.RootDocumentNumber}")
+        : T("خريطة علاقات ومسار المستندات", "Document Relationship Map");
 
     var stageTitles = new Dictionary<int, (string Title, string Icon, string Color)>
     {
-        { 0, ("عروض الأسعار", "fa-file-lines", "secondary") },
-        { 1, ("أمر الشغل / الطلب", "fa-clipboard-list", "primary") },
-        { 2, ("أذون الاستلام / التسليم", "fa-truck-ramp-box", "info") },
-        { 3, ("الفواتير", "fa-file-invoice-dollar", "success") },
-        { 4, ("المرتجعات", "fa-rotate-left", "warning") },
-        { 5, ("شحنات وتوزيع مصاريف الاستيراد", "fa-ship", "primary") },
-        { 6, ("مستندات أخرى", "fa-file", "dark") }
+        { 0, (T("عروض الأسعار", "Quotations"), "fa-file-lines", "secondary") },
+        { 1, (T("أمر الشغل / الطلب", "Orders"), "fa-clipboard-list", "primary") },
+        { 2, (T("أذون الاستلام / التسليم", "Receipts & Deliveries"), "fa-truck-ramp-box", "info") },
+        { 3, (T("الفواتير", "Invoices"), "fa-file-invoice-dollar", "success") },
+        { 4, (T("المرتجعات", "Returns"), "fa-rotate-left", "warning") },
+        { 5, (T("شحنات ومصاريف الاستيراد", "Import Landed Cost"), "fa-ship", "primary") },
+        { 6, (T("مستندات أخرى", "Other Documents"), "fa-file", "dark") }
     };
 
     var activeStages = Model?.Nodes.Select(n => n.StageColumn).Distinct().OrderBy(s => s).ToList() ?? new List<int>();
+    string backArrow = isRtl ? "fa-arrow-right" : "fa-arrow-left";
+
+    int totalNodes = Model?.Nodes.Count ?? 0;
+    int fullyConvCount = Model?.Nodes.Count(n => n.Status != DocumentStatus.Cancelled && n.ConversionStatus == DocumentConversionStatus.FullyConverted) ?? 0;
+    int partialConvCount = Model?.Nodes.Count(n => n.Status != DocumentStatus.Cancelled && n.ConversionStatus == DocumentConversionStatus.PartiallyConverted) ?? 0;
+    int openCount = Model?.Nodes.Count(n => n.Status != DocumentStatus.Cancelled && n.ConversionStatus == DocumentConversionStatus.Unconverted) ?? 0;
 }
 
-<style>
-    .rel-map-canvas {
-        position: relative;
-        min-height: 440px;
-        background: radial-gradient(#e2e8f0 1px, transparent 1px);
-        background-size: 20px 20px;
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 24px;
-        overflow-x: auto;
-    }
-    .rel-svg-layer {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-        z-index: 1;
-    }
-    .rel-stages-grid {
-        position: relative;
-        z-index: 2;
-        display: flex;
-        flex-direction: row;
-        gap: 64px;
-        align-items: flex-start;
-        min-width: max-content;
-    }
-    .rel-stage-col {
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
-        min-width: 245px;
-        max-width: 265px;
-    }
-    .rel-stage-header {
-        font-size: 0.78rem;
-        font-weight: 700;
-        padding: 6px 12px;
-        border-radius: 6px;
-        background: #fff;
-        border: 1px solid #dee2e6;
-        text-align: center;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-    .rel-node-card {
-        background: #fff;
-        border-radius: 8px;
-        border: 1px solid #cbd5e1;
-        box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
-        overflow: hidden;
-    }
-    .rel-node-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
-    }
-    .rel-node-current {
-        border: 2.5px solid #f59e0b !important;
-        box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18), 0 6px 16px rgba(15, 23, 42, 0.14) !important;
-    }
-    .rel-node-header {
-        padding: 6px 10px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid #e2e8f0;
-    }
-    .rel-node-body {
-        padding: 9px 11px;
-        font-size: 0.8rem;
-    }
-    .rel-status-bar {
-        height: 4px;
-        width: 100%;
-    }
-    @@media print {
-        .d-print-none { display: none !important; }
-        .erp-sidebar, .erp-topbar, .erp-footer { display: none !important; }
-        .erp-main { margin: 0 !important; padding: 0 !important; }
-        .rel-map-canvas { background: #fff !important; border: 1px solid #ccc !important; }
-    }
-</style>
+<link rel="stylesheet" href="~/css/documents.css" asp-append-version="true" />
 
-<div class="container-fluid px-4 py-3">
-    <!-- Top Header & Search -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 d-print-none">
-        <div>
-            <h4 class="fw-bold mb-0 text-dark">
-                <i class="fa-solid fa-diagram-project text-primary me-2"></i>
-                خريطة علاقات ومسار المستندات (Relationship Map)
-            </h4>
-            <span class="text-muted small">تتبع مرئي متكامل من أمر الشغل / الطلب حتى أذون الاستلام والتسليم والفواتير والمرتجعات</span>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <form method="get" asp-action="RelationshipMap" class="d-flex gap-1">
-                <input type="text" name="documentNumber" value="@(Model?.RootDocumentNumber ?? ViewBag.SearchDocumentNumber)" class="form-control form-control-sm font-monospace" placeholder="ابحث برقم المستند..." style="min-width: 190px;" />
-                <button type="submit" class="btn btn-primary btn-sm fw-bold">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                </button>
-            </form>
-            @if (Model != null)
-            {
-                <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="window.print()">
-                    <i class="fa-solid fa-print me-1"></i> طباعة
-                </button>
-                <a asp-action="Details" asp-route-id="@Model.RootDocumentId" class="btn btn-outline-primary btn-sm fw-bold">
-                    <i class="fa-solid fa-file-lines me-1"></i> فتح المستند
+<div class="doc-workspace">
+    <!-- Executive Header & Search -->
+    <div class="doc-header-bar d-print-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="fa-solid fa-diagram-project text-info fs-5"></i>
+                    <h4 class="doc-header-title">@T("خريطة علاقات ومسار المستندات", "Document Relationship Map")</h4>
+                    @if (Model != null)
+                    {
+                        <span class="badge bg-light text-dark font-monospace small">@Model.RootDocumentNumber</span>
+                    }
+                </div>
+                <div class="doc-header-sub">
+                    @T("تتبع مرئي متكامل من أمر الشغل / الطلب حتى أذون الاستلام والتسليم والفواتير والمرتجعات", "Visual end-to-end traceability across orders, receipts, deliveries, invoices, returns, and landed costs")
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <form method="get" asp-action="RelationshipMap" class="d-flex gap-1">
+                    <div class="input-group input-group-sm" style="min-width: 210px;">
+                        <input type="text" name="documentNumber" value="@(Model?.RootDocumentNumber ?? ViewBag.SearchDocumentNumber)" class="form-control font-monospace" placeholder="@T("ابحث برقم المستند...", "Search document #...")" />
+                        <button type="submit" class="btn btn-steel fw-bold" title="@T("بحث", "Search")">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </button>
+                    </div>
+                </form>
+                @if (Model != null)
+                {
+                    <button type="button" class="btn btn-outline-light btn-sm" onclick="window.print()">
+                        <i class="fa-solid fa-print me-1"></i>@T("طباعة", "Print")
+                    </button>
+                    <a asp-action="Details" asp-route-id="@Model.RootDocumentId" class="btn btn-light text-dark btn-sm fw-semibold">
+                        <i class="fa-solid fa-file-lines me-1"></i>@T("فتح المستند", "Open Document")
+                    </a>
+                }
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid @backArrow me-1"></i>@T("سجل المستندات", "Documents")
                 </a>
-            }
-            <a asp-action="Index" class="btn btn-outline-dark btn-sm fw-bold">
-                <i class="fa-solid fa-arrow-right me-1"></i> سجل المستندات
-            </a>
+            </div>
         </div>
     </div>
 
     @if (ViewBag.NotFoundMessage != null)
     {
-        <div class="alert alert-warning text-center py-4 shadow-sm border-0">
-            <i class="fa-solid fa-triangle-exclamation fa-2x mb-2 d-block"></i>
-            @ViewBag.NotFoundMessage
+        <div class="doc-panel">
+            <div class="doc-panel-body text-center py-4 text-warning-emphasis">
+                <i class="fa-solid fa-triangle-exclamation fa-2x mb-2 d-block text-warning"></i>
+                <div class="fw-bold">@ViewBag.NotFoundMessage</div>
+            </div>
         </div>
     }
     else if (Model == null)
     {
-        <div class="alert alert-info text-center py-5 shadow-sm border-0">
-            <i class="fa-solid fa-diagram-project fa-3x text-primary mb-3 d-block"></i>
-            <h5 class="fw-bold">أدخل رقم المستند في الأعلى لعرض خريطة المسار الكاملة</h5>
-            <p class="text-muted small mb-0">أو افتح الخريطة مباشرة من أي مستند في سجل المستندات والحركات.</p>
+        <div class="doc-panel">
+            <div class="doc-panel-body text-center py-5">
+                <i class="fa-solid fa-diagram-project fa-3x text-primary mb-3 d-block"></i>
+                <h5 class="fw-bold text-dark">@T("أدخل رقم المستند في الأعلى لعرض خريطة المسار الكاملة", "Enter a document number above to view its full relationship map")</h5>
+                <p class="text-muted small mb-0">@T("أو افتح الخريطة مباشرة من أي مستند في سجل المستندات والحركات.", "Or open the map directly from any document in the register.")</p>
+            </div>
         </div>
     }
     else
     {
-        <!-- Party Card & Legend -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-            @if (!string.IsNullOrWhiteSpace(Model.PartyName))
-            {
-                <div class="card border-0 shadow-sm border-start border-4 border-primary">
-                    <div class="card-body py-2 px-3">
-                        <div class="small text-muted fw-bold">@Model.PartyType</div>
-                        <div class="fw-bold text-dark">
-                            <span class="font-monospace text-primary me-1">@Model.PartyCode</span>
-                            — @Model.PartyName
-                        </div>
+        <!-- KPI Summary Strip -->
+        <div class="doc-kpi-strip">
+            <div class="doc-kpi is-ink">
+                <div>
+                    <span class="doc-kpi-label">@T("إجمالي المستندات بالمسار", "Documents in Chain")</span>
+                    <span class="doc-kpi-val doc-num">@totalNodes</span>
+                </div>
+                <span class="doc-kpi-icon"><i class="fa-solid fa-diagram-project"></i></span>
+            </div>
+            <div class="doc-kpi is-teal">
+                <div>
+                    <span class="doc-kpi-label">@T("مكتمل التحويل", "Fully Converted")</span>
+                    <span class="doc-kpi-val doc-num">@fullyConvCount</span>
+                </div>
+                <span class="doc-kpi-icon"><i class="fa-solid fa-lock"></i></span>
+            </div>
+            <div class="doc-kpi">
+                <div>
+                    <span class="doc-kpi-label">@T("محول جزئياً", "Partially Converted")</span>
+                    <span class="doc-kpi-val doc-num">@partialConvCount</span>
+                </div>
+                <span class="doc-kpi-icon"><i class="fa-solid fa-circle-half-stroke"></i></span>
+            </div>
+            <div class="doc-kpi is-danger">
+                <div>
+                    <span class="doc-kpi-label">@T("غير محول / مفتوح", "Open / Unconverted")</span>
+                    <span class="doc-kpi-val doc-num">@openCount</span>
+                </div>
+                <span class="doc-kpi-icon"><i class="fa-solid fa-hourglass-half"></i></span>
+            </div>
+        </div>
+
+        <!-- Party Info, Legend & Zoom Controls -->
+        <div class="doc-panel">
+            <div class="doc-panel-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                @if (!string.IsNullOrWhiteSpace(Model.PartyName))
+                {
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary-subtle text-primary border">@Model.PartyType</span>
+                        <span class="font-monospace fw-bold text-primary">@Model.PartyCode</span>
+                        <span class="fw-bold text-dark">— @Model.PartyName</span>
+                    </div>
+                }
+                else
+                {
+                    <div></div>
+                }
+
+                <div class="d-flex flex-wrap align-items-center gap-2 small">
+                    <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-warning me-1" style="width:8px;height:8px;"></span>@T("المستند الحالي", "Current")</span>
+                    <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-success me-1" style="width:8px;height:8px;"></span>@T("مكتمل", "Completed")</span>
+                    <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-primary me-1" style="width:8px;height:8px;"></span>@T("جزئي", "Partial")</span>
+                    <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-danger me-1" style="width:8px;height:8px;"></span>@T("مفتوح", "Open")</span>
+
+                    <div class="btn-group btn-group-sm ms-2 d-print-none" role="group" aria-label="Zoom">
+                        <button type="button" class="btn btn-outline-secondary" onclick="setMapZoom(-0.1)" title="@T("تصغير", "Zoom Out")"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                        <button type="button" class="btn btn-outline-secondary fw-semibold doc-num" id="zoomResetBtn" onclick="resetMapZoom()">100%</button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="setMapZoom(0.1)" title="@T("تكبير", "Zoom In")"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
                     </div>
                 </div>
-            }
-            else
-            {
-                <div></div>
-            }
-
-            <div class="d-flex flex-wrap gap-2 small">
-                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-warning me-1" style="width:9px;height:9px;"></span> المستند الحالي</span>
-                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-success me-1" style="width:9px;height:9px;"></span> مكتمل التحويل</span>
-                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-primary me-1" style="width:9px;height:9px;"></span> محول جزئياً</span>
-                <span class="badge bg-light text-dark border"><span class="d-inline-block rounded-circle bg-danger me-1" style="width:9px;height:9px;"></span> غير محول / مفتوح</span>
-                <span class="badge bg-secondary">إجمالي المستندات بالمسار: @Model.Nodes.Count</span>
             </div>
         </div>
 
@@ -189,7 +164,10 @@
             <svg class="rel-svg-layer" id="relSvgLayer">
                 <defs>
                     <marker id="relArrowHead" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-                        <polygon points="0 0, 9 3.5, 0 7" fill="#3b82f6" />
+                        <polygon points="0 0, 9 3.5, 0 7" fill="#0284c7" />
+                    </marker>
+                    <marker id="relArrowHeadActive" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+                        <polygon points="0 0, 9 3.5, 0 7" fill="#0d9488" />
                     </marker>
                 </defs>
             </svg>
@@ -197,12 +175,12 @@
             <div class="rel-stages-grid" id="relStagesGrid">
                 @foreach (var stage in activeStages)
                 {
-                    var stageMeta = stageTitles.ContainsKey(stage) ? stageTitles[stage] : ("أخرى", "fa-file", "secondary");
+                    var stageMeta = stageTitles.ContainsKey(stage) ? stageTitles[stage] : (T("أخرى", "Other"), "fa-file", "secondary");
                     var stageNodes = Model.Nodes.Where(n => n.StageColumn == stage).ToList();
 
                     <div class="rel-stage-col">
                         <div class="rel-stage-header text-@stageMeta.Item3">
-                            <i class="fa-solid @stageMeta.Item2 me-1"></i> @stageMeta.Item1 (@stageNodes.Count)
+                            <i class="fa-solid @stageMeta.Item2 me-1"></i>@stageMeta.Item1 (@stageNodes.Count)
                         </div>
 
                         @foreach (var node in stageNodes)
@@ -233,15 +211,15 @@
                                     <span class="text-truncate" title="@node.TransactionTypeName">@node.TransactionTypeName</span>
                                     @if (node.Status == DocumentStatus.Cancelled)
                                     {
-                                        <span class="badge bg-danger ms-1" style="font-size:0.65rem;">ملغي</span>
+                                        <span class="badge bg-danger ms-1" style="font-size:0.65rem;">@T("ملغي", "Cancelled")</span>
                                     }
                                     else if (node.ConversionStatus == DocumentConversionStatus.FullyConverted)
                                     {
-                                        <i class="fa-solid fa-lock text-success ms-1" title="مكتمل / مغلق"></i>
+                                        <i class="fa-solid fa-lock text-success ms-1" title="@T("مكتمل / مغلق", "Fully Converted")"></i>
                                     }
                                     else if (node.ConversionStatus == DocumentConversionStatus.PartiallyConverted)
                                     {
-                                        <i class="fa-solid fa-circle-half-stroke text-primary ms-1" title="محول جزئياً"></i>
+                                        <i class="fa-solid fa-circle-half-stroke text-primary ms-1" title="@T("محول جزئياً", "Partially Converted")"></i>
                                     }
                                 </div>
                                 <div class="rel-node-body">
@@ -265,16 +243,16 @@
                                         {
                                             <span class="fw-bold font-monospace text-dark">@node.DocumentNumber</span>
                                         }
-                                        <span class="text-muted font-monospace" style="font-size:0.75rem;">@SystemFormat.FormatDate(node.DocumentDate)</span>
+                                        <span class="text-muted doc-num" style="font-size:0.75rem;">@SystemFormat.FormatDate(node.DocumentDate)</span>
                                     </div>
                                     <div class="d-flex justify-content-between align-items-center">
                                         <span class="badge bg-light text-secondary border font-monospace">@node.CurrencyCode</span>
-                                        <span class="fw-bold font-monospace text-dark dir-ltr">@SystemFormat.FormatAmount(node.TotalAmountNet)</span>
+                                        <span class="fw-bold doc-num text-dark">@SystemFormat.FormatAmount(node.TotalAmountNet)</span>
                                     </div>
                                     @if (node.JournalEntryId.HasValue && !string.IsNullOrEmpty(node.JournalEntryNumber))
                                     {
                                         <div class="mt-1 pt-1 border-top d-flex justify-content-between align-items-center" style="font-size:0.72rem;">
-                                            <span class="text-muted">القيد:</span>
+                                            <span class="text-muted">@T("القيد:", "GL:")</span>
                                             <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@node.JournalEntryId.Value" target="_blank" class="font-monospace text-decoration-none">
                                                 @node.JournalEntryNumber
                                             </a>
@@ -298,16 +276,35 @@
             const relEdges = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
                 Model.Edges.Select(e => new { source = e.SourceDocumentId, target = e.TargetDocumentId })));
 
+            let mapZoom = 1.0;
+
+            function setMapZoom(delta) {
+                mapZoom = Math.min(1.4, Math.max(0.6, Math.round((mapZoom + delta) * 10) / 10));
+                applyMapZoom();
+            }
+
+            function resetMapZoom() {
+                mapZoom = 1.0;
+                applyMapZoom();
+            }
+
+            function applyMapZoom() {
+                const grid = document.getElementById('relStagesGrid');
+                const btn = document.getElementById('zoomResetBtn');
+                if (grid) grid.style.transform = `scale(${mapZoom})`;
+                if (btn) btn.textContent = `${Math.round(mapZoom * 100)}%`;
+                setTimeout(drawRelationshipArrows, 160);
+            }
+
             function drawRelationshipArrows() {
                 const canvas = document.getElementById('relMapCanvas');
                 const svg = document.getElementById('relSvgLayer');
                 const grid = document.getElementById('relStagesGrid');
                 if (!canvas || !svg || !grid) return;
 
-                svg.setAttribute('width', Math.max(canvas.clientWidth, grid.scrollWidth + 48));
-                svg.setAttribute('height', Math.max(canvas.clientHeight, grid.scrollHeight + 48));
+                svg.setAttribute('width', Math.max(canvas.clientWidth, grid.scrollWidth * mapZoom + 48));
+                svg.setAttribute('height', Math.max(canvas.clientHeight, grid.scrollHeight * mapZoom + 48));
 
-                // Clear old paths while keeping <defs>
                 svg.querySelectorAll('path.rel-edge-path').forEach(p => p.remove());
 
                 const canvasRect = canvas.getBoundingClientRect();
@@ -322,7 +319,6 @@
                     const sRect = srcEl.getBoundingClientRect();
                     const tRect = tgtEl.getBoundingClientRect();
 
-                    // Determine horizontal direction (supports both RTL and LTR layouts cleanly)
                     const sCenterX = sRect.left + sRect.width / 2;
                     const tCenterX = tRect.left + tRect.width / 2;
 
@@ -341,14 +337,58 @@
 
                     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                     path.setAttribute('class', 'rel-edge-path');
+                    path.setAttribute('data-src', edge.source);
+                    path.setAttribute('data-tgt', edge.target);
                     path.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
                     path.setAttribute('fill', 'none');
-                    path.setAttribute('stroke', '#3b82f6');
+                    path.setAttribute('stroke', '#0284c7');
                     path.setAttribute('stroke-width', '2');
                     path.setAttribute('marker-end', 'url(#relArrowHead)');
                     svg.appendChild(path);
                 });
             }
+
+            // Interactive Hover Path Highlighting
+            document.querySelectorAll('.rel-node-card').forEach(card => {
+                card.addEventListener('mouseenter', () => {
+                    const id = card.getAttribute('data-doc-id');
+                    const connected = new Set([id]);
+                    relEdges.forEach(e => {
+                        if (String(e.source) === id) connected.add(String(e.target));
+                        if (String(e.target) === id) connected.add(String(e.source));
+                    });
+
+                    document.querySelectorAll('.rel-node-card').forEach(c => {
+                        const cid = c.getAttribute('data-doc-id');
+                        if (connected.has(cid)) {
+                            c.classList.add('is-connected');
+                            c.classList.remove('is-dimmed');
+                        } else {
+                            c.classList.add('is-dimmed');
+                        }
+                    });
+
+                    document.querySelectorAll('path.rel-edge-path').forEach(p => {
+                        const isRel = p.getAttribute('data-src') === id || p.getAttribute('data-tgt') === id;
+                        p.setAttribute('stroke', isRel ? '#0d9488' : '#0284c7');
+                        p.setAttribute('stroke-width', isRel ? '3' : '1.5');
+                        p.style.opacity = isRel ? '1' : '0.2';
+                        p.setAttribute('marker-end', isRel ? 'url(#relArrowHeadActive)' : 'url(#relArrowHead)');
+                    });
+                });
+
+                card.addEventListener('mouseleave', () => {
+                    document.querySelectorAll('.rel-node-card').forEach(c => {
+                        c.classList.remove('is-connected', 'is-dimmed');
+                    });
+                    document.querySelectorAll('path.rel-edge-path').forEach(p => {
+                        p.setAttribute('stroke', '#0284c7');
+                        p.setAttribute('stroke-width', '2');
+                        p.style.opacity = '1';
+                        p.setAttribute('marker-end', 'url(#relArrowHead)');
+                    });
+                });
+            });
 
             window.addEventListener('load', drawRelationshipArrows);
             window.addEventListener('resize', drawRelationshipArrows);

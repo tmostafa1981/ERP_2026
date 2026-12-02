@@ -1,0 +1,255 @@
+/* ==========================================================================
+   ERP Journal Entries (Index & Create) - Enterprise UI/UX Stylesheet
+   Palette: Slate Navy (#0f172a / #1e293b) + Steel Blue (#0284c7) + Teal (#0d9488)
+   Supports RTL (Arabic) & LTR (English) via CSS Logical Properties
+   ========================================================================== */
+
+:root {
+    --jv-ink: #0f172a;
+    --jv-ink-soft: #1e293b;
+    --jv-steel: #0284c7;
+    --jv-steel-hover: #0369a1;
+    --jv-teal: #0d9488;
+    --jv-teal-soft: #ecfdf5;
+    --jv-amber: #d97706;
+    --jv-amber-soft: #fffbeb;
+    --jv-danger: #dc2626;
+    --jv-danger-soft: #fef2f2;
+    --jv-slate: #475569;
+    --jv-muted: #64748b;
+    --jv-canvas: #f1f5f9;
+    --jv-surface: #ffffff;
+    --jv-border: #dbe2ea;
+    --jv-border-strong: #cbd5e1;
+    --jv-radius: 8px;
+    --jv-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --jv-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+[v-cloak] {
+    display: none !important;
+}
+
+.jv-workspace {
+    background-color: var(--jv-canvas);
+    min-height: calc(100vh - 84px);
+    padding: 0.4rem 0.65rem 0.85rem;
+}
+
+.jv-num {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Executive Header Bar
+   -------------------------------------------------------------------------- */
+.jv-header-bar {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    border-radius: var(--jv-radius);
+    padding: 0.45rem 0.8rem;
+    margin-bottom: 0.4rem;
+    border-bottom: 3px solid var(--jv-steel);
+    box-shadow: var(--jv-shadow-md);
+}
+
+.jv-header-title {
+    font-size: 1.06rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.jv-header-sub {
+    font-size: 0.77rem;
+    color: rgba(255, 255, 255, 0.74);
+    margin-top: 0.12rem;
+}
+
+/* --------------------------------------------------------------------------
+   KPI Strip
+   -------------------------------------------------------------------------- */
+.jv-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 0.35rem;
+    margin-bottom: 0.4rem;
+}
+
+.jv-kpi {
+    background: var(--jv-surface);
+    border: 1px solid var(--jv-border);
+    border-inline-start: 4px solid var(--jv-steel);
+    border-radius: var(--jv-radius);
+    padding: 0.34rem 0.65rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem;
+    box-shadow: var(--jv-shadow-sm);
+}
+
+.jv-kpi.is-ink { border-inline-start-color: var(--jv-ink); }
+.jv-kpi.is-teal { border-inline-start-color: var(--jv-teal); }
+.jv-kpi.is-amber { border-inline-start-color: var(--jv-amber); }
+.jv-kpi.is-danger { border-inline-start-color: var(--jv-danger); }
+
+.jv-kpi-label {
+    font-size: 0.74rem;
+    color: var(--jv-slate);
+    font-weight: 600;
+    display: block;
+}
+
+.jv-kpi-val {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--jv-ink);
+}
+
+.jv-kpi-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #f0f9ff;
+    color: var(--jv-steel);
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+
+.jv-kpi.is-ink .jv-kpi-icon { background: #e2e8f0; color: var(--jv-ink); }
+.jv-kpi.is-teal .jv-kpi-icon { background: var(--jv-teal-soft); color: var(--jv-teal); }
+.jv-kpi.is-amber .jv-kpi-icon { background: var(--jv-amber-soft); color: var(--jv-amber); }
+.jv-kpi.is-danger .jv-kpi-icon { background: var(--jv-danger-soft); color: var(--jv-danger); }
+
+/* --------------------------------------------------------------------------
+   Panels & Tables
+   -------------------------------------------------------------------------- */
+.jv-panel {
+    background: var(--jv-surface);
+    border: 1px solid var(--jv-border);
+    border-radius: var(--jv-radius);
+    margin-bottom: 0.4rem;
+    box-shadow: var(--jv-shadow-sm);
+}
+
+.jv-panel-head {
+    padding: 0.32rem 0.65rem;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--jv-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    border-top-left-radius: var(--jv-radius);
+    border-top-right-radius: var(--jv-radius);
+}
+
+.jv-panel-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--jv-ink);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.jv-panel-body {
+    padding: 0.45rem 0.65rem;
+}
+
+.jv-table {
+    margin-bottom: 0;
+    font-size: 0.81rem;
+}
+
+.jv-table thead th {
+    background: #f1f5f9 !important;
+    color: var(--jv-ink) !important;
+    font-weight: 700;
+    border-bottom: 1.5px solid var(--jv-border-strong);
+    white-space: nowrap;
+    padding: 0.32rem 0.45rem;
+}
+
+.jv-table tbody td {
+    padding: 0.24rem 0.4rem;
+    vertical-align: middle;
+    border-color: #eef2f6;
+}
+
+.jv-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.jv-action-bar {
+    background: var(--jv-surface);
+    border: 1px solid var(--jv-border);
+    border-radius: var(--jv-radius);
+    padding: 0.38rem 0.65rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    box-shadow: var(--jv-shadow-sm);
+}
+
+.btn-steel {
+    background-color: var(--jv-steel);
+    border-color: var(--jv-steel);
+    color: #ffffff;
+}
+
+.btn-steel:hover {
+    background-color: var(--jv-steel-hover);
+    border-color: var(--jv-steel-hover);
+    color: #ffffff;
+}
+
+/* Paste Container & Grid Helpers */
+.paste-container {
+    outline: none;
+    border: 1px solid var(--jv-border);
+    border-radius: 6px;
+    overflow-x: auto;
+    overflow-y: visible;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.paste-container:focus-within {
+    border-color: var(--jv-steel);
+    box-shadow: 0 0 0 0.15rem rgba(2, 132, 199, 0.15);
+}
+
+.row-has-error {
+    background-color: #fff5f5 !important;
+}
+
+.is-invalid-cell {
+    border-color: #dc3545 !important;
+    background-color: #fff8f8;
+}
+
+.invalid-cell-feedback {
+    font-size: 0.71rem;
+    color: #dc3545;
+    margin-top: 2px;
+    display: block;
+}
+
+.grid-input-sm {
+    font-size: 0.81rem;
+    padding: 0.22rem 0.38rem;
+}
+
+@media (max-width: 768px) {
+    .jv-workspace { padding: 0.45rem; }
+}

@@ -1,6 +1,9 @@
 @model ERP.Application.DTOs.TransactionTypeDto
+@using System.Globalization
 @{
-    ViewData["Title"] = $"إنشاء {Model.LocalizedName}";
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = isRtl ? $"إنشاء {Model.LocalizedName}" : $"New {Model.LocalizedName}";
     var allowedTypes = ViewBag.AllowedTypes as IEnumerable<ERP.Application.DTOs.TransactionTypeDto> ?? Enumerable.Empty<ERP.Application.DTOs.TransactionTypeDto>();
     var customers = ViewBag.Customers as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     var vendors = ViewBag.Vendors as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
@@ -11,7 +14,9 @@
     var taxRates = ViewBag.TaxRates as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
 }
 
-<div class="container-fluid px-4 py-3" id="docApp" v-cloak>
+<link rel="stylesheet" href="~/css/documents.css" asp-append-version="true" />
+
+<div class="doc-workspace" id="docApp" v-cloak>
     @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
     {
         EntityKind = ERP.Application.DTOs.TransactionEntityKind.UniversalDocument,
@@ -24,48 +29,81 @@
     <form id="afForm" style="display:none">
         @Html.AntiForgeryToken()
     </form>
-    <!-- Header Title Bar -->
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="fw-bold mb-0 text-dark">
-                <i class="fa-solid fa-file-signature text-primary me-2"></i> {{ currentType.localizedName }}
-            </h4>
-            <span class="text-muted small">
-                كود الحركة: <span class="badge bg-light text-primary border font-monospace">{{ currentType.code }}</span> | 
-                الفرع: <span class="badge bg-light text-dark border">@ViewBag.CurrentBranchName</span>
-            </span>
-        </div>
-        <div class="d-flex gap-2">
-            <!-- Dynamic Transaction Type Switcher -->
-            <div class="input-group input-group-sm" style="width: 280px;">
-                <span class="input-group-text bg-light fw-bold small">نوع الحركة:</span>
-                <select class="form-select form-select-sm fw-bold" v-model.number="selectedTypeId" @@change="onTypeChange">
-                    @foreach (var t in allowedTypes.Where(x => x.CanCreate))
-                    {
-                        <option value="@t.Id">@t.LocalizedName (@t.Code)</option>
-                    }
-                </select>
+    <!-- Executive Header Bar -->
+    <div class="doc-header-bar">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="fa-solid fa-file-signature text-info fs-5"></i>
+                    <h4 class="doc-header-title">{{ currentType.localizedName }}</h4>
+                    <span class="badge bg-light text-dark font-monospace small">{{ currentType.code }}</span>
+                    <span class="badge bg-light text-dark small">
+                        <i class="fa-solid fa-building me-1 text-secondary"></i>@ViewBag.CurrentBranchName
+                    </span>
+                    <span v-if="currentType.inventoryEffect === 2" class="badge bg-danger-subtle text-danger border">@T("صرف من المخزن", "Stock Issue")</span>
+                    <span v-else-if="currentType.inventoryEffect === 3" class="badge bg-success-subtle text-success border">@T("استلام بالمخزن", "Stock Receipt")</span>
+                    <span v-else class="badge bg-secondary-subtle text-dark border">@T("بدون حركة مخزنية", "Non-Stock")</span>
+                </div>
             </div>
-            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
-                <i class="fa-solid fa-xmark me-1"></i> إلغاء
-            </a>
+            <div class="d-flex gap-2 flex-wrap">
+                <div class="input-group input-group-sm" style="width: 265px;">
+                    <span class="input-group-text bg-light fw-bold small">@T("نوع الحركة:", "Type:")</span>
+                    <select class="form-select form-select-sm fw-bold" v-model.number="selectedTypeId" @@change="onTypeChange">
+                        @foreach (var t in allowedTypes.Where(x => x.CanCreate))
+                        {
+                            <option value="@t.Id">@t.LocalizedName (@t.Code)</option>
+                        }
+                    </select>
+                </div>
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-xmark me-1"></i>@T("إلغاء", "Cancel")
+                </a>
+            </div>
         </div>
     </div>
 
-    <!-- 1. Header Information Card -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-primary text-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold">
-                <i class="fa-solid fa-circle-info me-1"></i> البيانات الأساسية للمستند
-            </h6>
+    <!-- Live KPI Summary Strip -->
+    <div class="doc-kpi-strip">
+        <div class="doc-kpi is-ink">
             <div>
-                <span v-if="currentType.inventoryEffect === 2" class="badge bg-danger-subtle text-danger border">صرف من المخزن</span>
-                <span v-else-if="currentType.inventoryEffect === 3" class="badge bg-success-subtle text-success border">استلام بالمخزن</span>
-                <span v-else class="badge bg-secondary-subtle text-muted border">بدون حركة مخزنية</span>
+                <span class="doc-kpi-label">@T("الإجمالي قبل الخصم", "Subtotal Before Tax")</span>
+                <span class="doc-kpi-val doc-num">{{ formatNumber(header.totalAmountBeforeTax) }}</span>
             </div>
+            <span class="doc-kpi-icon"><i class="fa-solid fa-receipt"></i></span>
         </div>
-        <div class="card-body">
-            <div class="row g-3">
+        <div class="doc-kpi is-danger">
+            <div>
+                <span class="doc-kpi-label">@T("إجمالي الخصومات", "Total Discounts")</span>
+                <span class="doc-kpi-val doc-num text-danger">- {{ formatNumber(header.discountAmount) }}</span>
+            </div>
+            <span class="doc-kpi-icon"><i class="fa-solid fa-tags"></i></span>
+        </div>
+        <div class="doc-kpi is-amber">
+            <div>
+                <span class="doc-kpi-label">@T("الضرائب والمصاريف", "Tax & Additions")</span>
+                <span class="doc-kpi-val doc-num">+ {{ formatNumber((header.taxAmount || 0) + (header.totalAdditions || 0)) }}</span>
+            </div>
+            <span class="doc-kpi-icon"><i class="fa-solid fa-percent"></i></span>
+        </div>
+        <div class="doc-kpi is-teal">
+            <div>
+                <span class="doc-kpi-label">@T("الصافي النهائي المطلوب", "Net Grand Total")</span>
+                <span class="doc-kpi-val doc-num text-success">{{ formatNumber(header.totalAmountNet) }}</span>
+            </div>
+            <span class="doc-kpi-icon"><i class="fa-solid fa-coins"></i></span>
+        </div>
+    </div>
+
+    <!-- 1. Header Information Panel -->
+    <div class="doc-panel">
+        <div class="doc-panel-head">
+            <h6 class="doc-panel-title">
+                <i class="fa-solid fa-circle-info text-primary"></i>@T("البيانات الأساسية للمستند", "Document Header Information")
+            </h6>
+            <span class="small text-muted">@T("إجمالي البنود:", "Lines:") <strong>{{ lines.length }}</strong></span>
+        </div>
+        <div class="doc-panel-body">
+            <div class="row g-1">
                 <!-- Date -->
                 <div class="col-md-3">
                     <label class="form-label small fw-bold">تاريخ المستند <span class="text-danger">*</span>:</label>
@@ -212,48 +250,46 @@
         </div>
     </div>
 
-    <!-- Conversion Import Helper Banner (For Delivery Notes & Invoices based on previous vouchers) -->
-    <div v-if="currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4" class="alert alert-info py-2 px-3 d-flex flex-wrap justify-content-between align-items-center mb-3 shadow-sm border-info-subtle">
+    <!-- Conversion Import Helper Banner -->
+    <div v-if="currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4" class="alert alert-info py-1 px-3 d-flex flex-wrap justify-content-between align-items-center mb-1 shadow-sm border-info-subtle">
         <div class="small">
-            <i class="fa-solid fa-circle-info me-2 text-primary fs-6"></i>
-            <strong>استدعاء بنود:</strong>
-            <span>هل تريد استدعاء أصناف هذا المستند تلقائياً من مستند سابق (أمر شغل / أمر شراء / إذن تسليم أو استلام)؟</span>
+            <i class="fa-solid fa-circle-info me-2 text-primary"></i>
+            <strong>@T("استدعاء بنود:", "Import Lines:")</strong>
+            <span>@T("هل تريد استدعاء أصناف هذا المستند تلقائياً من مستند سابق (أمر شغل / أمر شراء / إذن تسليم أو استلام)؟", "Pull items automatically from a previous document (Order / Delivery / Receipt)?")</span>
         </div>
-        <a :href="'@Url.Action("Convert", "Documents")?targetTransactionTypeId=' + currentType.id" class="btn btn-sm btn-primary fw-bold">
-            <i class="fa-solid fa-arrow-right-arrow-left me-1"></i> فتح معالج الاستدعاء والتحويل
+        <a :href="'@Url.Action("Convert", "Documents")?targetTransactionTypeId=' + currentType.id" class="btn btn-sm btn-steel fw-bold">
+            <i class="fa-solid fa-arrow-right-arrow-left me-1"></i>@T("فتح معالج الاستدعاء والتحويل", "Open Conversion Wizard")
         </a>
     </div>
 
-    <!-- 2. Detail Lines Card -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
-                <i class="fa-solid fa-list-check text-primary me-1"></i> بنود المستند (Document Lines)
+    <!-- 2. Detail Lines Panel -->
+    <div class="doc-panel">
+        <div class="doc-panel-head">
+            <h6 class="doc-panel-title">
+                <i class="fa-solid fa-list-check text-primary"></i>@T("بنود المستند (Document Lines)", "Document Lines")
             </h6>
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary" @@click="addNewLine">
-                    <i class="fa-solid fa-plus me-1"></i> إضافة سطر
+                <button type="button" class="btn btn-sm btn-steel fw-semibold" @@click="addNewLine">
+                    <i class="fa-solid fa-plus me-1"></i>@T("إضافة سطر", "Add Line")
                 </button>
             </div>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-bordered table-sm align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-dark text-center small">
-                        <tr>
-                            <th style="width: 35px;">#</th>
-                            <th style="min-width: 250px;">الصنف</th>
-                            <!-- Dynamic Line Notes Header -->
-                            <th v-if="currentType.showLineNotes" style="min-width: 170px;">ملاحظات البند</th>
-                            <th style="width: 120px;">الكمية</th>
-                            <th style="width: 120px;">سعر الوحدة</th>
-                            <th style="width: 100px;">الخصم</th>
-                            <th v-if="isTaxSupported" style="width: 90px;">الضريبة %</th>
-                            <th style="width: 130px;">الإجمالي الصافي</th>
-                            <th v-if="currentType.inventoryEffect !== 0" style="width: 130px;">السيريالات</th>
-                            <th style="width: 45px;">حذف</th>
-                        </tr>
-                    </thead>
+        <div class="doc-table-wrap">
+            <table class="table doc-table table-bordered align-middle mb-0">
+                <thead class="text-center">
+                    <tr>
+                        <th style="width: 35px;">#</th>
+                        <th style="min-width: 240px;">@T("الصنف", "Item")</th>
+                        <th v-if="currentType.showLineNotes" style="min-width: 165px;">@T("ملاحظات البند", "Line Notes")</th>
+                        <th style="width: 110px;">@T("الكمية", "Qty")</th>
+                        <th style="width: 115px;">@T("سعر الوحدة", "Unit Price")</th>
+                        <th style="width: 100px;">@T("الخصم", "Discount")</th>
+                        <th v-if="isTaxSupported" style="width: 90px;">@T("الضريبة %", "Tax %")</th>
+                        <th style="width: 125px;">@T("الإجمالي الصافي", "Net Total")</th>
+                        <th v-if="currentType.inventoryEffect !== 0" style="width: 130px;">@T("السيريالات", "Serials")</th>
+                        <th style="width: 45px;">@T("حذف", "Del")</th>
+                    </tr>
+                </thead>
                     <tbody>
                         <tr v-for="(line, idx) in lines" :key="line.id">
                             <td class="text-center fw-bold text-muted small">{{ idx + 1 }}</td>
@@ -380,37 +416,29 @@
                         </tr>
                     </tbody>
                 </table>
-            </div>
         </div>
 
         <!-- Lines Subtotal Footer -->
-        <div class="card-footer bg-light py-2">
-            <div class="row align-items-center">
-                <div class="col-md-6">
-                    <span class="small fw-bold text-muted">إجمالي سطور البنود: </span>
-                    <span class="badge bg-secondary">{{ lines.length }}</span>
-                </div>
-                <div class="col-md-6 text-end">
-                    <span class="small fw-bold me-2">إجمالي البنود:</span>
-                    <span class="fw-bold fs-6 font-monospace">{{ formatNumber(linesSubtotal) }}</span>
-                </div>
+        <div class="doc-panel-head border-top border-bottom-0 bg-light py-2">
+            <span class="small fw-bold text-muted">@T("إجمالي سطور البنود:", "Lines:") <span class="badge bg-secondary doc-num">{{ lines.length }}</span></span>
+            <div>
+                <span class="small fw-bold me-2">@T("إجمالي البنود:", "Lines Subtotal:")</span>
+                <span class="fw-bold fs-6 doc-num text-primary">{{ formatNumber(linesSubtotal) }}</span>
             </div>
         </div>
     </div>
 
-    <!-- 3. Additional Charges & Discounts Card (المصاريف والخصومات الإضافية) -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
-                <i class="fa-solid fa-calculator text-primary me-1"></i> المصاريف والخصومات الإضافية (Additional Charges & Discounts)
+    <!-- 3. Additional Charges & Discounts Panel -->
+    <div class="doc-panel">
+        <div class="doc-panel-head">
+            <h6 class="doc-panel-title">
+                <i class="fa-solid fa-calculator text-primary"></i>@T("المصاريف والخصومات الإضافية", "Additional Charges & Discounts")
             </h6>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary" @@click="addAdjustmentRow" :disabled="allowedAdjustmentsList.length === 0">
-                    <i class="fa-solid fa-plus me-1"></i> إضافة مصروف / خصم
-                </button>
-            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" @@click="addAdjustmentRow" :disabled="allowedAdjustmentsList.length === 0">
+                <i class="fa-solid fa-plus me-1"></i>@T("إضافة مصروف / خصم", "Add Charge / Discount")
+            </button>
         </div>
-        <div class="card-body p-0">
+        <div class="p-0">
             <!-- If no allowed adjustments configured -->
             <div class="p-3 text-center text-muted" v-if="allowedAdjustmentsList.length === 0">
                 <i class="fa-solid fa-circle-info text-primary fs-4 d-block mb-1"></i>
@@ -526,16 +554,14 @@
     </div>
 
     <!-- Action Buttons -->
-    <div class="d-flex justify-content-between align-items-center">
-        <div>
-            <a asp-action="Index" class="btn btn-outline-secondary">
-                <i class="fa-solid fa-xmark me-1"></i> إلغاء
-            </a>
-        </div>
+    <div class="doc-action-bar">
+        <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            <i class="fa-solid fa-xmark me-1"></i>@T("إلغاء", "Cancel")
+        </a>
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-success px-4 fw-bold" @@click="saveDocument" :disabled="isSubmitting">
+            <button type="button" class="btn btn-success btn-sm px-4 fw-bold" @@click="saveDocument" :disabled="isSubmitting">
                 <span v-if="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
-                <i v-else class="fa-solid fa-save me-1"></i> {{ currentType.autoPost ? 'حفظ وترحيل فوري' : 'حفظ المستند' }}
+                <i v-else class="fa-solid fa-save me-1"></i> {{ currentType.autoPost ? '@T("حفظ وترحيل فوري", "Save & Post Immediately")' : '@T("حفظ المستند", "Save Document")' }}
             </button>
         </div>
     </div>

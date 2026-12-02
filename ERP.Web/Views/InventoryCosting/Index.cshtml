@@ -176,7 +176,7 @@
                                                     data-warehouse-id="@item.WarehouseId"
                                                     data-branch-id="@item.BranchId"
                                                     data-item-name="@item.ItemCode - @item.ItemName"
-                                                    title="إعادة احتساب متوسط التكلفة وتوليد قيد التسوية">
+                                                    title="إعادة احتساب متوسط التكلفة وتحديث قيود التكلفة الأصلية">
                                                 <i class="fa-solid fa-calculator me-1"></i> إعادة احتساب
                                             </button>
                                         </div>
@@ -215,7 +215,7 @@
                 const branchId = this.dataset.branchId;
                 const itemName = this.dataset.itemName;
 
-                if (!confirm(`هل تريد إعادة احتساب متوسط التكلفة للصنف (${itemName}) من أول حركة وتوليد قيد تسوية لفروق التكلفة إن وجدت؟`)) {
+                if (!confirm(`هل تريد إعادة احتساب متوسط التكلفة للصنف (${itemName}) من أول حركة وتحديث قيود التكلفة الأصلية للمستندات المتأثرة؟`)) {
                     return;
                 }
 
@@ -250,7 +250,7 @@
             const fyName = fySelect?.options[fySelect.selectedIndex]?.text || '';
             const branchId = document.querySelector('select[name="branchId"]')?.value || '';
 
-            if (!confirm(`هل أنت متأكد من إعادة احتساب متوسط التكلفة لجميع أصناف الشركة في السنة المالية (${fyName}) وتوليد قيود تسوية فروق التكلفة؟`)) {
+            if (!confirm(`هل أنت متأكد من إعادة احتساب متوسط التكلفة لجميع أصناف الشركة في السنة المالية (${fyName}) وتحديث قيود التكلفة الأصلية المرتبطة؟`)) {
                 return;
             }
 
