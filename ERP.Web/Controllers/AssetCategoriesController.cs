@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using ERP.Application.DTOs.FixedAssets;
 using ERP.Application.Interfaces;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -27,12 +28,14 @@ namespace ERP.Web.Controllers
             _currentUser = currentUser;
         }
 
+        [HasPermission("FixedAssets.Category.View")]
         public async Task<IActionResult> Index()
         {
             var categories = await _categoryService.GetAllAsync(_currentUser.HasAllBranches ? null : _currentUser.BranchId);
             return View(categories);
         }
 
+        [HasPermission("FixedAssets.Category.Manage")]
         public async Task<IActionResult> Create()
         {
             await PopulateDropDownsAsync();
@@ -47,8 +50,15 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Category.Manage")]
         public async Task<IActionResult> Create(CreateAssetCategoryDto dto)
         {
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!dto.BranchId.HasValue || dto.BranchId <= 0 || !_currentUser.CanAccessBranch(dto.BranchId.Value))
+                    dto.BranchId = _currentUser.BranchId;
+            }
+
             if (!ModelState.IsValid)
             {
                 await PopulateDropDownsAsync();
@@ -67,10 +77,13 @@ namespace ERP.Web.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        [HasPermission("FixedAssets.Category.Manage")]
         public async Task<IActionResult> Edit(int id)
         {
             var cat = await _categoryService.GetByIdAsync(id);
             if (cat == null) return NotFound();
+            if (!_currentUser.HasAllBranches && (!cat.BranchId.HasValue || !_currentUser.CanAccessBranch(cat.BranchId.Value)))
+                return Forbid();
 
             await PopulateDropDownsAsync();
 
@@ -99,8 +112,19 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Category.Manage")]
         public async Task<IActionResult> Edit(int id, CreateAssetCategoryDto dto)
         {
+            var existing = await _categoryService.GetByIdAsync(id);
+            if (existing == null) return NotFound();
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!existing.BranchId.HasValue || !_currentUser.CanAccessBranch(existing.BranchId.Value))
+                    return Forbid();
+                if (!dto.BranchId.HasValue || dto.BranchId <= 0 || !_currentUser.CanAccessBranch(dto.BranchId.Value))
+                    dto.BranchId = _currentUser.BranchId;
+            }
+
             if (!ModelState.IsValid)
             {
                 ViewBag.CategoryId = id;
@@ -123,8 +147,14 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Category.Manage")]
         public async Task<IActionResult> Delete(int id)
         {
+            var existing = await _categoryService.GetByIdAsync(id);
+            if (existing == null) return NotFound();
+            if (!_currentUser.HasAllBranches && (!existing.BranchId.HasValue || !_currentUser.CanAccessBranch(existing.BranchId.Value)))
+                return Forbid();
+
             var res = await _categoryService.DeleteAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success)
             {

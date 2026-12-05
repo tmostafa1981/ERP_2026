@@ -5,6 +5,7 @@ using ERP.Application.DTOs.FixedAssets;
 using ERP.Application.Interfaces;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -29,10 +30,15 @@ namespace ERP.Web.Controllers
             _currentUser = currentUser;
         }
 
+        [HasPermission("FixedAssets.Depreciation.View")]
         public async Task<IActionResult> Index(int? branchId, int? fiscalYearId)
         {
             int companyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
-            branchId ??= _currentUser.HasAllBranches ? null : _currentUser.BranchId;
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!branchId.HasValue || branchId <= 0 || !_currentUser.CanAccessBranch(branchId.Value))
+                    branchId = _currentUser.BranchId;
+            }
 
             var runs = await _depreciationService.GetDepreciationRunsAsync(companyId, branchId, fiscalYearId, _currentUser.UserId ?? "SYSTEM");
 
@@ -43,6 +49,7 @@ namespace ERP.Web.Controllers
             return View(runs);
         }
 
+        [HasPermission("FixedAssets.Depreciation.Run")]
         public async Task<IActionResult> Create()
         {
             await PopulateFormDropDownsAsync();
@@ -57,20 +64,54 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [HasPermission("FixedAssets.Depreciation.Run,FixedAssets.Depreciation.View")]
         public async Task<IActionResult> Preview([FromBody] RunDepreciationFilterDto filter)
         {
             if (filter == null) return Json(new { success = false, message = "بيانات غير صالحة." });
 
             filter.CompanyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!filter.BranchId.HasValue || filter.BranchId <= 0 || !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    filter.BranchId = _currentUser.BranchId;
+
+                if (filter.SpecificAssetId.HasValue && filter.SpecificAssetId > 0)
+                {
+                    var assetBranch = await _context.FixedAssets.IgnoreQueryFilters()
+                        .Where(a => a.Id == filter.SpecificAssetId.Value)
+                        .Select(a => (int?)a.BranchId)
+                        .FirstOrDefaultAsync();
+                    if (!assetBranch.HasValue || !_currentUser.CanAccessBranch(assetBranch.Value))
+                        return Json(new { success = false, message = "غير مصرح لك بالوصول لهذا الأصل." });
+                }
+            }
+
             var result = await _depreciationService.PreviewDepreciationRunAsync(filter, _currentUser.UserId ?? "SYSTEM");
             return Json(result);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Depreciation.Run")]
         public async Task<IActionResult> Create(ExecuteDepreciationRunDto dto)
         {
             dto.CompanyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!dto.BranchId.HasValue || dto.BranchId <= 0 || !_currentUser.CanAccessBranch(dto.BranchId.Value))
+                    dto.BranchId = _currentUser.BranchId;
+
+                if (dto.SpecificAssetId.HasValue && dto.SpecificAssetId > 0)
+                {
+                    var assetBranch = await _context.FixedAssets.IgnoreQueryFilters()
+                        .Where(a => a.Id == dto.SpecificAssetId.Value)
+                        .Select(a => (int?)a.BranchId)
+                        .FirstOrDefaultAsync();
+                    if (!assetBranch.HasValue || !_currentUser.CanAccessBranch(assetBranch.Value))
+                        return Forbid();
+                }
+            }
+
             var res = await _depreciationService.ExecuteDepreciationRunAsync(dto, _currentUser.UserId ?? "SYSTEM");
 
             if (!res.Success)
@@ -84,8 +125,10 @@ namespace ERP.Web.Controllers
             return RedirectToAction(nameof(Details), new { id = res.RunId });
         }
 
+        [HasPermission("FixedAssets.Depreciation.View")]
         public async Task<IActionResult> Details(int id)
         {
+            if (!await CanAccessRunAsync(id)) return Forbid();
             var run = await _depreciationService.GetDepreciationRunByIdAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (run == null) return NotFound();
 
@@ -94,8 +137,10 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Depreciation.Approve")]
         public async Task<IActionResult> Approve(int id)
         {
+            if (!await CanAccessRunAsync(id)) return Forbid();
             var res = await _depreciationService.ApproveDepreciationRunAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
             else TempData["SuccessMessage"] = res.Message;
@@ -105,8 +150,10 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Depreciation.Reverse")]
         public async Task<IActionResult> Reverse(int id, DateTime? reversalDate)
         {
+            if (!await CanAccessRunAsync(id)) return Forbid();
             var date = reversalDate ?? DateTime.Today;
             var res = await _depreciationService.ReverseDepreciationRunAsync(id, date, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
@@ -115,8 +162,10 @@ namespace ERP.Web.Controllers
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        [HasPermission("FixedAssets.Depreciation.View")]
         public async Task<IActionResult> Print(int id)
         {
+            if (!await CanAccessRunAsync(id)) return Forbid();
             var run = await _depreciationService.GetDepreciationRunByIdAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (run == null) return NotFound();
 
@@ -124,6 +173,23 @@ namespace ERP.Web.Controllers
             ViewBag.Company = company;
 
             return View(run);
+        }
+
+        private async Task<bool> CanAccessRunAsync(int runId)
+        {
+            var run = await _context.AssetDepreciationRuns.AsNoTracking()
+                .Where(r => r.Id == runId)
+                .Select(r => new { r.CompanyId, r.BranchId })
+                .FirstOrDefaultAsync();
+            if (run == null) return true; // Let action return NotFound()
+            if (!_currentUser.HasAllBranches)
+            {
+                if (_currentUser.CompanyId > 0 && run.CompanyId != _currentUser.CompanyId)
+                    return false;
+                if (!run.BranchId.HasValue || !_currentUser.CanAccessBranch(run.BranchId.Value))
+                    return false;
+            }
+            return true;
         }
 
         private async Task PopulateFilterDropDownsAsync()

@@ -102,7 +102,7 @@ namespace ERP.Infrastructure.Services
                     .AsNoTracking()
                     .Include(c => c.CustomerCategory)
                     .Include(c => c.Branch)
-                    .Where(c => c.Id == id)
+                    .Where(c => c.Id == id && (_currentUserContext == null || _currentUserContext.HasAllBranches || c.BranchId == _currentUserContext.BranchId))
                     .Select(c => new LookupResultDto
                     {
                         Id = c.Id,
@@ -126,7 +126,7 @@ namespace ERP.Infrastructure.Services
                     .AsNoTracking()
                     .Include(v => v.VendorCategory)
                     .Include(v => v.Branch)
-                    .Where(v => v.Id == id)
+                    .Where(v => v.Id == id && (_currentUserContext == null || _currentUserContext.HasAllBranches || v.BranchId == _currentUserContext.BranchId))
                     .Select(v => new LookupResultDto
                     {
                         Id = v.Id,

@@ -14,88 +14,226 @@
     var custDict = customers.ToDictionary(c => (int)c.Id, c => $"{c.Code} - {c.LocalizedName}");
     var vendDict = vendors.ToDictionary(v => (int)v.Id, v => $"{v.Code} - {v.LocalizedName}");
     var cashDict = cashAccounts.ToDictionary(ca => (int)ca.Id, ca => $"{ca.Code} - {ca.LocalizedName}");
+
+    var list = Model?.ToList() ?? new List<ERP.Application.DTOs.TransactionTypeDto>();
+    int totalCount = list.Count;
+    int activeCount = list.Count(x => x.IsActive);
+    int autoPostCount = list.Count(x => x.AutoPost);
+    int cashAllowedCount = list.Count(x => x.IsCashAllowed);
 }
 
-<div class="container-fluid px-4 py-3">
-    <!-- Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bold mb-0 text-dark">
-                <i class="fa-solid fa-sliders text-primary me-2"></i> تهيئة أنواع الحركات والمستندات (Transaction Types)
-            </h4>
-            <span class="text-muted small">إدارة وتكوين أنواع حركات المبيعات، المشتريات، المخازن، والتحويلات بدون كود صلب.</span>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createTypeModal">
-                <i class="fa-solid fa-plus me-1"></i> إضافة نوع حركة جديد
-            </button>
-            <a asp-controller="DocumentAdjustments" asp-action="Index" class="btn btn-outline-success btn-sm">
-                <i class="fa-solid fa-calculator me-1"></i> المصاريف والخصومات
-            </a>
-            <a asp-action="Permissions" class="btn btn-outline-primary btn-sm">
-                <i class="fa-solid fa-user-shield me-1"></i> مصفوفة صلاحيات المستخدمين
-            </a>
-            <a asp-controller="Documents" asp-action="Index" class="btn btn-outline-secondary btn-sm">
-                <i class="fa-solid fa-file-invoice me-1"></i> المستندات والفواتير
-            </a>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+<style>
+    .tt-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        background: var(--md-surface);
+        border: 1px solid var(--md-border);
+        border-radius: var(--md-radius);
+        padding: 0.35rem 0.5rem;
+        margin-bottom: 0.4rem;
+    }
+    .tt-tab {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--md-slate);
+        padding: 0.28rem 0.75rem;
+        border-radius: 4px;
+        text-decoration: none;
+        border: 1px solid transparent;
+        transition: background-color 0.12s, color 0.12s;
+    }
+    .tt-tab:hover {
+        background-color: #f1f5f9;
+        color: var(--md-ink);
+    }
+    .tt-tab.active {
+        background-color: var(--md-ink);
+        color: #ffffff;
+        border-color: var(--md-ink);
+    }
+
+    /* Clean Enterprise Modal Styling */
+    .tt-modal .modal-dialog {
+        max-width: 960px;
+    }
+    .tt-modal .modal-header {
+        background-color: var(--md-ink);
+        color: #ffffff;
+        border-bottom: 3px solid var(--md-steel);
+        padding: 0.55rem 0.9rem;
+    }
+    .tt-modal .modal-title {
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: #ffffff;
+    }
+    .tt-modal .btn-close {
+        filter: invert(1) grayscale(100%) brightness(200%);
+    }
+    .tt-modal .modal-body {
+        background-color: #f8fafc;
+        padding: 0.7rem 0.85rem;
+    }
+    .tt-modal .tt-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 0.2rem;
+        display: block;
+    }
+    .tt-modal .tt-hint {
+        font-size: 0.68rem;
+        color: var(--md-muted);
+        display: block;
+        margin-top: 0.15rem;
+    }
+    .tt-modal .tt-section {
+        background: #ffffff;
+        border: 1px solid var(--md-border);
+        border-radius: var(--md-radius);
+        overflow: hidden;
+    }
+    .tt-modal .tt-section-head {
+        background: #f1f5f9;
+        border-bottom: 1px solid var(--md-border);
+        padding: 0.35rem 0.65rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--md-ink);
+    }
+    .tt-modal .tt-section-body {
+        padding: 0.55rem 0.65rem;
+    }
+    .tt-modal .tt-flags {
+        background: #ffffff;
+        border: 1px solid var(--md-border);
+        border-radius: var(--md-radius);
+        padding: 0.45rem 0.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.1rem;
+        align-items: center;
+    }
+    .tt-modal .tt-flags .form-check {
+        margin-bottom: 0;
+    }
+    .tt-modal .modal-footer {
+        background: #f1f5f9;
+        border-top: 1px solid var(--md-border);
+        padding: 0.45rem 0.85rem;
+    }
+    .tt-modal .erp-lookup-picker .input-group-sm > .form-control,
+    .tt-modal .erp-lookup-picker .input-group-sm > .btn {
+        font-size: 0.74rem;
+    }
+</style>
+
+<div class="md-workspace">
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-sliders text-info fs-5"></i>
+                    <h4 class="md-header-title">تهيئة أنواع الحركات والمستندات (Transaction Types)</h4>
+                </div>
+                <div class="md-header-sub">إدارة وتكوين أنواع حركات المبيعات، المشتريات، المخازن، والتحويلات والربط المحاسبي الافتراضي</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-steel btn-sm" data-bs-toggle="modal" data-bs-target="#createTypeModal">
+                    <i class="fa-solid fa-plus me-1"></i> إضافة نوع حركة جديد
+                </button>
+                <a asp-controller="DocumentAdjustments" asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-calculator me-1"></i> المصاريف والخصومات
+                </a>
+                <a asp-action="Permissions" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-user-shield me-1"></i> مصفوفة صلاحيات المستخدمين
+                </a>
+                <a asp-controller="Documents" asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-file-invoice me-1"></i> المستندات والفواتير
+                </a>
+            </div>
         </div>
     </div>
 
     @if (TempData["SuccessMessage"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+        <div class="alert alert-success alert-dismissible fade show py-2 small mb-2" role="alert">
             <i class="fa-solid fa-check-circle me-1"></i> @TempData["SuccessMessage"]
             <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
     @if (TempData["ErrorMessage"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show py-2 small mb-2" role="alert">
             <i class="fa-solid fa-circle-exclamation me-1"></i> @TempData["ErrorMessage"]
             <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
 
+    <!-- KPI Strip -->
+    <div class="md-kpi-strip">
+        <div class="md-kpi kpi-navy">
+            <div>
+                <div class="md-kpi-label">إجمالي الأنواع</div>
+                <div class="md-kpi-val md-num">@totalCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-layer-group"></i></div>
+        </div>
+        <div class="md-kpi kpi-green">
+            <div>
+                <div class="md-kpi-label">الأنواع النشطة</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-green);">@activeCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
+        </div>
+        <div class="md-kpi kpi-amber">
+            <div>
+                <div class="md-kpi-label">ترحيل فوري تلقائي</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-amber);">@autoPostCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-bolt"></i></div>
+        </div>
+        <div class="md-kpi kpi-steel">
+            <div>
+                <div class="md-kpi-label">مسموح نقدي</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-steel);">@cashAllowedCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
+        </div>
+    </div>
+
     <!-- Module Filter Tabs -->
-    <ul class="nav nav-pills mb-3 border-bottom pb-2">
-        <li class="nav-item">
-            <a class="nav-link py-1 px-3 @(!selectedModule.HasValue ? "active" : "")" asp-action="Index">الكل</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link py-1 px-3 @(selectedModule == TransactionModule.Sales ? "active" : "")" asp-action="Index" asp-route-module="Sales">المبيعات</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link py-1 px-3 @(selectedModule == TransactionModule.Purchase ? "active" : "")" asp-action="Index" asp-route-module="Purchase">المشتريات</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link py-1 px-3 @(selectedModule == TransactionModule.Inventory ? "active" : "")" asp-action="Index" asp-route-module="Inventory">المخازن</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link py-1 px-3 @(selectedModule == TransactionModule.Transfer ? "active" : "")" asp-action="Index" asp-route-module="Transfer">التحويلات</a>
-        </li>
-    </ul>
+    <div class="tt-tabs">
+        <a class="tt-tab @(!selectedModule.HasValue ? "active" : "")" asp-action="Index">الكل</a>
+        <a class="tt-tab @(selectedModule == TransactionModule.Sales ? "active" : "")" asp-action="Index" asp-route-module="Sales">المبيعات</a>
+        <a class="tt-tab @(selectedModule == TransactionModule.Purchase ? "active" : "")" asp-action="Index" asp-route-module="Purchase">المشتريات</a>
+        <a class="tt-tab @(selectedModule == TransactionModule.Inventory ? "active" : "")" asp-action="Index" asp-route-module="Inventory">المخازن</a>
+        <a class="tt-tab @(selectedModule == TransactionModule.Transfer ? "active" : "")" asp-action="Index" asp-route-module="Transfer">التحويلات</a>
+    </div>
 
     <!-- Types Table -->
-    <div class="card shadow-sm border-0">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover table-striped align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-dark small">
-                        <tr>
-                            <th style="width: 110px;">الكود</th>
-                            <th>اسم الحركة</th>
-                            <th>الموديول</th>
-                            <th>الأثر المخزني</th>
-                            <th>الأثر المحاسبي</th>
-                            <th class="text-center">نقدي؟</th>
-                            <th class="text-center">آجل؟</th>
-                            <th class="text-center">ترحيل فوري؟</th>
-                            <th class="text-center">ملاحظات البنود</th>
-                            <th>البادئة</th>
-                            <th class="text-center">الحالة</th>
-                            <th style="width: 80px;" class="text-center">إجراءات</th>
-                        </tr>
-                    </thead>
+    <div class="md-panel">
+        <div class="table-responsive">
+            <table class="table md-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 105px;">الكود</th>
+                        <th>اسم الحركة</th>
+                        <th style="width: 85px;">الموديول</th>
+                        <th style="width: 120px;">الأثر المخزني</th>
+                        <th>الأثر المحاسبي</th>
+                        <th class="text-center" style="width: 55px;">نقدي؟</th>
+                        <th class="text-center" style="width: 55px;">آجل؟</th>
+                        <th class="text-center" style="width: 75px;">ترحيل فوري؟</th>
+                        <th class="text-center" style="width: 80px;">ملاحظات البنود</th>
+                        <th style="width: 75px;">البادئة</th>
+                        <th class="text-center" style="width: 65px;">الحالة</th>
+                        <th style="width: 65px;" class="text-center">إجراءات</th>
+                    </tr>
+                </thead>
                     <tbody>
                         @foreach (var t in Model)
                         {
@@ -216,35 +354,34 @@
             </div>
         </div>
     </div>
-</div>
 
 <!-- Edit Modals for Transaction Types (rendered outside table for valid HTML form structure) -->
 @foreach (var t in Model)
 {
-    <div class="modal fade" id="editModal_@t.Id" tabindex="-1" aria-hidden="true" data-bs-focus="false">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal fade tt-modal" id="editModal_@t.Id" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
             <div class="modal-content border-0 shadow">
                 <form asp-action="Edit" method="post">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="Id" value="@t.Id" />
-                    <div class="modal-header bg-light py-2">
-                        <h6 class="modal-title fw-bold text-dark">
-                            <i class="fa-solid fa-sliders text-primary me-2"></i> تعديل نوع الحركة: @t.Code
+                    <div class="modal-header">
+                        <h6 class="modal-title">
+                            <i class="fa-solid fa-sliders text-info me-2"></i> تعديل نوع الحركة: <span class="font-monospace">@t.Code</span>
                         </h6>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class="modal-body p-3">
+                    <div class="modal-body">
                         <div class="row g-2">
-                            <div class="col-md-6 mb-2">
-                                <label class="form-label small fw-bold">الاسم العربي <span class="text-danger">*</span></label>
+                            <div class="col-md-6">
+                                <label class="tt-label">الاسم العربي <span class="text-danger">*</span></label>
                                 <input type="text" name="NameAr" value="@t.NameAr" class="form-control form-control-sm" required />
                             </div>
-                            <div class="col-md-6 mb-2">
-                                <label class="form-label small fw-bold">الاسم اللاتيني</label>
+                            <div class="col-md-6">
+                                <label class="tt-label">الاسم اللاتيني</label>
                                 <input type="text" name="NameEn" value="@t.NameEn" class="form-control form-control-sm" />
                             </div>
-                            <div class="col-md-4 mb-2">
-                                <label class="form-label small fw-bold">الموديول</label>
+                            <div class="col-md-4">
+                                <label class="tt-label">الموديول</label>
                                 <select name="Module" class="form-select form-select-sm">
                                     <option value="1" selected="@(t.Module == TransactionModule.Sales ? "selected" : null)">مبيعات (Sales)</option>
                                     <option value="2" selected="@(t.Module == TransactionModule.Purchase ? "selected" : null)">مشتريات (Purchase)</option>
@@ -252,8 +389,8 @@
                                     <option value="4" selected="@(t.Module == TransactionModule.Transfer ? "selected" : null)">تحويلات (Transfer)</option>
                                 </select>
                             </div>
-                            <div class="col-md-4 mb-2">
-                                <label class="form-label small fw-bold">أثر المخزون</label>
+                            <div class="col-md-4">
+                                <label class="tt-label">أثر المخزون</label>
                                 <select name="InventoryEffect" class="form-select form-select-sm">
                                     <option value="@((int)InventoryEffect.None)" selected="@(t.InventoryEffect == InventoryEffect.None ? "selected" : null)">لا أثر مخزني (None)</option>
                                     <option value="@((int)InventoryEffect.IssueStock)" selected="@(t.InventoryEffect == InventoryEffect.IssueStock ? "selected" : null)">صرف من المخزون (Issue Stock)</option>
@@ -261,8 +398,8 @@
                                     <option value="@((int)InventoryEffect.ReserveStock)" selected="@(t.InventoryEffect == InventoryEffect.ReserveStock ? "selected" : null)">حجز مخزون (Reserve Stock)</option>
                                 </select>
                             </div>
-                            <div class="col-md-4 mb-2">
-                                <label class="form-label small fw-bold">الأثر المحاسبي</label>
+                            <div class="col-md-4">
+                                <label class="tt-label">الأثر المحاسبي</label>
                                 <select name="AccountingEffect" class="form-select form-select-sm">
                                     <option value="0" selected="@(t.AccountingEffect == AccountingEffect.None ? "selected" : null)">لا قيد محاسبي (None)</option>
                                     <option value="1" selected="@(t.AccountingEffect == AccountingEffect.FullInvoiceAndCOGS ? "selected" : null)">قيد تام (Full Invoice + COGS)</option>
@@ -270,8 +407,8 @@
                                     <option value="3" selected="@(t.AccountingEffect == AccountingEffect.InvoiceARAPOnly ? "selected" : null)">حسابات عملاء/موردين فقط</option>
                                 </select>
                             </div>
-                            <div class="col-md-4 mb-2">
-                                <label class="form-label small fw-bold">طبيعة المستند الأساسية</label>
+                            <div class="col-md-4">
+                                <label class="tt-label">طبيعة المستند الأساسية</label>
                                 <select name="BaseNature" class="form-select form-select-sm">
                                     <option value="1" selected="@(t.BaseNature == DocumentBaseNature.Invoice ? "selected" : null)">فاتورة (Invoice)</option>
                                     <option value="2" selected="@(t.BaseNature == DocumentBaseNature.Return ? "selected" : null)">مردودات (Return)</option>
@@ -282,12 +419,12 @@
                                     <option value="7" selected="@(t.BaseNature == DocumentBaseNature.Transfer ? "selected" : null)">تحويل (Transfer)</option>
                                 </select>
                             </div>
-                            <div class="col-md-4 mb-2">
-                                <label class="form-label small fw-bold">بادئة الترقيم التلقائي</label>
+                            <div class="col-md-4">
+                                <label class="tt-label">بادئة الترقيم التلقائي</label>
                                 <input type="text" name="CodeSequencePrefix" value="@t.CodeSequencePrefix" class="form-control form-control-sm font-monospace" />
                             </div>
-                            <div class="col-md-4 mb-2">
-                                <label class="form-label small fw-bold">المستودع الافتراضي</label>
+                            <div class="col-md-4">
+                                <label class="tt-label">المستودع الافتراضي</label>
                                 <div class="erp-lookup-picker"
                                      data-type="warehouse"
                                      data-input-name="DefaultWarehouseId"
@@ -297,167 +434,169 @@
                                 </div>
                             </div>
                             <!-- Accounting Accounts Configuration -->
-                            <div class="col-12 mt-2">
-                                <div class="card bg-white border p-2 shadow-none">
-                                    <div class="fw-bold small text-primary mb-2">
-                                        <i class="fa-solid fa-book-journal-whills me-1"></i> الربط المحاسبي الافتراضي (شجرة الحسابات)
+                            <div class="col-12">
+                                <div class="tt-section">
+                                    <div class="tt-section-head">
+                                        <i class="fa-solid fa-book-journal-whills text-primary me-1"></i> الربط المحاسبي الافتراضي (شجرة الحسابات)
                                     </div>
-                                    <div class="row g-2">
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold mb-1">الحساب المدين الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultDebitAccountId"
-                                                 data-value="@t.DefaultDebitAccountId"
-                                                 data-text="@(t.DefaultDebitAccountId.HasValue && glDict.TryGetValue(t.DefaultDebitAccountId.Value, out var dTxt) ? dTxt : t.DefaultDebitAccountName)"
-                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                    <div class="tt-section-body">
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <label class="tt-label">الحساب المدين الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultDebitAccountId"
+                                                     data-value="@t.DefaultDebitAccountId"
+                                                     data-text="@(t.DefaultDebitAccountId.HasValue && glDict.TryGetValue(t.DefaultDebitAccountId.Value, out var dTxt) ? dTxt : t.DefaultDebitAccountName)"
+                                                     data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                     data-extra-filters='{"transactionalOnly":"true"}'>
+                                                </div>
+                                                <span class="tt-hint">(حـ/ المشتريات / المخزون)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(حـ/ المشتريات / المخزون)</span>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold mb-1">الحساب الدائن الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultCreditAccountId"
-                                                 data-value="@t.DefaultCreditAccountId"
-                                                 data-text="@(t.DefaultCreditAccountId.HasValue && glDict.TryGetValue(t.DefaultCreditAccountId.Value, out var crTxt) ? crTxt : t.DefaultCreditAccountName)"
-                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            <div class="col-md-6">
+                                                <label class="tt-label">الحساب الدائن الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultCreditAccountId"
+                                                     data-value="@t.DefaultCreditAccountId"
+                                                     data-text="@(t.DefaultCreditAccountId.HasValue && glDict.TryGetValue(t.DefaultCreditAccountId.Value, out var crTxt) ? crTxt : t.DefaultCreditAccountName)"
+                                                     data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                     data-extra-filters='{"transactionalOnly":"true"}'>
+                                                </div>
+                                                <span class="tt-hint">(حـ/ إيرادات المبيعات)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(حـ/ إيرادات المبيعات)</span>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold mb-1">حساب الضريبة الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultTaxAccountId"
-                                                 data-value="@t.DefaultTaxAccountId"
-                                                 data-text="@(t.DefaultTaxAccountId.HasValue && glDict.TryGetValue(t.DefaultTaxAccountId.Value, out var txTxt) ? txTxt : t.DefaultTaxAccountName)"
-                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            <div class="col-md-6">
+                                                <label class="tt-label">حساب الضريبة الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultTaxAccountId"
+                                                     data-value="@t.DefaultTaxAccountId"
+                                                     data-text="@(t.DefaultTaxAccountId.HasValue && glDict.TryGetValue(t.DefaultTaxAccountId.Value, out var txTxt) ? txTxt : t.DefaultTaxAccountName)"
+                                                     data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                     data-extra-filters='{"transactionalOnly":"true"}'>
+                                                </div>
+                                                <span class="tt-hint">(حـ/ ضريبة القيمة المضافة)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(حـ/ ضريبة القيمة المضافة)</span>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold mb-1">حساب الخصم الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultDiscountAccountId"
-                                                 data-value="@t.DefaultDiscountAccountId"
-                                                 data-text="@(t.DefaultDiscountAccountId.HasValue && glDict.TryGetValue(t.DefaultDiscountAccountId.Value, out var dsTxt) ? dsTxt : t.DefaultDiscountAccountName)"
-                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            <div class="col-md-6">
+                                                <label class="tt-label">حساب الخصم الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultDiscountAccountId"
+                                                     data-value="@t.DefaultDiscountAccountId"
+                                                     data-text="@(t.DefaultDiscountAccountId.HasValue && glDict.TryGetValue(t.DefaultDiscountAccountId.Value, out var dsTxt) ? dsTxt : t.DefaultDiscountAccountName)"
+                                                     data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                     data-extra-filters='{"transactionalOnly":"true"}'>
+                                                </div>
+                                                <span class="tt-hint">(حـ/ الخصم المسموح به / المكتسب)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(حـ/ الخصم المسموح به / المكتسب)</span>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold mb-1">حساب تكلفة المبيعات الافتراضي (COGS)</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultCogsAccountId"
-                                                 data-value="@t.DefaultCogsAccountId"
-                                                 data-text="@(t.DefaultCogsAccountId.HasValue && glDict.TryGetValue(t.DefaultCogsAccountId.Value, out var cogsTxt) ? cogsTxt : t.DefaultCogsAccountName)"
-                                                 data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
-                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            <div class="col-md-6">
+                                                <label class="tt-label">حساب تكلفة المبيعات الافتراضي (COGS)</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultCogsAccountId"
+                                                     data-value="@t.DefaultCogsAccountId"
+                                                     data-text="@(t.DefaultCogsAccountId.HasValue && glDict.TryGetValue(t.DefaultCogsAccountId.Value, out var cogsTxt) ? cogsTxt : t.DefaultCogsAccountName)"
+                                                     data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
+                                                     data-extra-filters='{"transactionalOnly":"true"}'>
+                                                </div>
+                                                <span class="tt-hint">(حـ/ تكلفة البضاعة المباعة للترحيل الآلي للقيود)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(حـ/ تكلفة البضاعة المباعة للترحيل الآلي للقيود)</span>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold mb-1">حساب المخزون الافتراضي (Inventory)</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultInventoryAccountId"
-                                                 data-value="@t.DefaultInventoryAccountId"
-                                                 data-text="@(t.DefaultInventoryAccountId.HasValue && glDict.TryGetValue(t.DefaultInventoryAccountId.Value, out var invTxt) ? invTxt : t.DefaultInventoryAccountName)"
-                                                 data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
-                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            <div class="col-md-6">
+                                                <label class="tt-label">حساب المخزون الافتراضي (Inventory)</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultInventoryAccountId"
+                                                     data-value="@t.DefaultInventoryAccountId"
+                                                     data-text="@(t.DefaultInventoryAccountId.HasValue && glDict.TryGetValue(t.DefaultInventoryAccountId.Value, out var invTxt) ? invTxt : t.DefaultInventoryAccountName)"
+                                                     data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
+                                                     data-extra-filters='{"transactionalOnly":"true"}'>
+                                                </div>
+                                                <span class="tt-hint">(حـ/ بضاعة بالمستودع للطرف الدائن في قيد التكلفة)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(حـ/ بضاعة بالمستودع للطرف الدائن في قيد التكلفة)</span>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             <!-- Default Parties & Cash/Bank Configuration -->
-                            <div class="col-12 mt-2">
-                                <div class="card bg-white border p-2 shadow-none">
-                                    <div class="fw-bold small text-primary mb-2">
-                                        <i class="fa-solid fa-users-gear me-1"></i> الأطراف الافتراضية وحساب النقدية (Default Parties & Cash/Bank)
+                            <div class="col-12">
+                                <div class="tt-section">
+                                    <div class="tt-section-head">
+                                        <i class="fa-solid fa-users-gear text-primary me-1"></i> الأطراف الافتراضية وحساب النقدية (Default Parties & Cash/Bank)
                                     </div>
-                                    <div class="row g-2">
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold mb-1">العميل الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="customer"
-                                                 data-input-name="DefaultCustomerId"
-                                                 data-value="@t.DefaultCustomerId"
-                                                 data-text="@(t.DefaultCustomerId.HasValue && custDict.TryGetValue(t.DefaultCustomerId.Value, out var cTxt) ? cTxt : t.DefaultCustomerName)"
-                                                 data-placeholder="-- اختياري (تحديد يدوي) --">
+                                    <div class="tt-section-body">
+                                        <div class="row g-2">
+                                            <div class="col-md-4">
+                                                <label class="tt-label">العميل الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="customer"
+                                                     data-input-name="DefaultCustomerId"
+                                                     data-value="@t.DefaultCustomerId"
+                                                     data-text="@(t.DefaultCustomerId.HasValue && custDict.TryGetValue(t.DefaultCustomerId.Value, out var cTxt) ? cTxt : t.DefaultCustomerName)"
+                                                     data-placeholder="-- اختياري (تحديد يدوي) --">
+                                                </div>
+                                                <span class="tt-hint">(لحركات المبيعات - يعين تلقائياً عند فتح الفاتورة)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(لحركات المبيعات - يعين تلقائياً عند فتح الفاتورة)</span>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold mb-1">المورد الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="vendor"
-                                                 data-input-name="DefaultVendorId"
-                                                 data-value="@t.DefaultVendorId"
-                                                 data-text="@(t.DefaultVendorId.HasValue && vendDict.TryGetValue(t.DefaultVendorId.Value, out var vTxt) ? vTxt : t.DefaultVendorName)"
-                                                 data-placeholder="-- اختياري (تحديد يدوي) --">
+                                            <div class="col-md-4">
+                                                <label class="tt-label">المورد الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="vendor"
+                                                     data-input-name="DefaultVendorId"
+                                                     data-value="@t.DefaultVendorId"
+                                                     data-text="@(t.DefaultVendorId.HasValue && vendDict.TryGetValue(t.DefaultVendorId.Value, out var vTxt) ? vTxt : t.DefaultVendorName)"
+                                                     data-placeholder="-- اختياري (تحديد يدوي) --">
+                                                </div>
+                                                <span class="tt-hint">(لحركات المشتريات - يعين تلقائياً عند فتح الفاتورة)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(لحركات المشتريات - يعين تلقائياً عند فتح الفاتورة)</span>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold mb-1">حساب الخزينة / البنك الافتراضي</label>
-                                            <div class="erp-lookup-picker"
-                                                 data-type="account"
-                                                 data-input-name="DefaultCashBankAccountId"
-                                                 data-value="@t.DefaultCashBankAccountId"
-                                                 data-text="@(t.DefaultCashBankAccountId.HasValue && cashDict.TryGetValue(t.DefaultCashBankAccountId.Value, out var caTxt) ? caTxt : (t.DefaultCashBankAccountId.HasValue && glDict.TryGetValue(t.DefaultCashBankAccountId.Value, out var caGlTxt) ? caGlTxt : t.DefaultCashBankAccountName))"
-                                                 data-placeholder="-- اختياري (الافتراضي للفرع) --"
-                                                 data-extra-filters='{"transactionalOnly":"true","accountCategory":"Assets"}'>
+                                            <div class="col-md-4">
+                                                <label class="tt-label">حساب الخزينة / البنك الافتراضي</label>
+                                                <div class="erp-lookup-picker"
+                                                     data-type="account"
+                                                     data-input-name="DefaultCashBankAccountId"
+                                                     data-value="@t.DefaultCashBankAccountId"
+                                                     data-text="@(t.DefaultCashBankAccountId.HasValue && cashDict.TryGetValue(t.DefaultCashBankAccountId.Value, out var caTxt) ? caTxt : (t.DefaultCashBankAccountId.HasValue && glDict.TryGetValue(t.DefaultCashBankAccountId.Value, out var caGlTxt) ? caGlTxt : t.DefaultCashBankAccountName))"
+                                                     data-placeholder="-- اختياري (الافتراضي للفرع) --"
+                                                     data-extra-filters='{"transactionalOnly":"true","accountCategory":"Assets"}'>
+                                                </div>
+                                                <span class="tt-hint">(يعين تلقائياً عند اختيار السداد النقدي)</span>
                                             </div>
-                                            <span class="text-muted" style="font-size: 0.7rem;">(يعين تلقائياً عند اختيار السداد النقدي)</span>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-12 mt-2">
-                                <div class="card bg-light border p-2">
-                                    <div class="d-flex flex-wrap gap-4">
-                                        <div class="form-check">
-                                            <input type="hidden" name="IsCashAllowed" value="false" />
-                                            <input class="form-check-input" type="checkbox" name="IsCashAllowed" value="true" id="editCash_@t.Id" @(t.IsCashAllowed ? "checked" : "") />
-                                            <label class="form-check-label small fw-semibold" for="editCash_@t.Id">مسموح نقدي (Cash)</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="hidden" name="IsCreditAllowed" value="false" />
-                                            <input class="form-check-input" type="checkbox" name="IsCreditAllowed" value="true" id="editCredit_@t.Id" @(t.IsCreditAllowed ? "checked" : "") />
-                                            <label class="form-check-label small fw-semibold" for="editCredit_@t.Id">مسموح آجل (Credit)</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="hidden" name="AutoPost" value="false" />
-                                            <input class="form-check-input" type="checkbox" name="AutoPost" value="true" id="editAutoPost_@t.Id" @(t.AutoPost ? "checked" : "") />
-                                            <label class="form-check-label small fw-semibold text-warning" for="editAutoPost_@t.Id">ترحيل فوري تلقائي</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="hidden" name="ShowLineNotes" value="false" />
-                                            <input class="form-check-input" type="checkbox" name="ShowLineNotes" value="true" id="editLineNotes_@t.Id" @(t.ShowLineNotes ? "checked" : "") />
-                                            <label class="form-check-label small fw-semibold text-info" for="editLineNotes_@t.Id"><i class="fa-solid fa-comment-dots me-1"></i>ملاحظات البنود</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="hidden" name="IsActive" value="false" />
-                                            <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="editActive_@t.Id" @(t.IsActive ? "checked" : "") />
-                                            <label class="form-check-label small fw-semibold text-success" for="editActive_@t.Id">نشط (Active)</label>
-                                        </div>
+                            <div class="col-12">
+                                <div class="tt-flags">
+                                    <div class="form-check">
+                                        <input type="hidden" name="IsCashAllowed" value="false" />
+                                        <input class="form-check-input" type="checkbox" name="IsCashAllowed" value="true" id="editCash_@t.Id" @(t.IsCashAllowed ? "checked" : "") />
+                                        <label class="form-check-label small fw-semibold" for="editCash_@t.Id">مسموح نقدي (Cash)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input type="hidden" name="IsCreditAllowed" value="false" />
+                                        <input class="form-check-input" type="checkbox" name="IsCreditAllowed" value="true" id="editCredit_@t.Id" @(t.IsCreditAllowed ? "checked" : "") />
+                                        <label class="form-check-label small fw-semibold" for="editCredit_@t.Id">مسموح آجل (Credit)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input type="hidden" name="AutoPost" value="false" />
+                                        <input class="form-check-input" type="checkbox" name="AutoPost" value="true" id="editAutoPost_@t.Id" @(t.AutoPost ? "checked" : "") />
+                                        <label class="form-check-label small fw-semibold text-warning" for="editAutoPost_@t.Id">ترحيل فوري تلقائي</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input type="hidden" name="ShowLineNotes" value="false" />
+                                        <input class="form-check-input" type="checkbox" name="ShowLineNotes" value="true" id="editLineNotes_@t.Id" @(t.ShowLineNotes ? "checked" : "") />
+                                        <label class="form-check-label small fw-semibold text-info" for="editLineNotes_@t.Id"><i class="fa-solid fa-comment-dots me-1"></i>ملاحظات البنود</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input type="hidden" name="IsActive" value="false" />
+                                        <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="editActive_@t.Id" @(t.IsActive ? "checked" : "") />
+                                        <label class="form-check-label small fw-semibold text-success" for="editActive_@t.Id">نشط (Active)</label>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="modal-footer py-1 bg-light">
-                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
-                        <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-save me-1"></i> حفظ التعديلات</button>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                        <button type="submit" class="btn btn-steel btn-sm px-3"><i class="fa-solid fa-save me-1"></i> حفظ التعديلات</button>
                     </div>
                 </form>
             </div>
@@ -466,33 +605,33 @@
 }
 
 <!-- Create New Transaction Type Modal -->
-<div class="modal fade" id="createTypeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+<div class="modal fade tt-modal" id="createTypeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <form asp-action="Create" method="post">
                 @Html.AntiForgeryToken()
-                <div class="modal-header bg-light py-2">
-                    <h6 class="modal-title fw-bold text-dark">
-                        <i class="fa-solid fa-plus text-primary me-2"></i> إضافة نوع حركة ومستند جديد
+                <div class="modal-header">
+                    <h6 class="modal-title">
+                        <i class="fa-solid fa-plus text-info me-2"></i> إضافة نوع حركة ومستند جديد
                     </h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-3">
+                <div class="modal-body">
                     <div class="row g-2">
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">كود الحركة الفريد <span class="text-danger">*</span></label>
+                        <div class="col-md-4">
+                            <label class="tt-label">كود الحركة الفريد <span class="text-danger">*</span></label>
                             <input type="text" name="Code" class="form-control form-control-sm font-monospace text-uppercase" placeholder="مثال: SI_POS" required maxlength="50" />
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">الاسم العربي <span class="text-danger">*</span></label>
+                        <div class="col-md-4">
+                            <label class="tt-label">الاسم العربي <span class="text-danger">*</span></label>
                             <input type="text" name="NameAr" class="form-control form-control-sm" placeholder="فاتورة نقاط البيع" required maxlength="100" />
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">الاسم اللاتيني</label>
+                        <div class="col-md-4">
+                            <label class="tt-label">الاسم اللاتيني</label>
                             <input type="text" name="NameEn" class="form-control form-control-sm" placeholder="POS Sales Invoice" maxlength="100" />
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">الموديول <span class="text-danger">*</span></label>
+                        <div class="col-md-4">
+                            <label class="tt-label">الموديول <span class="text-danger">*</span></label>
                             <select name="Module" class="form-select form-select-sm" required>
                                 <option value="1">مبيعات (Sales)</option>
                                 <option value="2">مشتريات (Purchase)</option>
@@ -500,8 +639,8 @@
                                 <option value="4">تحويلات (Transfer)</option>
                             </select>
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">أثر المخزون <span class="text-danger">*</span></label>
+                        <div class="col-md-4">
+                            <label class="tt-label">أثر المخزون <span class="text-danger">*</span></label>
                             <select name="InventoryEffect" class="form-select form-select-sm" required>
                                 <option value="@((int)InventoryEffect.None)">لا أثر مخزني (None)</option>
                                 <option value="@((int)InventoryEffect.IssueStock)" selected>صرف من المخزون (Issue Stock)</option>
@@ -509,8 +648,8 @@
                                 <option value="@((int)InventoryEffect.ReserveStock)">حجز مخزون (Reserve Stock)</option>
                             </select>
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">الأثر المحاسبي <span class="text-danger">*</span></label>
+                        <div class="col-md-4">
+                            <label class="tt-label">الأثر المحاسبي <span class="text-danger">*</span></label>
                             <select name="AccountingEffect" class="form-select form-select-sm" required>
                                 <option value="0">لا قيد محاسبي (None)</option>
                                 <option value="1" selected>قيد تام (Full Invoice + COGS)</option>
@@ -518,8 +657,8 @@
                                 <option value="3">حسابات عملاء/موردين فقط</option>
                             </select>
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">طبيعة المستند الأساسية</label>
+                        <div class="col-md-4">
+                            <label class="tt-label">طبيعة المستند الأساسية</label>
                             <select name="BaseNature" class="form-select form-select-sm">
                                 <option value="1" selected>فاتورة (Invoice)</option>
                                 <option value="2">مردودات (Return)</option>
@@ -530,12 +669,12 @@
                                 <option value="7">تحويل (Transfer)</option>
                             </select>
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">بادئة الترقيم</label>
+                        <div class="col-md-4">
+                            <label class="tt-label">بادئة الترقيم</label>
                             <input type="text" name="CodeSequencePrefix" class="form-control form-control-sm font-monospace" placeholder="POS-" value="POS-" />
                         </div>
-                        <div class="col-md-4 mb-2">
-                            <label class="form-label small fw-bold">المستودع الافتراضي</label>
+                        <div class="col-md-4">
+                            <label class="tt-label">المستودع الافتراضي</label>
                             <div class="erp-lookup-picker"
                                  data-type="warehouse"
                                  data-input-name="DefaultWarehouseId"
@@ -543,149 +682,151 @@
                             </div>
                         </div>
                         <!-- Accounting Accounts Configuration -->
-                        <div class="col-12 mt-2">
-                            <div class="card bg-white border p-2 shadow-none">
-                                <div class="fw-bold small text-primary mb-2">
-                                    <i class="fa-solid fa-book-journal-whills me-1"></i> الربط المحاسبي الافتراضي (شجرة الحسابات)
+                        <div class="col-12">
+                            <div class="tt-section">
+                                <div class="tt-section-head">
+                                    <i class="fa-solid fa-book-journal-whills text-primary me-1"></i> الربط المحاسبي الافتراضي (شجرة الحسابات)
                                 </div>
-                                <div class="row g-2">
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold mb-1">الحساب المدين الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultDebitAccountId"
-                                             data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                             data-extra-filters='{"transactionalOnly":"true"}'>
+                                <div class="tt-section-body">
+                                    <div class="row g-2">
+                                        <div class="col-md-6">
+                                            <label class="tt-label">الحساب المدين الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultDebitAccountId"
+                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            </div>
+                                            <span class="tt-hint">(حـ/ المشتريات / المخزون)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(حـ/ المشتريات / المخزون)</span>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold mb-1">الحساب الدائن الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultCreditAccountId"
-                                             data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                             data-extra-filters='{"transactionalOnly":"true"}'>
+                                        <div class="col-md-6">
+                                            <label class="tt-label">الحساب الدائن الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultCreditAccountId"
+                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            </div>
+                                            <span class="tt-hint">(حـ/ إيرادات المبيعات)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(حـ/ إيرادات المبيعات)</span>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold mb-1">حساب الضريبة الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultTaxAccountId"
-                                             data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                             data-extra-filters='{"transactionalOnly":"true"}'>
+                                        <div class="col-md-6">
+                                            <label class="tt-label">حساب الضريبة الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultTaxAccountId"
+                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            </div>
+                                            <span class="tt-hint">(حـ/ ضريبة القيمة المضافة)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(حـ/ ضريبة القيمة المضافة)</span>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold mb-1">حساب الخصم الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultDiscountAccountId"
-                                             data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
-                                             data-extra-filters='{"transactionalOnly":"true"}'>
+                                        <div class="col-md-6">
+                                            <label class="tt-label">حساب الخصم الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultDiscountAccountId"
+                                                 data-placeholder="-- اختياري (تلقائي) - ابحث برقم أو اسم الحساب --"
+                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            </div>
+                                            <span class="tt-hint">(حـ/ الخصم المسموح به / المكتسب)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(حـ/ الخصم المسموح به / المكتسب)</span>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold mb-1">حساب تكلفة المبيعات الافتراضي (COGS)</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultCogsAccountId"
-                                             data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
-                                             data-extra-filters='{"transactionalOnly":"true"}'>
+                                        <div class="col-md-6">
+                                            <label class="tt-label">حساب تكلفة المبيعات الافتراضي (COGS)</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultCogsAccountId"
+                                                 data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
+                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            </div>
+                                            <span class="tt-hint">(حـ/ تكلفة البضاعة المباعة للترحيل الآلي للقيود)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(حـ/ تكلفة البضاعة المباعة للترحيل الآلي للقيود)</span>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold mb-1">حساب المخزون الافتراضي (Inventory)</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultInventoryAccountId"
-                                             data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
-                                             data-extra-filters='{"transactionalOnly":"true"}'>
+                                        <div class="col-md-6">
+                                            <label class="tt-label">حساب المخزون الافتراضي (Inventory)</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultInventoryAccountId"
+                                                 data-placeholder="-- اختياري - ابحث برقم أو اسم الحساب --"
+                                                 data-extra-filters='{"transactionalOnly":"true"}'>
+                                            </div>
+                                            <span class="tt-hint">(حـ/ بضاعة بالمستودع للطرف الدائن في قيد التكلفة)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(حـ/ بضاعة بالمستودع للطرف الدائن في قيد التكلفة)</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
                         <!-- Default Parties & Cash/Bank Configuration -->
-                        <div class="col-12 mt-2">
-                            <div class="card bg-white border p-2 shadow-none">
-                                <div class="fw-bold small text-primary mb-2">
-                                    <i class="fa-solid fa-users-gear me-1"></i> الأطراف الافتراضية وحساب النقدية (Default Parties & Cash/Bank)
+                        <div class="col-12">
+                            <div class="tt-section">
+                                <div class="tt-section-head">
+                                    <i class="fa-solid fa-users-gear text-primary me-1"></i> الأطراف الافتراضية وحساب النقدية (Default Parties & Cash/Bank)
                                 </div>
-                                <div class="row g-2">
-                                    <div class="col-md-4">
-                                        <label class="form-label small fw-bold mb-1">العميل الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="customer"
-                                             data-input-name="DefaultCustomerId"
-                                             data-placeholder="-- اختياري (تحديد يدوي) --">
+                                <div class="tt-section-body">
+                                    <div class="row g-2">
+                                        <div class="col-md-4">
+                                            <label class="tt-label">العميل الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="customer"
+                                                 data-input-name="DefaultCustomerId"
+                                                 data-placeholder="-- اختياري (تحديد يدوي) --">
+                                            </div>
+                                            <span class="tt-hint">(لحركات المبيعات - يعين تلقائياً عند فتح الفاتورة)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(لحركات المبيعات - يعين تلقائياً عند فتح الفاتورة)</span>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small fw-bold mb-1">المورد الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="vendor"
-                                             data-input-name="DefaultVendorId"
-                                             data-placeholder="-- اختياري (تحديد يدوي) --">
+                                        <div class="col-md-4">
+                                            <label class="tt-label">المورد الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="vendor"
+                                                 data-input-name="DefaultVendorId"
+                                                 data-placeholder="-- اختياري (تحديد يدوي) --">
+                                            </div>
+                                            <span class="tt-hint">(لحركات المشتريات - يعين تلقائياً عند فتح الفاتورة)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(لحركات المشتريات - يعين تلقائياً عند فتح الفاتورة)</span>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small fw-bold mb-1">حساب الخزينة / البنك الافتراضي</label>
-                                        <div class="erp-lookup-picker"
-                                             data-type="account"
-                                             data-input-name="DefaultCashBankAccountId"
-                                             data-placeholder="-- اختياري (الافتراضي للفرع) --"
-                                             data-extra-filters='{"transactionalOnly":"true","accountCategory":"Assets"}'>
+                                        <div class="col-md-4">
+                                            <label class="tt-label">حساب الخزينة / البنك الافتراضي</label>
+                                            <div class="erp-lookup-picker"
+                                                 data-type="account"
+                                                 data-input-name="DefaultCashBankAccountId"
+                                                 data-placeholder="-- اختياري (الافتراضي للفرع) --"
+                                                 data-extra-filters='{"transactionalOnly":"true","accountCategory":"Assets"}'>
+                                            </div>
+                                            <span class="tt-hint">(يعين تلقائياً عند اختيار السداد النقدي)</span>
                                         </div>
-                                        <span class="text-muted" style="font-size: 0.7rem;">(يعين تلقائياً عند اختيار السداد النقدي)</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-12 mt-2">
-                            <div class="card bg-light border p-2">
-                                <div class="d-flex flex-wrap gap-4">
-                                    <div class="form-check">
-                                        <input type="hidden" name="IsCashAllowed" value="false" />
-                                        <input class="form-check-input" type="checkbox" name="IsCashAllowed" value="true" id="createCash" checked />
-                                        <label class="form-check-label small fw-semibold" for="createCash">مسموح نقدي (Cash)</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input type="hidden" name="IsCreditAllowed" value="false" />
-                                        <input class="form-check-input" type="checkbox" name="IsCreditAllowed" value="true" id="createCredit" />
-                                        <label class="form-check-label small fw-semibold" for="createCredit">مسموح آجل (Credit)</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input type="hidden" name="AutoPost" value="false" />
-                                        <input class="form-check-input" type="checkbox" name="AutoPost" value="true" id="createAutoPost" />
-                                        <label class="form-check-label small fw-semibold text-warning" for="createAutoPost">ترحيل فوري تلقائي</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input type="hidden" name="ShowLineNotes" value="false" />
-                                        <input class="form-check-input" type="checkbox" name="ShowLineNotes" value="true" id="createLineNotes" checked />
-                                        <label class="form-check-label small fw-semibold text-info" for="createLineNotes"><i class="fa-solid fa-comment-dots me-1"></i>ملاحظات البنود</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input type="hidden" name="IsActive" value="false" />
-                                        <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="createActive" checked />
-                                        <label class="form-check-label small fw-semibold text-success" for="createActive">نشط (Active)</label>
-                                    </div>
+                        <div class="col-12">
+                            <div class="tt-flags">
+                                <div class="form-check">
+                                    <input type="hidden" name="IsCashAllowed" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="IsCashAllowed" value="true" id="createCash" checked />
+                                    <label class="form-check-label small fw-semibold" for="createCash">مسموح نقدي (Cash)</label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="IsCreditAllowed" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="IsCreditAllowed" value="true" id="createCredit" />
+                                    <label class="form-check-label small fw-semibold" for="createCredit">مسموح آجل (Credit)</label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="AutoPost" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="AutoPost" value="true" id="createAutoPost" />
+                                    <label class="form-check-label small fw-semibold text-warning" for="createAutoPost">ترحيل فوري تلقائي</label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="ShowLineNotes" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="ShowLineNotes" value="true" id="createLineNotes" checked />
+                                    <label class="form-check-label small fw-semibold text-info" for="createLineNotes"><i class="fa-solid fa-comment-dots me-1"></i>ملاحظات البنود</label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="IsActive" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="createActive" checked />
+                                    <label class="form-check-label small fw-semibold text-success" for="createActive">نشط (Active)</label>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer py-1 bg-light">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> إضافة النوع الآن</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-steel btn-sm px-3"><i class="fa-solid fa-plus me-1"></i> إضافة النوع الآن</button>
                 </div>
             </form>
         </div>

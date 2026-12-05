@@ -141,6 +141,9 @@ namespace ERP.Infrastructure.Services
                 .Include(t => t.JournalEntry)
                 .AsQueryable();
 
+            if (filter.BranchId.HasValue && filter.BranchId.Value > 0)
+                query = query.Where(t => t.Asset != null && t.Asset.BranchId == filter.BranchId.Value);
+
             if (filter.SpecificAssetId.HasValue && filter.SpecificAssetId.Value > 0)
                 query = query.Where(t => t.AssetId == filter.SpecificAssetId.Value);
 

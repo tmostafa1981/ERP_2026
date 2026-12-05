@@ -7,6 +7,7 @@ using ERP.Application.Interfaces;
 using ERP.Domain.Entities;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -32,6 +33,7 @@ namespace ERP.Web.Controllers
         }
 
         #region 1. Cost Inquiry & Valuation (استعلام متوسط التكلفة وتقييم المخزون)
+        [HasPermission("Inventory.StockBalances.View,Inventory.ReportsCatalog.View,Inventory.Items.View")]
         public async Task<IActionResult> Index(int? branchId, int? warehouseId, int? itemId, string? search)
         {
             await PopulateLookupsAsync(branchId, warehouseId);
@@ -94,6 +96,7 @@ namespace ERP.Web.Controllers
         #endregion
 
         #region 2. Cost History Movement Log (سجل تاريخ حركات التكلفة)
+        [HasPermission("Inventory.StockBalances.View,Inventory.ReportsCatalog.View,Inventory.Items.View")]
         public async Task<IActionResult> CostHistory(int? itemId, int? warehouseId, int? branchId, DateTime? fromDate, DateTime? toDate)
         {
             await PopulateLookupsAsync(branchId, warehouseId);
@@ -164,6 +167,7 @@ namespace ERP.Web.Controllers
         #endregion
 
         #region 3. Cost Adjustment Audit Trail (سجل تسويات التكلفة والقيود)
+        [HasPermission("Inventory.StockBalances.View,Inventory.ReportsCatalog.View,Inventory.Items.View")]
         public async Task<IActionResult> AdjustmentAuditTrail(string? batchNumber, int? sourceDocId, int? branchId, DateTime? fromDate, DateTime? toDate)
         {
             await PopulateLookupsAsync(branchId, null);
@@ -242,6 +246,7 @@ namespace ERP.Web.Controllers
         #endregion
 
         #region 4. Sales Profitability & COGS Report (تقرير ربحية المبيعات وتكلفة البضاعة المباعة)
+        [HasPermission("Inventory.StockBalances.View,Inventory.ReportsCatalog.View,Inventory.Items.View")]
         public async Task<IActionResult> Profitability(DateTime? fromDate, DateTime? toDate, int? branchId, int? customerId, int? itemId)
         {
             await PopulateLookupsAsync(branchId, null);
@@ -337,10 +342,22 @@ namespace ERP.Web.Controllers
         #region 5. Recalculate AJAX Action (إعادة الاحتساب اليدوي)
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Inventory.Items.Edit,Inventory.StockTransfer.Approve")]
         public async Task<IActionResult> Recalculate(int purchaseInvoiceId)
         {
             if (purchaseInvoiceId <= 0)
                 return Json(new { success = false, message = "رقم فاتورة الشراء غير صالح." });
+
+            if (!_currentUser.HasAllBranches)
+            {
+                var docBranchId = await _context.DocumentHeaders.IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(d => d.Id == purchaseInvoiceId)
+                    .Select(d => (int?)d.BranchId)
+                    .FirstOrDefaultAsync();
+                if (!docBranchId.HasValue || !_currentUser.CanAccessBranch(docBranchId.Value))
+                    return Json(new { success = false, message = "ليس لديك صلاحية على فرع هذه الفاتورة." });
+            }
 
             var res = await _costingService.RecalculateCostsAfterPurchaseModificationAsync(purchaseInvoiceId, _currentUser.UserId ?? "admin");
             return Json(new
@@ -353,6 +370,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Inventory.Items.Edit,Inventory.StockTransfer.Approve")]
         public async Task<IActionResult> RecalculateItem(int itemId, int warehouseId, int branchId)
         {
             if (itemId <= 0 || warehouseId <= 0 || branchId <= 0)
@@ -376,6 +394,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Inventory.Items.Edit,Inventory.StockTransfer.Approve")]
         public async Task<IActionResult> RecalculateAll(int? fiscalYearId, int? branchId)
         {
             if (!_currentUser.HasAllBranches)
@@ -386,7 +405,7 @@ namespace ERP.Web.Controllers
                     if (!hasBranch)
                         return Json(new { success = false, message = "ليس لديك صلاحية على هذا الفرع." });
                 }
-                else if (!branchId.HasValue)
+                else if (!branchId.HasValue || branchId.Value <= 0)
                 {
                     branchId = _currentUser.BranchId;
                 }

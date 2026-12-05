@@ -45,18 +45,20 @@
             return;
         }
 
+        const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const frag = document.createDocumentFragment();
         filtered.forEach((r, idx) => {
             const tr = document.createElement('tr');
             const itemCell = showItemColInModal
-                ? `<td class="small"><span class="font-monospace text-primary fw-semibold">${r.itemCode || ''}</span> - ${r.itemName || ''}</td>`
+                ? `<td class="small"><span class="font-monospace text-primary fw-semibold">${escHtml(r.itemCode)}</span> - ${escHtml(r.itemName)}</td>`
                 : '';
+            const safeSerial = escHtml(r.serial);
             tr.innerHTML = `
                 <td class="text-center text-muted small">${idx + 1}</td>
                 ${itemCell}
-                <td class="font-monospace fw-bold" dir="ltr">${r.serial || ''}</td>
+                <td class="font-monospace fw-bold" dir="ltr">${safeSerial}</td>
                 <td class="text-center">
-                    <button type="button" class="btn btn-sm btn-link text-secondary p-0 btn-copy-one-serial" data-serial="${r.serial || ''}" title="نسخ السيريال">
+                    <button type="button" class="btn btn-sm btn-link text-secondary p-0 btn-copy-one-serial" data-serial="${safeSerial}" title="نسخ السيريال">
                         <i class="fa-regular fa-copy"></i>
                     </button>
                 </td>`;

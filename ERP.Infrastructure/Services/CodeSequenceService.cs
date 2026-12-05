@@ -23,6 +23,7 @@ namespace ERP.Infrastructure.Services
 
         public static readonly IReadOnlyDictionary<string, string> DefaultPrefixes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            { "Branch",           "B"    },
             { "Governorate",      "GOV"  },
             { "City",             "CITY" },
             { "Currency",         "CUR"  },
@@ -261,13 +262,15 @@ namespace ERP.Infrastructure.Services
         {
             string prefix = await ResolvePrefixAsync(entityName, branchId);
 
+            int defaultPadding = string.Equals(entityName, "Branch", StringComparison.OrdinalIgnoreCase) ? 3 : 6;
+
             var newSeq = new CodeSequence
             {
                 EntityName      = entityName,
                 BranchId        = branchId,
                 Prefix          = prefix,
                 LastNumber      = 0,
-                PaddingLength   = 6,
+                PaddingLength   = defaultPadding,
                 IsAuto          = true,
                 IsManualAllowed = true,
                 CreatedAt       = DateTime.UtcNow
@@ -296,6 +299,10 @@ namespace ERP.Infrastructure.Services
             var prefix = seq.Prefix;
             List<string> codes = entityName.ToLowerInvariant() switch
             {
+                "branch" => await _context.Branches.AsNoTracking()
+                    .Where(x => x.Code.StartsWith(prefix) || x.BranchCode.StartsWith(prefix))
+                    .Select(x => !string.IsNullOrWhiteSpace(x.BranchCode) && x.BranchCode.StartsWith(prefix) ? x.BranchCode : x.Code)
+                    .ToListAsync(),
                 "item" => await _context.Items.AsNoTracking().Where(x => x.Code.StartsWith(prefix)).OrderByDescending(x => x.Id).Select(x => x.Code).Take(100).ToListAsync(),
                 "customer" => branchId.HasValue && branchId.Value > 0
                     ? await _context.Customers.AsNoTracking().Where(x => x.BranchId == branchId.Value && x.Code.StartsWith(prefix)).OrderByDescending(x => x.Id).Select(x => x.Code).Take(100).ToListAsync()
@@ -351,6 +358,7 @@ namespace ERP.Infrastructure.Services
             var normalized = code.Trim();
             return entityName.ToLowerInvariant() switch
             {
+                "branch" => await _context.Branches.AnyAsync(x => x.Code == normalized || x.BranchCode == normalized),
                 "item" => await _context.Items.AnyAsync(x => x.Code == normalized),
                 "customer" => branchId.HasValue && branchId.Value > 0
                     ? await _context.Customers.AnyAsync(x => x.BranchId == branchId.Value && x.Code == normalized)

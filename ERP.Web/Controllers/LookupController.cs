@@ -419,8 +419,8 @@ namespace ERP.Web.Controllers
                 .Take(PageSize)
                 .ToListAsync();
 
-            int effectiveBranchId = (branchId.HasValue && branchId.Value > 0) 
-                ? branchId.Value 
+            int effectiveBranchId = (branchId.HasValue && branchId.Value > 0 && _currentUser.CanAccessBranch(branchId.Value))
+                ? branchId.Value
                 : (_currentUser.BranchId > 0 ? _currentUser.BranchId : 1);
 
             Dictionary<int, decimal> stockBalances = new();
@@ -700,7 +700,7 @@ namespace ERP.Web.Controllers
             page = Math.Max(1, page);
             var query = _context.Companies.AsNoTracking().Where(c => c.IsActive);
 
-            if (!_currentUser.CanAccessCompany(_currentUser.CompanyId) && !_currentUser.HasAllBranches)
+            if (!_currentUser.HasAllBranches)
             {
                 query = query.Where(c => c.Id == _currentUser.CompanyId);
             }

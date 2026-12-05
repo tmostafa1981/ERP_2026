@@ -664,5 +664,143 @@ namespace ERP.Tests.Unit
             Assert.IsType<InvalidOperationException>(failures[0]);
             Assert.Contains("SN-RACE-001", failures[0]!.Message);
         }
+
+        [Fact]
+        public async Task RepurchaseSoldSerial_AllowsPurchaseAndPreservesFullMovementHistory()
+        {
+            var db = CreateDbContext(nameof(RepurchaseSoldSerial_AllowsPurchaseAndPreservesFullMovementHistory));
+            await SeedBaseDataAsync(db);
+            var service = new SerialNumberService(db);
+
+            // 1. Initial purchase in Branch 1, Warehouse 1
+            await service.RegisterReceivedSerialsAsync(
+                documentId: 1001, docType: "PINV", itemId: 10, warehouseId: 1, branchId: 1,
+                serialNumbers: new[] { "SN-REBUY-001" }, partyId: 1, partyName: "المورد الأول", docNumber: "PO-1001");
+
+            // While still Available in stock, cannot be repurchased
+            var valWhileAvailable = await service.ValidateSerialForReceiveAsync(10, "SN-REBUY-001");
+            Assert.False(valWhileAvailable.IsValid);
+
+            // 2. Sell the serial
+            await service.MarkSerialsAsIssuedAsync(
+                documentId: 1002, docType: "SINV", itemId: 10, warehouseId: 1, branchId: 1,
+                serialNumbers: new[] { "SN-REBUY-001" }, partyId: 50, partyName: "العميل الأول", docNumber: "SI-1002", warrantyMonths: 12);
+
+            // 3. Now that it is Sold, ValidateSerialForReceiveAsync must allow repurchasing
+            var valAfterSale = await service.ValidateSerialForReceiveAsync(10, "SN-REBUY-001");
+            Assert.True(valAfterSale.IsValid);
+            Assert.True(valAfterSale.SerialId.HasValue);
+
+            // 4. Repurchase the same serial for the same item into Branch 2, Warehouse 2
+            await service.RegisterReceivedSerialsAsync(
+                documentId: 1003, docType: "PINV", itemId: 10, warehouseId: 2, branchId: 2,
+                serialNumbers: new[] { "SN-REBUY-001" }, partyId: 2, partyName: "المورد الثاني", docNumber: "PO-1003");
+
+            var serial = await db.ItemSerialNumbers.FirstAsync(s => s.ItemId == 10 && s.SerialNumber == "SN-REBUY-001");
+            Assert.Equal(ItemSerialStatus.Available, serial.Status);
+            Assert.Equal(2, serial.BranchId);
+            Assert.Equal(2, serial.WarehouseId);
+            Assert.Equal(1003, serial.SourceDocId);
+            Assert.Equal("PINV", serial.SourceDocType);
+            Assert.Null(serial.OutDocId);
+            Assert.Null(serial.OutDocType);
+            Assert.Null(serial.OutDate);
+            Assert.Null(serial.WarrantyMonths);
+            Assert.Equal("Vendor", serial.CurrentPartyType);
+            Assert.Equal("المورد الثاني", serial.CurrentPartyName);
+
+            var movements = await db.ItemSerialMovements
+                .Where(m => m.ItemSerialNumberId == serial.Id)
+                .OrderBy(m => m.Id)
+                .ToListAsync();
+            Assert.Equal(3, movements.Count);
+            Assert.Equal(SerialMovementType.PurchaseReceipt, movements[0].MovementType);
+            Assert.Equal(SerialMovementType.SalesDelivery, movements[1].MovementType);
+            Assert.Equal(SerialMovementType.PurchaseReceipt, movements[2].MovementType);
+            Assert.Equal(ItemSerialStatus.Sold, movements[2].PreviousStatus);
+            Assert.Equal(ItemSerialStatus.Available, movements[2].NewStatus);
+
+            // 5. Can be sold again from Branch 2, Warehouse 2
+            await service.MarkSerialsAsIssuedAsync(
+                documentId: 1004, docType: "SINV", itemId: 10, warehouseId: 2, branchId: 2,
+                serialNumbers: new[] { "SN-REBUY-001" }, partyId: 60, partyName: "العميل الثاني", docNumber: "SI-1004");
+
+            var resold = await db.ItemSerialNumbers.FirstAsync(s => s.Id == serial.Id);
+            Assert.Equal(ItemSerialStatus.Sold, resold.Status);
+            Assert.Equal(1004, resold.OutDocId);
+        }
+
+        [Fact]
+        public async Task RevertRepurchasedSerial_RestoresPriorSoldStateWithoutDeletingHistory()
+        {
+            var db = CreateDbContext(nameof(RevertRepurchasedSerial_RestoresPriorSoldStateWithoutDeletingHistory));
+            await SeedBaseDataAsync(db);
+            var service = new SerialNumberService(db);
+
+            // 1. Purchase -> 2. Sell -> 3. Repurchase
+            await service.RegisterReceivedSerialsAsync(
+                documentId: 2001, docType: "PINV", itemId: 10, warehouseId: 1, branchId: 1,
+                serialNumbers: new[] { "SN-REV-REBUY-001" }, partyId: 1, partyName: "المورد الأول", docNumber: "PO-2001");
+
+            await service.MarkSerialsAsIssuedAsync(
+                documentId: 2002, docType: "SINV", itemId: 10, warehouseId: 1, branchId: 1,
+                serialNumbers: new[] { "SN-REV-REBUY-001" }, partyId: 50, partyName: "العميل الأول", docNumber: "SI-2002");
+
+            await service.RegisterReceivedSerialsAsync(
+                documentId: 2003, docType: "PINV", itemId: 10, warehouseId: 2, branchId: 2,
+                serialNumbers: new[] { "SN-REV-REBUY-001" }, partyId: 2, partyName: "المورد الثاني", docNumber: "PO-2003");
+
+            // 4. Revert the repurchase document (2003)
+            await service.RevertReceivedSerialsAsync(2003, "PINV");
+
+            var serial = await db.ItemSerialNumbers.FirstOrDefaultAsync(s => s.ItemId == 10 && s.SerialNumber == "SN-REV-REBUY-001");
+            Assert.NotNull(serial);
+            Assert.Equal(ItemSerialStatus.Sold, serial!.Status);
+            Assert.Equal(2001, serial.SourceDocId);
+            Assert.Equal(2002, serial.OutDocId);
+            Assert.Equal("SINV", serial.OutDocType);
+            Assert.Equal(1, serial.BranchId);
+            Assert.Equal(1, serial.WarehouseId);
+            Assert.Equal("Customer", serial.CurrentPartyType);
+            Assert.Equal("العميل الأول", serial.CurrentPartyName);
+
+            var remainingMovements = await db.ItemSerialMovements
+                .Where(m => m.ItemSerialNumberId == serial.Id)
+                .ToListAsync();
+            Assert.Equal(2, remainingMovements.Count);
+            Assert.DoesNotContain(remainingMovements, m => m.DocumentHeaderId == 2003);
+        }
+
+        [Fact]
+        public async Task ValidateBatchForReceive_AllowsSoldSerialAndRejectsAvailableSerial()
+        {
+            var db = CreateDbContext(nameof(ValidateBatchForReceive_AllowsSoldSerialAndRejectsAvailableSerial));
+            await SeedBaseDataAsync(db);
+            var service = new SerialNumberService(db);
+
+            await service.RegisterReceivedSerialsAsync(
+                documentId: 3001, docType: "PINV", itemId: 10, warehouseId: 1, branchId: 1,
+                serialNumbers: new[] { "SN-BATCH-AVAIL", "SN-BATCH-SOLD" });
+
+            await service.MarkSerialsAsIssuedAsync(
+                documentId: 3002, docType: "SINV", itemId: 10, warehouseId: 1, branchId: 1,
+                serialNumbers: new[] { "SN-BATCH-SOLD" });
+
+            var batchRes = await service.ValidateBatchForReceiveAsync(new SerialBatchValidationRequestDto
+            {
+                ItemId = 10,
+                BranchId = 1,
+                IsSalesReturn = false,
+                RawSerials = new List<string> { "SN-BATCH-AVAIL", "SN-BATCH-SOLD", "SN-BATCH-NEW" }
+            });
+
+            Assert.Equal(3, batchRes.TotalCount);
+            Assert.Equal(2, batchRes.ValidCount);
+            Assert.Equal(1, batchRes.ExistingCount);
+
+            Assert.False(batchRes.Results.First(r => r.SerialNumber == "SN-BATCH-AVAIL").IsValid);
+            Assert.True(batchRes.Results.First(r => r.SerialNumber == "SN-BATCH-SOLD").IsValid);
+            Assert.True(batchRes.Results.First(r => r.SerialNumber == "SN-BATCH-NEW").IsValid);
+        }
     }
 }

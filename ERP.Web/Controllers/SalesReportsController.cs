@@ -157,6 +157,8 @@ namespace ERP.Web.Controllers
             var query = _context.Customers.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive);
             if (branchId.HasValue && branchId.Value > 0)
             {
+                if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId.Value))
+                    return Forbid();
                 query = query.Where(c => c.BranchId == branchId.Value);
             }
             else if (!_currentUser.HasAllBranches)

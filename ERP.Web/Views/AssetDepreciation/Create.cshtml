@@ -221,10 +221,12 @@
                 previewResult.value = null;
 
                 try {
+                    const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
                     const response = await fetch('@Url.Action("Preview")', {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/json'
+                            'Content-Type': 'application/json',
+                            ...(tokenInput ? { 'RequestVerificationToken': tokenInput.value } : {})
                         },
                         body: JSON.stringify({
                             runDate: filter.value.runDate,

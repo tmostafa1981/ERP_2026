@@ -210,11 +210,14 @@ namespace ERP.Web.Controllers
 
         #region AJAX Cascading Lookups
         [HttpGet]
+        [HasPermission("Reports.GeneralReports.View,Reports.AccountStatement.View,Reports.CustomerStatement.View,Reports.VendorStatement.View,Reports.TrialBalance.View,Reports.GeneralLedger.View,MasterData.Customers.View")]
         public async Task<IActionResult> GetCustomersByBranch(int? branchId)
         {
             var query = _context.Customers.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive);
             if (branchId.HasValue && branchId.Value > 0)
             {
+                if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId.Value))
+                    return Forbid();
                 query = query.Where(c => c.BranchId == branchId.Value);
             }
             else if (!_currentUser.HasAllBranches)
@@ -227,6 +230,10 @@ namespace ERP.Web.Controllers
                 {
                     query = query.Where(c => allowedBranchIds.Contains(c.BranchId));
                 }
+                else
+                {
+                    query = query.Where(c => c.BranchId == _currentUser.BranchId);
+                }
             }
 
             var list = await query
@@ -238,11 +245,14 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Reports.GeneralReports.View,Reports.AccountStatement.View,Reports.CustomerStatement.View,Reports.VendorStatement.View,Reports.TrialBalance.View,Reports.GeneralLedger.View,MasterData.Vendors.View")]
         public async Task<IActionResult> GetVendorsByBranch(int? branchId)
         {
             var query = _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => v.IsActive);
             if (branchId.HasValue && branchId.Value > 0)
             {
+                if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId.Value))
+                    return Forbid();
                 query = query.Where(v => v.BranchId == branchId.Value);
             }
             else if (!_currentUser.HasAllBranches)
@@ -254,6 +264,10 @@ namespace ERP.Web.Controllers
                 if (allowedBranchIds.Any())
                 {
                     query = query.Where(v => allowedBranchIds.Contains(v.BranchId));
+                }
+                else
+                {
+                    query = query.Where(v => v.BranchId == _currentUser.BranchId);
                 }
             }
 
@@ -904,7 +918,7 @@ namespace ERP.Web.Controllers
                 ViewBag.ChequesForHistory = chqList;
                 int targetChqId = chequeId ?? chqList.FirstOrDefault()?.Id ?? 0;
                 vm.ChequeId = targetChqId;
-                if (targetChqId > 0)
+                if (targetChqId > 0 && await query.AnyAsync(c => c.Id == targetChqId))
                 {
                     vm.HistoryRows = await _context.ChequeHistories
                         .IgnoreQueryFilters()

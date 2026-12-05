@@ -279,7 +279,9 @@ namespace ERP.Infrastructure.Services
                     {
                         bool isSameEditedDoc = request.ExcludeDocumentId.HasValue &&
                                                dbSerial.SourceDocId == request.ExcludeDocumentId.Value;
-                        if (!isSameEditedDoc)
+                        bool canRepurchase = dbSerial.Status == ItemSerialStatus.Sold ||
+                                             dbSerial.Status == ItemSerialStatus.Issued;
+                        if (!isSameEditedDoc && !canRepurchase)
                         {
                             response.Results.Add(new SerialBatchValidationItemDto
                             {
@@ -288,7 +290,7 @@ namespace ERP.Infrastructure.Services
                                 StatusKey = "AlreadyExists",
                                 StatusTextAr = "موجود مسبقًا",
                                 StatusTextEn = "Already exists",
-                                ErrorMessage = $"رقم السيريال ({sn}) مسجل مسبقاً لهذا الصنف في النظام (حالته: {GetStatusNameAr(dbSerial.Status)}).",
+                                ErrorMessage = $"رقم السيريال ({sn}) مسجل مسبقاً لهذا الصنف في النظام (حالته: {GetStatusNameAr(dbSerial.Status)}). لا يمكن إعادة شرائه إلا بعد بيعه أو صرفه.",
                                 IsValid = false
                             });
                             continue;
@@ -412,14 +414,23 @@ namespace ERP.Infrastructure.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.ItemId == itemId && s.SerialNumber == trimmedSerial);
 
-            // User Rule: The combination (ItemId + SerialNumber) must always be unique.
-            // The same Serial Number cannot be purchased twice for the same item.
+            // Business Rule: A serial number for the same item can be purchased again
+            // ONLY if it has already been sold/issued (no longer in stock).
             if (existing != null)
             {
+                if (existing.Status == ItemSerialStatus.Sold || existing.Status == ItemSerialStatus.Issued)
+                {
+                    return new SerialValidationResultDto
+                    {
+                        IsValid = true,
+                        SerialId = existing.Id
+                    };
+                }
+
                 return new SerialValidationResultDto
                 {
                     IsValid = false,
-                    Message = $"رقم السيريال ({trimmedSerial}) مسجل مسبقاً لهذا الصنف في النظام (حالته: {GetStatusNameAr(existing.Status)}). لا يمكن تكرار شراء نفس السيريال لنفس الصنف."
+                    Message = $"رقم السيريال ({trimmedSerial}) مسجل مسبقاً لهذا الصنف في النظام (حالته: {GetStatusNameAr(existing.Status)}). لا يمكن تكرار شراء نفس السيريال لنفس الصنف إلا بعد بيعه أو صرفه."
                 };
             }
 
@@ -459,71 +470,120 @@ namespace ERP.Infrastructure.Services
             await _serialLock.WaitAsync();
             try
             {
-                // Check uniqueness across system
-                var existing = await _context.ItemSerialNumbers
-                    .IgnoreQueryFilters()
-                    .AsNoTracking()
-                    .Where(s => s.ItemId == itemId && list.Contains(s.SerialNumber))
-                    .Select(s => s.SerialNumber)
-                    .ToListAsync();
-
-                if (existing.Any())
+                // Detach any stale tracked entities for these serials to avoid conflicts
+                var trackedEntries = _context.ChangeTracker.Entries<ItemSerialNumber>()
+                    .Where(e => e.Entity.ItemId == itemId && list.Contains(e.Entity.SerialNumber))
+                    .ToList();
+                foreach (var entry in trackedEntries)
                 {
-                    throw new InvalidOperationException($"أرقام السيريال التالية مسجلة مسبقاً في النظام لهذا الصنف ولا يمكن شراؤها مجدداً: {string.Join(", ", existing)}");
+                    entry.State = EntityState.Detached;
                 }
 
-                var newSerials = new List<ItemSerialNumber>();
+                // Check existing serials for this item
+                var existingRecords = await _context.ItemSerialNumbers
+                    .IgnoreQueryFilters()
+                    .Where(s => s.ItemId == itemId && list.Contains(s.SerialNumber))
+                    .ToListAsync();
+
+                var blocked = existingRecords
+                    .Where(s => s.Status != ItemSerialStatus.Sold && s.Status != ItemSerialStatus.Issued)
+                    .Select(s => s.SerialNumber)
+                    .ToList();
+
+                if (blocked.Any())
+                {
+                    throw new InvalidOperationException($"أرقام السيريال التالية مسجلة مسبقاً في النظام لهذا الصنف ولم يتم بيعها أو صرفها بعد ولا يمكن شراؤها مجدداً: {string.Join(", ", blocked)}");
+                }
+
+                var existingBySerial = existingRecords.ToDictionary(s => s.SerialNumber, StringComparer.Ordinal);
+                var affectedSerials = new List<ItemSerialNumber>();
+                var movementPlans = new List<(ItemSerialNumber Record, ItemSerialStatus PrevStatus, int? FromBranchId, int? FromWarehouseId, string Notes)>();
                 var now = DateTime.UtcNow;
 
                 foreach (var sn in list)
                 {
-                    var record = new ItemSerialNumber
+                    if (existingBySerial.TryGetValue(sn, out var existing))
                     {
-                        ItemId = itemId,
-                        SerialNumber = sn,
-                        BranchId = branchId,
-                        WarehouseId = warehouseId,
-                        Status = ItemSerialStatus.Available,
-                        InDate = now,
-                        SourceDocType = docType,
-                        SourceDocId = documentId,
-                        CurrentPartyType = "Vendor",
-                        CurrentPartyId = partyId,
-                        CurrentPartyName = partyName,
-                        CreatedAt = now
-                    };
-                    newSerials.Add(record);
-                    _context.ItemSerialNumbers.Add(record);
+                        // Repurchase of a previously sold/issued serial: reactivate back to Available
+                        var prevStatus = existing.Status;
+                        var prevBranchId = existing.BranchId;
+                        var prevWarehouseId = existing.WarehouseId;
+
+                        existing.BranchId = branchId;
+                        existing.WarehouseId = warehouseId;
+                        existing.Status = ItemSerialStatus.Available;
+                        existing.InDate = now;
+                        existing.OutDate = null;
+                        existing.SourceDocType = docType;
+                        existing.SourceDocId = documentId;
+                        existing.OutDocType = null;
+                        existing.OutDocId = null;
+                        existing.CurrentPartyType = "Vendor";
+                        existing.CurrentPartyId = partyId;
+                        existing.CurrentPartyName = partyName;
+                        existing.WarrantyMonths = null;
+                        existing.WarrantyStartDate = null;
+                        existing.WarrantyEndDate = null;
+                        existing.ReservedDocId = null;
+                        existing.ReservedUntil = null;
+                        existing.UpdatedAt = now;
+
+                        affectedSerials.Add(existing);
+                        movementPlans.Add((existing, prevStatus, prevBranchId, prevWarehouseId, $"إعادة شراء واستلام للمستودع {warehouseId}"));
+                    }
+                    else
+                    {
+                        var record = new ItemSerialNumber
+                        {
+                            ItemId = itemId,
+                            SerialNumber = sn,
+                            BranchId = branchId,
+                            WarehouseId = warehouseId,
+                            Status = ItemSerialStatus.Available,
+                            InDate = now,
+                            SourceDocType = docType,
+                            SourceDocId = documentId,
+                            CurrentPartyType = "Vendor",
+                            CurrentPartyId = partyId,
+                            CurrentPartyName = partyName,
+                            CreatedAt = now
+                        };
+                        affectedSerials.Add(record);
+                        _context.ItemSerialNumbers.Add(record);
+                        movementPlans.Add((record, 0, null, null, $"استلام مشتريات للمستودع {warehouseId}"));
+                    }
                 }
 
                 await _context.SaveChangesAsync();
 
                 // Create Movements
-                foreach (var record in newSerials)
+                foreach (var plan in movementPlans)
                 {
                     _context.ItemSerialMovements.Add(new ItemSerialMovement
                     {
-                        ItemSerialNumberId = record.Id,
+                        ItemSerialNumberId = plan.Record.Id,
                         ItemId = itemId,
-                        SerialNumber = record.SerialNumber,
+                        SerialNumber = plan.Record.SerialNumber,
                         MovementType = SerialMovementType.PurchaseReceipt,
+                        FromBranchId = plan.FromBranchId,
+                        FromWarehouseId = plan.FromWarehouseId,
                         ToBranchId = branchId,
                         ToWarehouseId = warehouseId,
-                        PreviousStatus = 0,
+                        PreviousStatus = plan.PrevStatus,
                         NewStatus = ItemSerialStatus.Available,
                         DocumentType = docType,
                         DocumentHeaderId = documentId,
                         DocumentNumber = docNumber,
                         PartyId = partyId,
                         PartyName = partyName,
-                        Notes = $"استلام مشتريات للمستودع {warehouseId}",
+                        Notes = plan.Notes,
                         UserId = userId,
                         MovementDate = now
                     });
                 }
 
-                // Link newly generated ItemSerialNumber IDs to DocumentLineSerials
-                var savedSerials = newSerials.ToDictionary(s => s.SerialNumber, StringComparer.Ordinal);
+                // Link newly generated or reactivated ItemSerialNumber IDs to DocumentLineSerials
+                var savedSerials = affectedSerials.ToDictionary(s => s.SerialNumber, StringComparer.Ordinal);
                 var docLineSerials = await _context.DocumentLineSerials
                     .Include(dls => dls.DocumentLine)
                     .Where(dls => dls.DocumentLine != null &&
@@ -918,10 +978,29 @@ namespace ERP.Infrastructure.Services
 
         public async Task RevertReceivedSerialsAsync(int documentId, string docType)
         {
-            var serials = await _context.ItemSerialNumbers
+            await RevertReceivedSerialsCoreAsync(documentId, docType, null);
+        }
+
+        public async Task RevertSpecificReceivedSerialsAsync(int documentId, string docType, IEnumerable<int> serialIds)
+        {
+            var idSet = serialIds?.Distinct().ToList();
+            if (idSet == null || !idSet.Any()) return;
+            await RevertReceivedSerialsCoreAsync(documentId, docType, idSet);
+        }
+
+        private async Task RevertReceivedSerialsCoreAsync(int documentId, string docType, List<int>? onlySerialIds)
+        {
+            var query = _context.ItemSerialNumbers
                 .IgnoreQueryFilters()
-                .Where(s => s.SourceDocId == documentId && s.SourceDocType == docType)
-                .ToListAsync();
+                .Where(s => s.SourceDocId == documentId && s.SourceDocType == docType);
+
+            if (onlySerialIds != null)
+            {
+                query = query.Where(s => onlySerialIds.Contains(s.Id));
+            }
+
+            var serials = await query.ToListAsync();
+            if (!serials.Any()) return;
 
             var soldOrUsed = serials
                 .Where(s => s.Status != ItemSerialStatus.Available || s.OutDocId.HasValue)
@@ -935,23 +1014,109 @@ namespace ERP.Infrastructure.Services
 
             var serialIds = serials.Select(s => s.Id).ToList();
 
-            // Clear movements for these serials
-            var movements = await _context.ItemSerialMovements
+            var allMovements = await _context.ItemSerialMovements
                 .Where(m => serialIds.Contains(m.ItemSerialNumberId))
+                .OrderBy(m => m.MovementDate)
+                .ThenBy(m => m.Id)
                 .ToListAsync();
-            _context.ItemSerialMovements.RemoveRange(movements);
 
-            // Clear foreign keys in DocumentLineSerials before removal
+            var movementsBySerial = allMovements
+                .GroupBy(m => m.ItemSerialNumberId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
             var docLineSerials = await _context.DocumentLineSerials
+                .Include(dls => dls.DocumentLine)
                 .Where(dls => dls.ItemSerialNumberId.HasValue && serialIds.Contains(dls.ItemSerialNumberId.Value))
                 .ToListAsync();
 
-            foreach (var dls in docLineSerials)
+            var docLineSerialsBySerial = docLineSerials
+                .GroupBy(dls => dls.ItemSerialNumberId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var serialsToDelete = new List<ItemSerialNumber>();
+            var now = DateTime.UtcNow;
+
+            foreach (var s in serials)
             {
-                dls.ItemSerialNumberId = null;
+                movementsBySerial.TryGetValue(s.Id, out var serialMovements);
+                serialMovements ??= new List<ItemSerialMovement>();
+
+                var currentDocMovements = serialMovements
+                    .Where(m => m.DocumentHeaderId == documentId && m.DocumentType == docType)
+                    .ToList();
+                var priorMovements = serialMovements
+                    .Where(m => !(m.DocumentHeaderId == documentId && m.DocumentType == docType))
+                    .ToList();
+
+                if (currentDocMovements.Any())
+                {
+                    _context.ItemSerialMovements.RemoveRange(currentDocMovements);
+                }
+
+                if (!priorMovements.Any())
+                {
+                    // Brand-new serial created by this document: remove completely
+                    if (docLineSerialsBySerial.TryGetValue(s.Id, out var linkedDls))
+                    {
+                        foreach (var dls in linkedDls)
+                        {
+                            dls.ItemSerialNumberId = null;
+                        }
+                    }
+
+                    serialsToDelete.Add(s);
+                }
+                else
+                {
+                    // Repurchased serial: preserve historical record & restore to its prior state
+                    if (docLineSerialsBySerial.TryGetValue(s.Id, out var linkedDls))
+                    {
+                        foreach (var dls in linkedDls.Where(x => x.DocumentLine != null && x.DocumentLine.DocumentHeaderId == documentId))
+                        {
+                            dls.ItemSerialNumberId = null;
+                        }
+                    }
+
+                    var lastPrior = priorMovements.Last();
+                    s.Status = lastPrior.NewStatus;
+                    s.BranchId = lastPrior.ToBranchId ?? lastPrior.FromBranchId ?? s.BranchId;
+                    s.WarehouseId = lastPrior.ToWarehouseId ?? lastPrior.FromWarehouseId ?? s.WarehouseId;
+
+                    if (lastPrior.NewStatus == ItemSerialStatus.Sold || lastPrior.NewStatus == ItemSerialStatus.Issued)
+                    {
+                        s.OutDate = lastPrior.MovementDate;
+                        s.OutDocType = lastPrior.DocumentType;
+                        s.OutDocId = lastPrior.DocumentHeaderId;
+                        s.CurrentPartyType = "Customer";
+                        s.CurrentPartyId = lastPrior.PartyId;
+                        s.CurrentPartyName = lastPrior.PartyName;
+                    }
+                    else
+                    {
+                        s.OutDate = null;
+                        s.OutDocType = null;
+                        s.OutDocId = null;
+                        s.CurrentPartyId = lastPrior.PartyId;
+                        s.CurrentPartyName = lastPrior.PartyName;
+                    }
+
+                    var lastPriorPurchase = priorMovements.LastOrDefault(m => m.MovementType == SerialMovementType.PurchaseReceipt);
+                    if (lastPriorPurchase != null)
+                    {
+                        s.SourceDocId = lastPriorPurchase.DocumentHeaderId;
+                        s.SourceDocType = lastPriorPurchase.DocumentType;
+                        s.InDate = lastPriorPurchase.MovementDate;
+                    }
+
+                    s.UpdatedAt = now;
+                }
             }
 
-            _context.ItemSerialNumbers.RemoveRange(serials);
+            if (serialsToDelete.Any())
+            {
+                _context.ItemSerialNumbers.RemoveRange(serialsToDelete);
+            }
+
             await _context.SaveChangesAsync();
         }
 

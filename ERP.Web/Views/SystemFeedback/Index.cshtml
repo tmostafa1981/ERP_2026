@@ -4,31 +4,8 @@
     ViewData["Title"] = "اختبارات وملاحظات النظام";
 }
 
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
 <style>
-    .kpi-card {
-        border-radius: 10px;
-        border: 1px solid #e2e8f0;
-        background: #fff;
-        padding: 14px 18px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    .kpi-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 6px rgba(0,0,0,0.08);
-    }
-    .kpi-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 20px;
-    }
     .badge-type-bug { background-color: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; }
     .badge-type-feature { background-color: #dbeafe; color: #2563eb; border: 1px solid #93c5fd; }
     .badge-type-inquiry { background-color: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
@@ -48,7 +25,7 @@
     .preview-box {
         max-height: 220px;
         border: 2px dashed #cbd5e1;
-        border-radius: 8px;
+        border-radius: 6px;
         padding: 6px;
         text-align: center;
         background: #f8fafc;
@@ -57,209 +34,190 @@
     .preview-box img {
         max-height: 200px;
         max-width: 100%;
-        border-radius: 6px;
+        border-radius: 4px;
     }
 </style>
 
-<!-- Header -->
-<div class="d-flex flex-wrap align-items-center justify-content-between pb-3 mb-3 border-bottom gap-2">
-    <div>
-        <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark, #1e293b); font-size: 19px;">
-            <i class="fa-solid fa-clipboard-question text-primary me-2"></i> اختبارات وملاحظات النظام والدعم الفني
-        </h4>
-        <span class="text-muted" style="font-size: 13px;">
-            تسجيل ومتابعة اختبارات البرنامج، المشاكل، طلبات التعديل، واستفسارات المستخدمين مع متابعة ردود المبرمج وحالة التنفيذ
-        </span>
-    </div>
-    <div>
-        <button type="button" class="btn btn-primary px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createFeedbackModal">
-            <i class="fa-solid fa-circle-plus me-1"></i> تسجيل طلب / اختبار جديد
-        </button>
-    </div>
-</div>
-
-<!-- Alerts -->
-@if (TempData["SuccessMessage"] != null)
-{
-    <div class="alert alert-success alert-dismissible fade show p-2 mb-3 shadow-sm" role="alert" style="font-size: 13px;">
-        <i class="fa-solid fa-circle-check me-2 text-success"></i> @TempData["SuccessMessage"]
-        <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
-    </div>
-}
-@if (TempData["ErrorMessage"] != null)
-{
-    <div class="alert alert-danger alert-dismissible fade show p-2 mb-3 shadow-sm" role="alert" style="font-size: 13px;">
-        <i class="fa-solid fa-triangle-exclamation me-2 text-danger"></i> @TempData["ErrorMessage"]
-        <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
-    </div>
-}
-
-<!-- KPI Cards -->
-<div class="row g-3 mb-3">
-    <div class="col-6 col-md-4 col-lg">
-        <div class="kpi-card">
+<div class="md-workspace">
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div>
-                <div class="text-muted" style="font-size: 12px;">إجمالي الملاحظات</div>
-                <div class="fw-bold fs-4 text-dark">@Model.TotalCount</div>
-            </div>
-            <div class="kpi-icon bg-light text-secondary">
-                <i class="fa-solid fa-layer-group"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-lg">
-        <div class="kpi-card">
-            <div>
-                <div class="text-muted" style="font-size: 12px;">جديد</div>
-                <div class="fw-bold fs-4 text-dark">@Model.NewCount</div>
-            </div>
-            <div class="kpi-icon bg-secondary bg-opacity-10 text-secondary">
-                <i class="fa-regular fa-bell"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-lg">
-        <div class="kpi-card">
-            <div>
-                <div class="text-muted" style="font-size: 12px;">جاري العمل</div>
-                <div class="fw-bold fs-4 text-info">@Model.InProgressCount</div>
-            </div>
-            <div class="kpi-icon bg-info bg-opacity-10 text-info">
-                <i class="fa-solid fa-gear fa-spin"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-lg">
-        <div class="kpi-card">
-            <div>
-                <div class="text-muted" style="font-size: 12px;">تحت الاختبار</div>
-                <div class="fw-bold fs-4 text-warning">@Model.TestingCount</div>
-            </div>
-            <div class="kpi-icon bg-warning bg-opacity-10 text-warning">
-                <i class="fa-solid fa-vial-circle-check"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-lg">
-        <div class="kpi-card">
-            <div>
-                <div class="text-muted" style="font-size: 12px;">تم الانتهاء</div>
-                <div class="fw-bold fs-4 text-success">@Model.CompletedCount</div>
-            </div>
-            <div class="kpi-icon bg-success bg-opacity-10 text-success">
-                <i class="fa-solid fa-circle-check"></i>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Filters Bar -->
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-body p-3">
-        <form method="get" class="row g-2 align-items-center">
-            <div class="col-md-3">
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-light"><i class="fa-solid fa-magnifying-glass"></i></span>
-                    <input type="text" name="search" class="form-control" placeholder="بحث بالعنوان، الشرح، الكود..." value="@Model.SearchTerm">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-clipboard-question text-info fs-5"></i>
+                    <h4 class="md-header-title">اختبارات وملاحظات النظام والدعم الفني</h4>
                 </div>
+                <div class="md-header-sub">تسجيل ومتابعة اختبارات البرنامج والمشاكل وطلبات التعديل وحالة التنفيذ (@Model.TotalCount)</div>
             </div>
-            <div class="col-6 col-md-2">
-                <select name="type" class="form-select form-select-sm">
-                    <option value="">-- كل أنواع الطلبات --</option>
-                    @foreach (FeedbackType t in Enum.GetValues(typeof(FeedbackType)))
-                    {
-                        <option value="@((int)t)" selected="@(Model.SelectedType == t)">
-                            @(t switch {
-                                FeedbackType.Bug => "مشكلة / خطأ برمجي",
-                                FeedbackType.NewFeature => "طلب جديد / تعديل",
-                                FeedbackType.Inquiry => "استفسار / توضيح",
-                                FeedbackType.SystemTest => "اختبار وتجربة برنامج",
-                                _ => t.ToString()
-                            })
-                        </option>
-                    }
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <select name="status" class="form-select form-select-sm">
-                    <option value="">-- كل الحالات --</option>
-                    @foreach (FeedbackStatus s in Enum.GetValues(typeof(FeedbackStatus)))
-                    {
-                        <option value="@((int)s)" selected="@(Model.SelectedStatus == s)">
-                            @(s switch {
-                                FeedbackStatus.New => "جديد",
-                                FeedbackStatus.InProgress => "جاري العمل",
-                                FeedbackStatus.Testing => "تحت التنفيذ / قيد الاختبار",
-                                FeedbackStatus.Completed => "تم الانتهاء",
-                                FeedbackStatus.Rejected => "ملغي / مرفوض",
-                                _ => s.ToString()
-                            })
-                        </option>
-                    }
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <select name="module" class="form-select form-select-sm">
-                    <option value="">-- كل الأقسام --</option>
-                    @foreach (FeedbackModule m in Enum.GetValues(typeof(FeedbackModule)))
-                    {
-                        <option value="@((int)m)" selected="@(Model.SelectedModule == m)">
-                            @(m switch {
-                                FeedbackModule.General => "عام",
-                                FeedbackModule.Accounting => "الحسابات العامة",
-                                FeedbackModule.CashBank => "الصندوق والبنوك",
-                                FeedbackModule.Sales => "المبيعات والفواتير",
-                                FeedbackModule.Purchases => "المشتريات والموردين",
-                                FeedbackModule.Inventory => "المخازن والأصناف",
-                                FeedbackModule.Administration => "الصلاحيات وإدارة النظام",
-                                FeedbackModule.Reports => "التقارير",
-                                _ => "أخرى"
-                            })
-                        </option>
-                    }
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <select name="branchId" class="form-select form-select-sm">
-                    <option value="">-- كل الفروع --</option>
-                    @if (ViewBag.Branches != null)
-                    {
-                        foreach (var b in ViewBag.Branches)
-                        {
-                            <option value="@b.Id" selected="@(Model.SelectedBranchId == (int)b.Id)">@b.BranchNameAr</option>
-                        }
-                    }
-                </select>
-            </div>
-            <div class="col-12 col-md-1 d-flex gap-1">
-                <button type="submit" class="btn btn-sm btn-primary w-100" title="تطبيق الفلتر">
-                    <i class="fa-solid fa-filter"></i>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-steel" data-bs-toggle="modal" data-bs-target="#createFeedbackModal">
+                    <i class="fa-solid fa-plus me-1"></i> تسجيل طلب / اختبار جديد
                 </button>
-                <a href="@Url.Action("Index", "SystemFeedback")" class="btn btn-sm btn-outline-secondary" title="إعادة ضبط">
-                    <i class="fa-solid fa-rotate-left"></i>
-                </a>
             </div>
-        </form>
+        </div>
     </div>
-</div>
 
-<!-- Data Table -->
-<div class="card border-0 shadow-sm">
-    <div class="card-body p-0">
+    <!-- Alerts -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show p-2 mb-0" role="alert" style="font-size: 0.78rem;">
+            <i class="fa-solid fa-circle-check me-2 text-success"></i> @TempData["SuccessMessage"]
+            <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show p-2 mb-0" role="alert" style="font-size: 0.78rem;">
+            <i class="fa-solid fa-triangle-exclamation me-2 text-danger"></i> @TempData["ErrorMessage"]
+            <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- KPI Strip -->
+    <div class="md-kpi-strip">
+        <div class="md-kpi kpi-navy">
+            <div>
+                <div class="md-kpi-label">إجمالي الملاحظات</div>
+                <div class="md-kpi-val md-num">@Model.TotalCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-layer-group"></i></div>
+        </div>
+        <div class="md-kpi kpi-slate">
+            <div>
+                <div class="md-kpi-label">جديد</div>
+                <div class="md-kpi-val md-num">@Model.NewCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-regular fa-bell"></i></div>
+        </div>
+        <div class="md-kpi kpi-steel">
+            <div>
+                <div class="md-kpi-label">جاري العمل</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-steel);">@Model.InProgressCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-gears"></i></div>
+        </div>
+        <div class="md-kpi kpi-amber">
+            <div>
+                <div class="md-kpi-label">تحت الاختبار</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-amber);">@Model.TestingCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-vial-circle-check"></i></div>
+        </div>
+        <div class="md-kpi kpi-green">
+            <div>
+                <div class="md-kpi-label">تم الانتهاء</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-green);">@Model.CompletedCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
+        </div>
+    </div>
+
+    <!-- Filters Bar -->
+    <div class="md-panel">
+        <div class="md-panel-body">
+            <form method="get" class="row g-2 align-items-center">
+                <div class="col-md-3">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light"><i class="fa-solid fa-magnifying-glass"></i></span>
+                        <input type="text" name="search" class="form-control form-control-sm" placeholder="بحث بالعنوان، الشرح، الكود..." value="@Model.SearchTerm">
+                    </div>
+                </div>
+                <div class="col-6 col-md-2">
+                    <select name="type" class="form-select form-select-sm">
+                        <option value="">-- كل أنواع الطلبات --</option>
+                        @foreach (FeedbackType t in Enum.GetValues(typeof(FeedbackType)))
+                        {
+                            <option value="@((int)t)" selected="@(Model.SelectedType == t)">
+                                @(t switch {
+                                    FeedbackType.Bug => "مشكلة / خطأ برمجي",
+                                    FeedbackType.NewFeature => "طلب جديد / تعديل",
+                                    FeedbackType.Inquiry => "استفسار / توضيح",
+                                    FeedbackType.SystemTest => "اختبار وتجربة برنامج",
+                                    _ => t.ToString()
+                                })
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">-- كل الحالات --</option>
+                        @foreach (FeedbackStatus s in Enum.GetValues(typeof(FeedbackStatus)))
+                        {
+                            <option value="@((int)s)" selected="@(Model.SelectedStatus == s)">
+                                @(s switch {
+                                    FeedbackStatus.New => "جديد",
+                                    FeedbackStatus.InProgress => "جاري العمل",
+                                    FeedbackStatus.Testing => "تحت التنفيذ / قيد الاختبار",
+                                    FeedbackStatus.Completed => "تم الانتهاء",
+                                    FeedbackStatus.Rejected => "ملغي / مرفوض",
+                                    _ => s.ToString()
+                                })
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <select name="module" class="form-select form-select-sm">
+                        <option value="">-- كل الأقسام --</option>
+                        @foreach (FeedbackModule m in Enum.GetValues(typeof(FeedbackModule)))
+                        {
+                            <option value="@((int)m)" selected="@(Model.SelectedModule == m)">
+                                @(m switch {
+                                    FeedbackModule.General => "عام",
+                                    FeedbackModule.Accounting => "الحسابات العامة",
+                                    FeedbackModule.CashBank => "الصندوق والبنوك",
+                                    FeedbackModule.Sales => "المبيعات والفواتير",
+                                    FeedbackModule.Purchases => "المشتريات والموردين",
+                                    FeedbackModule.Inventory => "المخازن والأصناف",
+                                    FeedbackModule.Administration => "الصلاحيات وإدارة النظام",
+                                    FeedbackModule.Reports => "التقارير",
+                                    _ => "أخرى"
+                                })
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <select name="branchId" class="form-select form-select-sm">
+                        <option value="">-- كل الفروع --</option>
+                        @if (ViewBag.Branches != null)
+                        {
+                            foreach (var b in ViewBag.Branches)
+                            {
+                                <option value="@b.Id" selected="@(Model.SelectedBranchId == (int)b.Id)">@b.BranchNameAr</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-12 col-md-1 d-flex gap-1">
+                    <button type="submit" class="btn btn-sm btn-steel w-100" title="تطبيق الفلتر">
+                        <i class="fa-solid fa-filter"></i>
+                    </button>
+                    <a href="@Url.Action("Index", "SystemFeedback")" class="btn btn-sm btn-outline-secondary" title="إعادة ضبط">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="md-panel">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
-                <thead class="table-light text-muted">
+            <table class="table md-table mb-0">
+                <thead>
                     <tr>
-                        <th style="width: 100px;">الكود</th>
-                        <th style="width: 150px;">التاريخ والمستخدم</th>
-                        <th style="width: 130px;">القسم</th>
-                        <th style="width: 130px;">نوع الطلب</th>
+                        <th style="width: 82px;">الكود</th>
+                        <th style="width: 125px;">التاريخ والمستخدم</th>
+                        <th style="width: 90px;">القسم</th>
+                        <th style="width: 105px;">نوع الطلب</th>
                         <th>الموضوع والشرح</th>
-                        <th style="width: 90px;">الأولوية</th>
-                        <th style="width: 120px;">حالة الطلب</th>
-                        <th style="width: 70px;" class="text-center">المرفق</th>
-                        <th style="width: 160px;">رد المبرمج</th>
-                        <th style="width: 100px;" class="text-center">الإجراءات</th>
+                        <th style="width: 72px;">الأولوية</th>
+                        <th style="width: 98px;">حالة الطلب</th>
+                        <th style="width: 55px;" class="text-center">المرفق</th>
+                        <th style="width: 135px;">رد المبرمج</th>
+                        <th style="width: 82px;" class="text-center">الإجراءات</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -361,13 +319,13 @@
                                     {
                                         if (item.IsImageAttachment)
                                         {
-                                            <a href="@item.AttachmentPath" target="_blank" class="btn btn-sm btn-outline-info p-1 px-2" title="معاينة الصورة المرفقة">
+                                            <a href="@Url.Action("DownloadAttachment", "SystemFeedback", new { id = item.Id })" target="_blank" class="btn btn-sm btn-outline-info p-1 px-2" title="معاينة الصورة المرفقة">
                                                 <i class="fa-solid fa-image"></i>
                                             </a>
                                         }
                                         else
                                         {
-                                            <a href="@item.AttachmentPath" target="_blank" download class="btn btn-sm btn-outline-secondary p-1 px-2" title="تنزيل الملف المرفق">
+                                            <a href="@Url.Action("DownloadAttachment", "SystemFeedback", new { id = item.Id })" target="_blank" download class="btn btn-sm btn-outline-secondary p-1 px-2" title="تنزيل الملف المرفق">
                                                 <i class="fa-solid fa-paperclip"></i>
                                             </a>
                                         }
@@ -395,7 +353,7 @@
                                         <button type="button" class="btn btn-sm btn-outline-primary" onclick="viewTicketDetails(@item.Id)" title="عرض التفاصيل">
                                             <i class="fa-solid fa-eye me-1"></i> عرض
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-success text-white" onclick="prepareReplyModal(@item.Id, @((int)item.Status), '@Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(item.DeveloperResponse ?? ""))')" title="رد المبرمج وتحديث الحالة">
+                                        <button type="button" class="btn btn-sm btn-success text-white" data-dev-response="@(item.DeveloperResponse ?? "")" onclick="prepareReplyModal(@item.Id, @((int)item.Status), this.dataset.devResponse)" title="رد المبرمج وتحديث الحالة">
                                             <i class="fa-solid fa-comment-dots me-1"></i> رد وتحديث
                                         </button>
                                         <div class="dropdown d-inline-block">

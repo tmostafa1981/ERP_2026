@@ -198,6 +198,25 @@ function initErpModalForms() {
                 if (xhr.responseJSON) {
                     if (xhr.responseJSON.message) errorMsg = xhr.responseJSON.message;
                     if (xhr.responseJSON.errors) fieldErrors = xhr.responseJSON.errors;
+                } else if (xhr.status === 400) {
+                    errorMsg = 'انتهت صلاحية الصفحة أو رمز الحماية (HTTP 400). يرجى تحديث الصفحة (F5) والمحاولة مرة أخرى.';
+                } else if (xhr.status === 401) {
+                    errorMsg = 'انتهت جلسة تسجيل الدخول (HTTP 401). يرجى إعادة تسجيل الدخول.';
+                } else if (xhr.status === 403) {
+                    errorMsg = 'ليس لديك صلاحية تنفيذ هذه العملية (HTTP 403).';
+                } else if (xhr.status >= 500) {
+                    var detail = '';
+                    if (xhr.responseText) {
+                        var titleMatch = xhr.responseText.match(/<title>([^<]+)<\/title>/i);
+                        if (titleMatch && titleMatch[1]) {
+                            detail = titleMatch[1].trim();
+                        } else {
+                            detail = xhr.responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 220);
+                        }
+                    }
+                    errorMsg = 'خطأ داخلي في الخادم (HTTP ' + xhr.status + ')' + (detail ? ': ' + detail : '');
+                } else if (xhr.status === 0) {
+                    errorMsg = 'تعذر الاتصال بالخادم. يرجى التأكد من تشغيل التطبيق والمحاولة مرة أخرى.';
                 }
 
                 renderValidationErrors($form, $modalBody, errorMsg, fieldErrors);

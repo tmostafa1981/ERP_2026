@@ -34,6 +34,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Administration.Permissions.View")]
         public async Task<IActionResult> Index(TransactionModule? module)
         {
             var types = await _ttService.GetAllConfiguredTypesAsync(module);
@@ -67,6 +68,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Administration.Permissions.View")]
         public async Task<IActionResult> Permissions(string? userId, TransactionModule? module)
         {
             var users = await _userManager.Users
@@ -93,6 +95,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Administration.Permissions.Edit")]
         public async Task<IActionResult> SavePermissions([FromBody] UserTransactionTypePermissionMatrixDto dto)
         {
             if (dto == null || string.IsNullOrEmpty(dto.UserId))
@@ -111,6 +114,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Administration.Permissions.Edit")]
         public async Task<IActionResult> Create(TransactionType model)
         {
             if (string.IsNullOrWhiteSpace(model.Code) || string.IsNullOrWhiteSpace(model.NameAr))
@@ -128,23 +132,42 @@ namespace ERP.Web.Controllers
                 return RedirectToAction(nameof(Index), new { module = model.Module });
             }
 
-            model.Code = model.Code.Trim().ToUpper();
-            model.NameAr = model.NameAr.Trim();
-            model.NameEn = string.IsNullOrWhiteSpace(model.NameEn) ? model.NameAr : model.NameEn.Trim();
-            model.IsCashAllowed = isCash;
-            model.IsCreditAllowed = isCredit;
-            model.AutoPost = Request.Form["AutoPost"].Count > 0 && Request.Form["AutoPost"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
-            model.ShowLineNotes = Request.Form["ShowLineNotes"].Count > 0 && Request.Form["ShowLineNotes"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
-            model.IsActive = Request.Form["IsActive"].Count > 0 && Request.Form["IsActive"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
-            model.CreatedAt = DateTime.UtcNow;
+            var entity = new TransactionType
+            {
+                Code = model.Code.Trim().ToUpper(),
+                NameAr = model.NameAr.Trim(),
+                NameEn = string.IsNullOrWhiteSpace(model.NameEn) ? model.NameAr.Trim() : model.NameEn.Trim(),
+                Module = model.Module,
+                BaseNature = model.BaseNature,
+                InventoryEffect = model.InventoryEffect,
+                AccountingEffect = model.AccountingEffect,
+                IsCashAllowed = isCash,
+                IsCreditAllowed = isCredit,
+                AutoPost = Request.Form["AutoPost"].Count > 0 && Request.Form["AutoPost"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                ShowLineNotes = Request.Form["ShowLineNotes"].Count > 0 && Request.Form["ShowLineNotes"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                CodeSequencePrefix = model.CodeSequencePrefix,
+                DefaultWarehouseId = model.DefaultWarehouseId,
+                DefaultDebitAccountId = model.DefaultDebitAccountId,
+                DefaultCreditAccountId = model.DefaultCreditAccountId,
+                DefaultTaxAccountId = model.DefaultTaxAccountId,
+                DefaultDiscountAccountId = model.DefaultDiscountAccountId,
+                DefaultCogsAccountId = model.DefaultCogsAccountId,
+                DefaultInventoryAccountId = model.DefaultInventoryAccountId,
+                DefaultCustomerId = model.DefaultCustomerId,
+                DefaultVendorId = model.DefaultVendorId,
+                DefaultCashBankAccountId = model.DefaultCashBankAccountId,
+                IsActive = Request.Form["IsActive"].Count > 0 && Request.Form["IsActive"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                CreatedAt = DateTime.UtcNow
+            };
 
-            await _ttService.CreateTransactionTypeAsync(model);
+            await _ttService.CreateTransactionTypeAsync(entity);
             TempData["SuccessMessage"] = "تم إضافة نوع الحركة بنجاح.";
-            return RedirectToAction(nameof(Index), new { module = model.Module });
+            return RedirectToAction(nameof(Index), new { module = entity.Module });
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Administration.Permissions.Edit")]
         public async Task<IActionResult> Edit(TransactionType model)
         {
             var existing = await _context.TransactionTypes.FindAsync(model.Id);

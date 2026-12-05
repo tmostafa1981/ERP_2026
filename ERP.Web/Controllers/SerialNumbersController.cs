@@ -61,6 +61,9 @@ namespace ERP.Web.Controllers
                 return NotFound(new { success = false, message = $"لم يتم العثور على أي بيانات للسيريال ({serialNumber})." });
             }
 
+            if (!_currentUser.HasAllBranches && result.BranchId > 0 && !_currentUser.CanAccessBranch(result.BranchId))
+                return Forbid();
+
             return Ok(new { success = true, data = result });
         }
 
@@ -68,6 +71,11 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> Search([FromBody] SerialInquiryFilterDto filter)
         {
             filter ??= new SerialInquiryFilterDto();
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!filter.BranchId.HasValue || filter.BranchId <= 0 || !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    filter.BranchId = _currentUser.BranchId;
+            }
             var results = await _serialService.SearchSerialsAsync(filter);
             return Ok(new { success = true, data = results });
         }
@@ -75,6 +83,8 @@ namespace ERP.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> ValidateForIssue(int itemId, int warehouseId, int branchId, string serialNumber)
         {
+            if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId))
+                branchId = _currentUser.BranchId;
             var res = await _serialService.ValidateSerialForIssueAsync(itemId, warehouseId, branchId, serialNumber);
             return Ok(res);
         }
@@ -90,7 +100,7 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> ValidateBatchForReceive([FromBody] SerialBatchValidationRequestDto req)
         {
             req ??= new SerialBatchValidationRequestDto();
-            if (req.BranchId <= 0)
+            if (req.BranchId <= 0 || (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(req.BranchId)))
             {
                 req.BranchId = _currentUser.BranchId;
             }

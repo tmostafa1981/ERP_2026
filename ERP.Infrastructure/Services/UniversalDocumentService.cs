@@ -782,16 +782,12 @@ namespace ERP.Infrastructure.Services
                                 }
                             }
 
-                            // Delete only the removed serials that are still Available
+                            // Revert only the removed serials that are still Available
+                            // (Deletes brand-new serials, or restores repurchased serials back to their prior Sold state)
                             if (removedSerials.Any())
                             {
-                                var removedIds = removedSerials.Select(r => r.Id).ToList();
-                                var movsToRemove = await _context.ItemSerialMovements
-                                    .Where(m => removedIds.Contains(m.ItemSerialNumberId))
-                                    .ToListAsync();
-                                _context.ItemSerialMovements.RemoveRange(movsToRemove);
-                                _context.ItemSerialNumbers.RemoveRange(removedSerials);
-                                await _context.SaveChangesAsync();
+                                await _serialService.RevertSpecificReceivedSerialsAsync(
+                                    header.Id, tt.Code, removedSerials.Select(r => r.Id));
                             }
                         }
 

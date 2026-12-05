@@ -187,12 +187,29 @@ namespace ERP.Web.Controllers
             Customer model,
             bool? isManualCode = null,
             List<int>? selectedCustomerCurrencyIds = null,
-            Dictionary<int, int>? customerCurrencyCategoryMap = null,
             bool createLinkedVendor = false,
             List<int>? selectedVendorCurrencyIds = null,
             int? linkedVendorCategoryId = null,
             int? linkedVendorFinancialAccountId = null)
         {
+            Dictionary<int, int>? customerCurrencyCategoryMap = null;
+            if (Request.HasFormContentType)
+            {
+                const string mapPrefix = "customerCurrencyCategoryMap[";
+                foreach (var key in Request.Form.Keys)
+                {
+                    if (key.StartsWith(mapPrefix, StringComparison.OrdinalIgnoreCase) && key.EndsWith("]"))
+                    {
+                        var currencyKeyStr = key.Substring(mapPrefix.Length, key.Length - mapPrefix.Length - 1);
+                        var catValStr = Request.Form[key].ToString();
+                        if (int.TryParse(currencyKeyStr, out int currId) && int.TryParse(catValStr, out int catId) && currId > 0 && catId > 0)
+                        {
+                            customerCurrencyCategoryMap ??= new Dictionary<int, int>();
+                            customerCurrencyCategoryMap[currId] = catId;
+                        }
+                    }
+                }
+            }
             if (model.BranchId > 0 && !_currentUser.CanAccessBranch(model.BranchId))
             {
                 ModelState.AddModelError("BranchId", "يرجى تحديد فرع صحيح تملك صلاحية الوصول إليه.");
@@ -257,14 +274,26 @@ namespace ERP.Web.Controllers
             }
 
             // Branch-based auto-number logic
-            bool isAuto = await _sequenceService.IsAutoEnabledAsync(EntityName, model.BranchId);
-            bool isManualAllowed = await _sequenceService.IsManualAllowedAsync(EntityName, model.BranchId);
-            bool shouldGenerateAuto = (isManualCode == false && isAuto) ||
-                                     (isManualCode == null && string.IsNullOrWhiteSpace(model.Code) && isAuto);
-
-            if (model.BranchId > 0 && shouldGenerateAuto)
+            try
             {
-                model.Code = await _sequenceService.GetNextCodeAsync(EntityName, model.BranchId);
+                bool isAuto = await _sequenceService.IsAutoEnabledAsync(EntityName, model.BranchId);
+                bool isManualAllowed = await _sequenceService.IsManualAllowedAsync(EntityName, model.BranchId);
+                bool shouldGenerateAuto = (isManualCode == false && isAuto) ||
+                                         (isManualCode == null && string.IsNullOrWhiteSpace(model.Code) && isAuto);
+
+                if (model.BranchId > 0 && shouldGenerateAuto)
+                {
+                    model.Code = await _sequenceService.GetNextCodeAsync(EntityName, model.BranchId);
+                }
+            }
+            catch (Exception ex)
+            {
+                var msg = ex.InnerException?.Message ?? ex.Message;
+                if (Request.IsAjaxRequest())
+                    return this.JsonFailure("تعذر توليد كود العميل تلقائياً: " + msg);
+
+                TempData["ErrorMessage"] = "تعذر توليد كود العميل تلقائياً: " + msg;
+                return RedirectToAction(nameof(Index), new { branchId = model.BranchId });
             }
 
             // 2. Code uniqueness in the same branch
@@ -932,6 +961,9 @@ namespace ERP.Web.Controllers
             if (excelFile == null || excelFile.Length == 0)
                 return Json(new { success = false, message = "يرجى تحديد ملف Excel أو CSV للرفع (.xlsx / .csv)." });
 
+            if (excelFile.Length > 10 * 1024 * 1024)
+                return Json(new { success = false, message = "حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت)." });
+
             if (!excelFile.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
                 !excelFile.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
                 return Json(new { success = false, message = "صيغة الملف غير مدعومة. يجب أن يكون الملف بصيغة (.xlsx) أو (.csv)." });
@@ -956,6 +988,13 @@ namespace ERP.Web.Controllers
         {
             if (excelFile == null || excelFile.Length == 0)
                 return Json(new { success = false, message = "يرجى تحديد ملف Excel أو CSV للرفع (.xlsx / .csv)." });
+
+            if (excelFile.Length > 10 * 1024 * 1024)
+                return Json(new { success = false, message = "حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت)." });
+
+            if (!excelFile.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+                !excelFile.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                return Json(new { success = false, message = "صيغة الملف غير مدعومة. يجب أن يكون الملف بصيغة (.xlsx) أو (.csv)." });
 
             try
             {

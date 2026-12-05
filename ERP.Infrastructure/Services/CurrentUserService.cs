@@ -41,7 +41,7 @@ namespace ERP.Infrastructure.Services
                 if (User?.IsInRole("Admin") == true || User?.IsInRole("System Administrator") == true)
                     return true;
 
-                if (User?.FindFirst("HasAllBranches")?.Value == "True" || User?.FindFirst("IsSuperAdmin")?.Value == "True")
+                if (User?.FindFirst("IsSuperAdmin")?.Value == "True")
                     return true;
 
                 return false;

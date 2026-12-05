@@ -53,12 +53,18 @@ namespace ERP.Web.Controllers
 
         // ─── POST: Preview Excel Import ──────────────────────────────────────
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Accounting.ChartOfAccounts.Add")]
         public async Task<IActionResult> PreviewExcelImport(IFormFile? excelFile)
         {
             if (excelFile == null || excelFile.Length == 0)
             {
                 return Json(new { success = false, message = "يرجى تحديد ملف Excel أو CSV للرفع (.xlsx / .csv)." });
+            }
+
+            if (excelFile.Length > 10 * 1024 * 1024)
+            {
+                return Json(new { success = false, message = "حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت)." });
             }
 
             if (!excelFile.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
@@ -81,12 +87,24 @@ namespace ERP.Web.Controllers
 
         // ─── POST: Confirm Excel Import ──────────────────────────────────────
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Accounting.ChartOfAccounts.Add")]
         public async Task<IActionResult> ConfirmExcelImport(IFormFile? excelFile, bool updateExisting = false)
         {
             if (excelFile == null || excelFile.Length == 0)
             {
                 return Json(new { success = false, message = "يرجى تحديد ملف Excel أو CSV للرفع (.xlsx / .csv)." });
+            }
+
+            if (excelFile.Length > 10 * 1024 * 1024)
+            {
+                return Json(new { success = false, message = "حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت)." });
+            }
+
+            if (!excelFile.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+                !excelFile.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                return Json(new { success = false, message = "صيغة الملف غير مدعومة. يجب أن يكون الملف بصيغة (.xlsx) أو (.csv)." });
             }
 
             try

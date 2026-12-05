@@ -256,12 +256,23 @@
             $('#erpGlobalLookupThBalance').addClass('d-none');
         }
 
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         items.forEach(function (item) {
-            var badgeHtml = item.badgeText ? `<span class="badge bg-${item.badgeColor || 'secondary'} ms-1">${item.badgeText}</span>` : '';
-            var subTitleHtml = item.subTitle ? `<div class="text-muted" style="font-size:0.75rem;">${item.subTitle}</div>` : '';
-            var nameHtml = `<div><strong>${item.nameAr || item.nameEn}</strong> ${badgeHtml}</div>`;
+            var safeBadgeColor = /^[a-zA-Z0-9-]+$/.test(item.badgeColor || '') ? item.badgeColor : 'secondary';
+            var badgeHtml = item.badgeText ? `<span class="badge bg-${safeBadgeColor} ms-1">${escapeHtml(item.badgeText)}</span>` : '';
+            var subTitleHtml = item.subTitle ? `<div class="text-muted" style="font-size:0.75rem;">${escapeHtml(item.subTitle)}</div>` : '';
+            var nameHtml = `<div><strong>${escapeHtml(item.nameAr || item.nameEn)}</strong> ${badgeHtml}</div>`;
             if (item.nameEn && item.nameEn !== item.nameAr) {
-                nameHtml += `<div class="text-muted" style="font-size:0.75rem;">${item.nameEn}</div>`;
+                nameHtml += `<div class="text-muted" style="font-size:0.75rem;">${escapeHtml(item.nameEn)}</div>`;
             }
 
             var $tr = $('<tr>')
@@ -269,7 +280,7 @@
                 .attr('title', 'انقر مرتين للاختيار السريع')
                 .css('cursor', 'pointer')
                 .css('user-select', 'none')
-                .append(`<td class="font-monospace fw-bold text-primary">${item.code}</td>`)
+                .append(`<td class="font-monospace fw-bold text-primary">${escapeHtml(item.code)}</td>`)
                 .append(`<td>${nameHtml}</td>`)
                 .append(`<td>${subTitleHtml || '-'}</td>`);
 
@@ -588,8 +599,13 @@
                         }
 
                         $dropdownEmpty.addClass('d-none');
+                        var esc = function (s) {
+                            if (s === null || s === undefined) return '';
+                            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                        };
                         items.forEach(function (item) {
-                            var badge = item.badgeText ? `<span class="badge bg-${item.badgeColor || 'secondary'} ms-1">${item.badgeText}</span>` : '';
+                            var safeColor = /^[a-zA-Z0-9-]+$/.test(item.badgeColor || '') ? item.badgeColor : 'secondary';
+                            var badge = item.badgeText ? `<span class="badge bg-${safeColor} ms-1">${esc(item.badgeText)}</span>` : '';
                             var stockBadge = '';
                             if (type === 'item') {
                                 var bal = (item.balance !== undefined && item.balance !== null) ? item.balance : ((item.extraData && item.extraData.balance !== undefined) ? item.extraData.balance : null);
@@ -598,11 +614,11 @@
                                     stockBadge = `<span class="badge ${bNum > 0 ? 'bg-success' : 'bg-danger'} font-monospace ms-1"><i class="fa-solid fa-boxes-stacked me-1"></i>رصيد: ${bNum.toLocaleString()}</span>`;
                                 }
                             }
-                            var sub = item.subTitle ? `<div class="text-muted" style="font-size:0.75rem;">${item.subTitle}</div>` : '';
+                            var sub = item.subTitle ? `<div class="text-muted" style="font-size:0.75rem;">${esc(item.subTitle)}</div>` : '';
                             var $a = $(`
                                 <a href="#" class="list-group-item list-group-item-action py-1 px-2 border-bottom">
                                     <div class="d-flex justify-content-between align-items-center">
-                                        <span><strong class="text-primary font-monospace">${item.code}</strong> - ${item.nameAr || item.nameEn}</span>
+                                        <span><strong class="text-primary font-monospace">${esc(item.code)}</strong> - ${esc(item.nameAr || item.nameEn)}</span>
                                         <div>
                                             ${stockBadge}
                                             ${badge}

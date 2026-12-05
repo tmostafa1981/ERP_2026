@@ -844,6 +844,9 @@ namespace ERP.Web.Controllers
             if (excelFile == null || excelFile.Length == 0)
                 return Json(new { success = false, message = "يرجى تحديد ملف Excel أو CSV للرفع (.xlsx / .csv)." });
 
+            if (excelFile.Length > 10 * 1024 * 1024)
+                return Json(new { success = false, message = "حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت)." });
+
             if (!excelFile.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
                 !excelFile.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
                 return Json(new { success = false, message = "صيغة الملف غير مدعومة. يجب أن يكون الملف بصيغة (.xlsx) أو (.csv)." });
@@ -868,6 +871,13 @@ namespace ERP.Web.Controllers
         {
             if (excelFile == null || excelFile.Length == 0)
                 return Json(new { success = false, message = "يرجى تحديد ملف Excel أو CSV للرفع (.xlsx / .csv)." });
+
+            if (excelFile.Length > 10 * 1024 * 1024)
+                return Json(new { success = false, message = "حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت)." });
+
+            if (!excelFile.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+                !excelFile.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                return Json(new { success = false, message = "صيغة الملف غير مدعومة. يجب أن يكون الملف بصيغة (.xlsx) أو (.csv)." });
 
             try
             {

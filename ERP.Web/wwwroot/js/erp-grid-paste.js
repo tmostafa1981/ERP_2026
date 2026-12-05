@@ -649,10 +649,11 @@
                     ? '<span class="badge bg-success"><i class="fa-solid fa-check"></i> جاهز</span>'
                     : '<span class="badge bg-danger"><i class="fa-solid fa-triangle-exclamation"></i> خطأ</span>';
 
+                const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 const methodBadge = this.getMethodBadge(r.paymentMethod);
-                const bankText = r.bankDisplayName || (r.bankKey ? `<span class="text-danger">${r.bankKey} ⚠️</span>` : '-');
-                const partyText = r.subLedgerDisplayName || r.accountDisplayName || (r.partyKey || r.accountKey ? `<span class="text-danger">${r.partyKey || r.accountKey}</span>` : '<span class="text-muted">الافتراضي</span>');
-                const errorText = r.errors.length ? `<span class="text-danger fw-bold">${r.errors.join(' | ')}</span>` : '<span class="text-muted">-</span>';
+                const bankText = r.bankDisplayName ? esc(r.bankDisplayName) : (r.bankKey ? `<span class="text-danger">${esc(r.bankKey)} ⚠️</span>` : '-');
+                const partyText = r.subLedgerDisplayName ? esc(r.subLedgerDisplayName) : (r.accountDisplayName ? esc(r.accountDisplayName) : (r.partyKey || r.accountKey ? `<span class="text-danger">${esc(r.partyKey || r.accountKey)}</span>` : '<span class="text-muted">الافتراضي</span>'));
+                const errorText = r.errors.length ? `<span class="text-danger fw-bold">${esc(r.errors.join(' | '))}</span>` : '<span class="text-muted">-</span>';
 
                 tbodyHtml += `
                 <tr class="${trClass}">
@@ -660,8 +661,8 @@
                     <td>${statusBadge}</td>
                     <td>${methodBadge}</td>
                     <td class="fw-bold font-monospace text-end">${Number(r.amountForeign || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                    <td class="font-monospace">${r.chequeNumber || '-'}</td>
-                    <td>${r.dueDate || '-'}</td>
+                    <td class="font-monospace">${esc(r.chequeNumber || '-')}</td>
+                    <td>${esc(r.dueDate || '-')}</td>
                     <td>${bankText}</td>
                     <td>${partyText}</td>
                     <td class="text-start small">${errorText}</td>

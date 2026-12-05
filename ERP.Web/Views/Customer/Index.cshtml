@@ -168,7 +168,7 @@
                                             class="badge bg-warning bg-opacity-15 text-dark border border-warning-subtle px-2 py-1 btn btn-sm"
                                             style="font-size: 10.5px;"
                                             title="مجموعة السجلات المرتبطة (@(item.PartyGroup?.Code ?? $"PG-{item.PartyGroupId}")) - اضغط لعرض الحسابات المرتبطة وأرصدة العملات"
-                                            onclick="openRelatedRecordsModal('Customer', @item.Id, '@Html.Raw((item.NameAr ?? "").Replace("'", "\\'"))', @item.BranchId)">
+                                            data-party-name="@(item.NameAr ?? "")" onclick="openRelatedRecordsModal('Customer', @item.Id, this.dataset.partyName, @item.BranchId)">
                                         <i class="fa-solid fa-diagram-project text-primary me-1"></i>@(item.PartyGroup?.Code ?? $"PG-{item.PartyGroupId}")
                                     </button>
                                 }
@@ -237,7 +237,7 @@
                         </td>
                         <td class="text-center">
                             <div class="btn-group btn-group-sm" role="group">
-                                <button type="button" class="btn btn-erp-outline p-1 px-2" title="السجلات المرتبطة وتعدد العملات (Related Records)" onclick="openRelatedRecordsModal('Customer', @item.Id, '@Html.Raw((item.NameAr ?? "").Replace("'", "\\'"))', @item.BranchId)">
+                                <button type="button" class="btn btn-erp-outline p-1 px-2" title="السجلات المرتبطة وتعدد العملات (Related Records)" data-party-name="@(item.NameAr ?? "")" onclick="openRelatedRecordsModal('Customer', @item.Id, this.dataset.partyName, @item.BranchId)">
                                     <i class="fa-solid fa-link text-info"></i>
                                 </button>
                                 @if (CurrentUserContext.HasPermission("MasterData.Customers.Edit"))
@@ -456,7 +456,7 @@
                                     <button type="button"
                                             class="btn btn-xs btn-primary py-1 px-2"
                                             style="font-size: 11.5px;"
-                                            onclick="openRelatedRecordsModal('Customer', @item.Id, '@Html.Raw((item.NameAr ?? "").Replace("'", "\\'"))', @item.BranchId)">
+                                            data-party-name="@(item.NameAr ?? "")" onclick="openRelatedRecordsModal('Customer', @item.Id, this.dataset.partyName, @item.BranchId)">
                                         <i class="fa-solid fa-up-right-from-square me-1"></i> إدارة الربط اليدوي وعرض أرصدة العملات
                                     </button>
                                 </div>

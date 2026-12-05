@@ -82,6 +82,8 @@ namespace ERP.Web.Controllers
                 .ToListAsync();
 
             var docs = await _docService.GetDocumentsListAsync(branchId, module, transactionTypeId, status);
+            var viewableTypeIds = allowedTypes.Where(t => t.CanView).Select(t => t.Id).ToHashSet();
+            docs = docs.Where(d => viewableTypeIds.Contains(d.TransactionTypeId)).ToList();
             if (conversionStatus.HasValue)
             {
                 docs = docs.Where(d => d.ConversionStatus == conversionStatus.Value).ToList();
@@ -215,7 +217,7 @@ namespace ERP.Web.Controllers
 
             try
             {
-                if (model.BranchId <= 0 && _currentUser.BranchId > 0)
+                if (_currentUser.BranchId > 0 && (!_currentUser.HasAllBranches || model.BranchId <= 0 || !_currentUser.CanAccessBranch(model.BranchId)))
                 {
                     model.BranchId = _currentUser.BranchId;
                 }
@@ -489,7 +491,7 @@ namespace ERP.Web.Controllers
             try
             {
                 model.Id = id;
-                if (model.BranchId <= 0 && _currentUser.BranchId > 0)
+                if (_currentUser.BranchId > 0 && (!_currentUser.HasAllBranches || model.BranchId <= 0 || !_currentUser.CanAccessBranch(model.BranchId)))
                 {
                     model.BranchId = _currentUser.BranchId;
                 }
@@ -565,6 +567,12 @@ namespace ERP.Web.Controllers
             var targetTT = await _ttService.GetByIdAsync(targetTransactionTypeId.Value, _currentUser.UserId ?? "");
             if (targetTT == null) return NotFound();
 
+            if (!await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", targetTransactionTypeId.Value, "convert") &&
+                !await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", targetTransactionTypeId.Value, "create"))
+            {
+                return Forbid();
+            }
+
             ViewBag.TargetType = targetTT;
             ViewBag.PreSelectedSourceId = sourceId;
             ViewBag.Warehouses = await _context.Warehouses
@@ -589,6 +597,12 @@ namespace ERP.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAvailableSourcesApi(int targetTransactionTypeId, int? partyId)
         {
+            if (!await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", targetTransactionTypeId, "convert") &&
+                !await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", targetTransactionTypeId, "create"))
+            {
+                return Forbid();
+            }
+
             int branchId = _currentUser.BranchId;
             var sources = await _conversionService.GetAvailableSourceDocumentsAsync(targetTransactionTypeId, branchId, partyId);
             return Json(new { success = true, data = sources });
@@ -819,6 +833,16 @@ namespace ERP.Web.Controllers
 
             if (!targetDocId.HasValue || targetDocId.Value <= 0)
             {
+                return View(null);
+            }
+
+            var rootTtId = await _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
+                .Where(d => d.Id == targetDocId.Value)
+                .Select(d => (int?)d.TransactionTypeId)
+                .FirstOrDefaultAsync();
+            if (rootTtId.HasValue && !await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", rootTtId.Value, "view"))
+            {
+                ViewBag.NotFoundMessage = "المستند غير موجود أو ليس لديك صلاحية لعرضه.";
                 return View(null);
             }
 

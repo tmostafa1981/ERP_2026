@@ -18,17 +18,24 @@ namespace ERP.Web.Controllers
         private readonly ErpDbContext _context;
         private readonly ICurrentUserContext _currentUser;
         private readonly IAuditService _audit;
+        private readonly ICodeSequenceService _sequenceService;
 
         // ─── Screen constants ─────────────────────────────────────────────────────
-        private const string SC_Code   = "BRN001";
-        private const string SC_Name   = "Branches";
-        private const string SC_Module = "Organization";
+        private const string SC_Code    = "BRN001";
+        private const string SC_Name    = "Branches";
+        private const string SC_Module  = "Organization";
+        private const string EntityName = "Branch";
 
-        public BranchController(ErpDbContext context, ICurrentUserContext currentUser, IAuditService audit)
+        public BranchController(
+            ErpDbContext context,
+            ICurrentUserContext currentUser,
+            IAuditService audit,
+            ICodeSequenceService sequenceService)
         {
-            _context     = context;
-            _currentUser = currentUser;
-            _audit       = audit;
+            _context         = context;
+            _currentUser     = currentUser;
+            _audit           = audit;
+            _sequenceService = sequenceService;
         }
 
         [HttpGet]
@@ -85,9 +92,14 @@ namespace ERP.Web.Controllers
                 ViewBag.TotalPages = 1;
             }
 
+            var seqConfig = await _sequenceService.GetConfigAsync(EntityName);
+
             ViewBag.SearchString    = searchString;
             ViewBag.CompanyIdFilter = effectiveCompanyId;
             ViewBag.TotalCount      = totalCount;
+            ViewBag.NextCode        = seqConfig.PreviewCode;
+            ViewBag.IsAutoCode      = seqConfig.IsAuto;
+            ViewBag.IsManualAllowed = seqConfig.IsManualAllowed;
 
             return View(branches);
         }
@@ -95,12 +107,28 @@ namespace ERP.Web.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [HasPermission("Organization.Branch.Add")]
-        public async Task<IActionResult> Create(Branch model)
+        public async Task<IActionResult> Create(Branch model, bool? isManualCode = null)
         {
             if (string.IsNullOrWhiteSpace(model.BranchCode) && !string.IsNullOrWhiteSpace(model.Code))
                 model.BranchCode = model.Code.Trim();
             if (string.IsNullOrWhiteSpace(model.Code) && !string.IsNullOrWhiteSpace(model.BranchCode))
                 model.Code = model.BranchCode.Trim();
+
+            bool isAutoEnabled   = await _sequenceService.IsAutoEnabledAsync(EntityName);
+            bool isManualAllowed = await _sequenceService.IsManualAllowedAsync(EntityName);
+
+            bool shouldAutoCode = isManualCode.HasValue
+                ? (!isManualCode.Value && isAutoEnabled)
+                : (string.IsNullOrWhiteSpace(model.BranchCode) || (isAutoEnabled && !isManualAllowed));
+
+            if (shouldAutoCode)
+            {
+                var nextCode = await _sequenceService.GetNextCodeAsync(EntityName);
+                model.BranchCode = nextCode;
+                model.Code       = nextCode;
+                ModelState.Remove(nameof(model.BranchCode));
+                ModelState.Remove(nameof(model.Code));
+            }
 
             if (string.IsNullOrWhiteSpace(model.BranchCode))
                 ModelState.AddModelError("BranchCode", "كود الفرع مطلوب.");

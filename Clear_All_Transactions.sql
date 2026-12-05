@@ -1,36 +1,22 @@
 -- ==============================================================================================
--- ERP 2026 Platform - Purge All Transactional Data (اسكريبت مسح جميع الحركات للاختبار)
+-- ERP 2026 Platform - Purge All Transactional Data (اسكريبت مسح جميع الحركات)
 -- Target Environment: Microsoft SQL Server 2022+ / Azure SQL Database
 -- Description:
 --   يقوم هذا الاسكريبت بمسح وتصفير كافة الحركات والعمليات المالية والمستندية والمخزنية
---   دون المساس بالبيانات الأساسية (Master Data) كالحسابات، الفروع، الشركات، الأصناف، العملاء، إلخ.
---
--- Tables Cleared (الجداول التي يتم مسحها وتصفيرها بالكامل):
---   1. DocumentAdjustmentLines   (سطور تسويات وخصومات/مصاريف المستندات)
---   2. DocumentLineSerials       (سيريال أرقام سطور الفواتير والمستندات)
---   3. DocumentLineLinks         (روابط تحويل سطور المستندات)
---   4. DocumentConversionLinks   (روابط تحويل المستندات والفواتير)
---   5. DocumentLines             (سطور المستندات والفواتير وأذون المخازن)
---   6. DocumentHeaders           (رؤوس المستندات والفواتير وأذون الصرف والإضافة)
---   7. ItemSerialMovements       (حركات تتبع سيريال الأصناف)
---   8. ItemSerialNumbers         (أرقام السيريال للأصناف)
---   9. VoucherLines              (سطور سندات القبض والصرف)
---  10. VoucherHeaders            (رؤوس سندات القبض والصرف)
---  11. JournalEntryLines         (سطور قيود اليومية العامة)
---  12. JournalEntryHeaders       (رؤوس قيود اليومية العامة)
---  13. AuditLogs                 (سجل التدقيق والمتابعة)
+--   (المبيعات، المشتريات، المخازن، الشحنات وتوزيع التكاليف، السندات، الشيكات، القيود، فروق العملة،
+--    حركات الإهلاك، وتكاليف المخزون) دون المساس بالبيانات الأساسية (Master Data).
 --
 -- Preserved Master Data (البيانات الأساسية المحفوظة بالكامل ولا يتم المساس بها):
 --   - دليل الحسابات (GLAccounts, AccountPermissions)
 --   - الشركات والفروع (Companies, Branches, UserBranches)
 --   - السنوات والفترات المالية (FiscalYears, FiscalPeriods)
---   - العملاء والموردين وتصنيفاتهم (Customers, CustomerCategories, Vendors, VendorCategories)
---   - الأصناف والمجموعات والوحدات (Items, ItemGroups, Units, ItemUnits)
+--   - العملاء والموردين وتصنيفاتهم (Customers, CustomerCategories, Vendors, VendorCategories, PartyGroups)
+--   - الأصناف والمجموعات والوحدات والضرائب (Items, ItemGroups, Units, ItemUnits, TaxRates)
 --   - المستودعات والمخازن (Warehouses)
---   - البنوك والعملات ومراكز التكلفة (Banks, Currencies, CostCenters)
---   - أنواع الحركات والمستندات وإعداداتها (TransactionTypes, TransactionTypeConversions, etc.)
+--   - البنوك والعملات وأسعار الصرف ومراكز التكلفة (Banks, Currencies, CurrencyDailyRates, CostCenters)
+--   - أنواع الحركات والمستندات وإعداداتها (TransactionTypes, TransactionTypeConversions, DocumentAdjustments, etc.)
 --   - المستخدمين والأدوار والصلاحيات (AspNetUsers, AspNetRoles, Permissions, etc.)
---   - سلاسل الترقيم للبيانات الأساسية (CodeSequences)
+--   - سلاسل الترقيم للبيانات الأساسية (CodeSequences للعملاء والموردين والأصناف والفروع...)
 -- ==============================================================================================
 
 SET NOCOUNT ON;
@@ -47,179 +33,195 @@ PRINT N'------------------------------------------------------------------------
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    PRINT N'[1/5] Checking Pre-Cleanup Counts (فحص أعداد السجلات الحالية)...';
+    DECLARE @Tables TABLE (
+        Seq INT IDENTITY(1,1),
+        TableName SYSNAME NOT NULL,
+        HasIdentity BIT NOT NULL DEFAULT 1
+    );
 
-    DECLARE @cnt_DocAdjLines INT = (SELECT COUNT(*) FROM [DocumentAdjustmentLines]);
-    DECLARE @cnt_DocSerials  INT = (SELECT COUNT(*) FROM [DocumentLineSerials]);
-    DECLARE @cnt_DocLineLinks INT = (SELECT COUNT(*) FROM [DocumentLineLinks]);
-    DECLARE @cnt_DocConvLinks INT = (SELECT COUNT(*) FROM [DocumentConversionLinks]);
-    DECLARE @cnt_DocLines    INT = (SELECT COUNT(*) FROM [DocumentLines]);
-    DECLARE @cnt_DocHeaders  INT = (SELECT COUNT(*) FROM [DocumentHeaders]);
-    DECLARE @cnt_SerialMoves INT = (SELECT COUNT(*) FROM [ItemSerialMovements]);
-    DECLARE @cnt_Serials     INT = (SELECT COUNT(*) FROM [ItemSerialNumbers]);
-    DECLARE @cnt_VchrLines   INT = (SELECT COUNT(*) FROM [VoucherLines]);
-    DECLARE @cnt_VchrHeaders INT = (SELECT COUNT(*) FROM [VoucherHeaders]);
-    DECLARE @cnt_JELines     INT = (SELECT COUNT(*) FROM [JournalEntryLines]);
-    DECLARE @cnt_JEHeaders   INT = (SELECT COUNT(*) FROM [JournalEntryHeaders]);
-    DECLARE @cnt_Audit       INT = (SELECT COUNT(*) FROM [AuditLogs]);
+    -- Ordered child-first for clean deletion
+    INSERT INTO @Tables (TableName, HasIdentity) VALUES
+        -- 1. Import Shipments & Landed Cost Allocations
+        (N'LandedCostAllocationDetails', 1),
+        (N'LandedCostAllocationLines',   1),
+        (N'LandedCostAllocations',       1),
+        (N'ImportShipmentExpenses',      1),
+        (N'ImportShipmentReceipts',      1),
+        (N'ImportShipmentPurchaseOrders',1),
+        (N'ImportShipments',             1),
 
-    PRINT N'  -> DocumentAdjustmentLines : ' + CAST(@cnt_DocAdjLines AS NVARCHAR(20));
-    PRINT N'  -> DocumentLineSerials     : ' + CAST(@cnt_DocSerials AS NVARCHAR(20));
-    PRINT N'  -> DocumentLineLinks       : ' + CAST(@cnt_DocLineLinks AS NVARCHAR(20));
-    PRINT N'  -> DocumentConversionLinks : ' + CAST(@cnt_DocConvLinks AS NVARCHAR(20));
-    PRINT N'  -> DocumentLines           : ' + CAST(@cnt_DocLines AS NVARCHAR(20));
-    PRINT N'  -> DocumentHeaders         : ' + CAST(@cnt_DocHeaders AS NVARCHAR(20));
-    PRINT N'  -> ItemSerialMovements     : ' + CAST(@cnt_SerialMoves AS NVARCHAR(20));
-    PRINT N'  -> ItemSerialNumbers       : ' + CAST(@cnt_Serials AS NVARCHAR(20));
-    PRINT N'  -> VoucherLines            : ' + CAST(@cnt_VchrLines AS NVARCHAR(20));
-    PRINT N'  -> VoucherHeaders          : ' + CAST(@cnt_VchrHeaders AS NVARCHAR(20));
-    PRINT N'  -> JournalEntryLines       : ' + CAST(@cnt_JELines AS NVARCHAR(20));
-    PRINT N'  -> JournalEntryHeaders     : ' + CAST(@cnt_JEHeaders AS NVARCHAR(20));
-    PRINT N'  -> AuditLogs               : ' + CAST(@cnt_Audit AS NVARCHAR(20));
+        -- 2. Documents, Invoices, Inventory & Serials
+        (N'DocumentAdjustmentLines',     1),
+        (N'DocumentLineSerials',         1),
+        (N'DocumentLineLinks',           1),
+        (N'DocumentConversionLinks',     1),
+        (N'DocumentLines',               1),
+        (N'DocumentHeaders',             1),
+        (N'ItemSerialMovements',         1),
+        (N'ItemSerialNumbers',           1),
 
-    PRINT N'------------------------------------------------------------------------------';
-    PRINT N'[2/5] Disabling Foreign Key Constraints Temporarily (تعطيل القيود مؤقتاً)...';
+        -- 3. Inventory Costing & COGS
+        (N'CostAdjustmentRecords',       1),
+        (N'ItemCostHistories',           1),
+        (N'ItemWarehouseCosts',          1),
 
-    ALTER TABLE [DocumentAdjustmentLines] NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentLineSerials]     NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentLineLinks]       NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentConversionLinks] NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentLines]           NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentHeaders]         NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [ItemSerialMovements]     NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [ItemSerialNumbers]       NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [VoucherLines]            NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [VoucherHeaders]          NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [JournalEntryLines]       NOCHECK CONSTRAINT ALL;
-    ALTER TABLE [JournalEntryHeaders]     NOCHECK CONSTRAINT ALL;
+        -- 4. Cheque Lifecycle
+        (N'ChequeHistories',             1),
+        (N'ChequeReturns',               1),
+        (N'ChequeCollections',           1),
+        (N'ChequeDepositLines',          1),
+        (N'ChequeDeposits',              1),
+        (N'Cheques',                     1),
 
-    PRINT N'------------------------------------------------------------------------------';
-    PRINT N'[3/5] Deleting All Transactional Records (جاري مسح بيانات الحركات)...';
+        -- 5. Cash & Bank Vouchers
+        (N'VoucherLines',                1),
+        (N'VoucherHeaders',              1),
 
-    -- 1. فك ارتباط القيود بالمستندات والسندات أولاً لتفادي أي قيد دائري
-    UPDATE [DocumentHeaders] SET [JournalEntryHeaderId] = NULL WHERE [JournalEntryHeaderId] IS NOT NULL;
-    UPDATE [VoucherHeaders]  SET [JournalEntryHeaderId] = NULL WHERE [JournalEntryHeaderId] IS NOT NULL;
+        -- 6. Foreign Currency Revaluations (فروق العملة)
+        (N'RevaluationLines',            1),
+        (N'RevaluationHeaders',          1),
 
-    -- 2. مسح جداول تفاصيل المستندات والمخازن
-    DELETE FROM [DocumentAdjustmentLines];
-    PRINT N'  [OK] Cleared: DocumentAdjustmentLines';
+        -- 7. Fixed Assets Transactions & Depreciation
+        (N'AssetDepreciationHistories',  1),
+        (N'AssetDepreciationRuns',       1),
+        (N'AssetTransactions',           1),
 
-    DELETE FROM [DocumentLineSerials];
-    PRINT N'  [OK] Cleared: DocumentLineSerials';
+        -- 8. General Ledger Journal Entries
+        (N'JournalEntryLines',           1),
+        (N'JournalEntryHeaders',         1),
 
-    DELETE FROM [DocumentLineLinks];
-    PRINT N'  [OK] Cleared: DocumentLineLinks';
+        -- 9. Audit Trail
+        (N'AuditLogs',                   1);
 
-    DELETE FROM [DocumentConversionLinks];
-    PRINT N'  [OK] Cleared: DocumentConversionLinks';
+    DECLARE @tbl SYSNAME;
+    DECLARE @sql NVARCHAR(MAX);
+    DECLARE @cnt INT;
+    DECLARE @PreCounts TABLE (TableName SYSNAME, PreCount INT);
 
-    DELETE FROM [DocumentLines];
-    PRINT N'  [OK] Cleared: DocumentLines';
+    PRINT N'[1/5] Checking Pre-Cleanup Counts & Disabling Constraints...';
 
-    DELETE FROM [DocumentHeaders];
-    PRINT N'  [OK] Cleared: DocumentHeaders';
+    DECLARE cur_pre CURSOR LOCAL FAST_FORWARD FOR
+        SELECT TableName FROM @Tables ORDER BY Seq;
+    OPEN cur_pre;
+    FETCH NEXT FROM cur_pre INTO @tbl;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        IF OBJECT_ID(QUOTENAME(@tbl), N'U') IS NOT NULL
+        BEGIN
+            SET @sql = N'SELECT @c = COUNT(*) FROM ' + QUOTENAME(@tbl) + N';';
+            EXEC sp_executesql @sql, N'@c INT OUTPUT', @c = @cnt OUTPUT;
+            INSERT INTO @PreCounts (TableName, PreCount) VALUES (@tbl, @cnt);
+            IF @cnt > 0
+                PRINT N'  -> ' + @tbl + N' : ' + CAST(@cnt AS NVARCHAR(20));
 
-    -- 3. مسح حركات وسيريال الأصناف
-    DELETE FROM [ItemSerialMovements];
-    PRINT N'  [OK] Cleared: ItemSerialMovements';
-
-    DELETE FROM [ItemSerialNumbers];
-    PRINT N'  [OK] Cleared: ItemSerialNumbers';
-
-    -- 4. مسح سندات القبض والصرف
-    DELETE FROM [VoucherLines];
-    PRINT N'  [OK] Cleared: VoucherLines';
-
-    DELETE FROM [VoucherHeaders];
-    PRINT N'  [OK] Cleared: VoucherHeaders';
-
-    -- 5. مسح قيود اليومية العامة
-    DELETE FROM [JournalEntryLines];
-    PRINT N'  [OK] Cleared: JournalEntryLines';
-
-    DELETE FROM [JournalEntryHeaders];
-    PRINT N'  [OK] Cleared: JournalEntryHeaders';
-
-    -- 6. مسح سجل التدقيق
-    DELETE FROM [AuditLogs];
-    PRINT N'  [OK] Cleared: AuditLogs';
+            SET @sql = N'ALTER TABLE ' + QUOTENAME(@tbl) + N' NOCHECK CONSTRAINT ALL;';
+            EXEC sp_executesql @sql;
+        END
+        FETCH NEXT FROM cur_pre INTO @tbl;
+    END
+    CLOSE cur_pre;
+    DEALLOCATE cur_pre;
 
     PRINT N'------------------------------------------------------------------------------';
-    PRINT N'[4/5] Resetting Identity Seeds (إعادة تصفير العدادات التلقائية لتبدأ من 1)...';
+    PRINT N'[2/5] Breaking Circular JournalEntry / Revaluation References...';
 
-    DBCC CHECKIDENT ('DocumentAdjustmentLines', RESEED, 0);
-    DBCC CHECKIDENT ('DocumentLineSerials',     RESEED, 0);
-    DBCC CHECKIDENT ('DocumentLineLinks',       RESEED, 0);
-    DBCC CHECKIDENT ('DocumentConversionLinks', RESEED, 0);
-    DBCC CHECKIDENT ('DocumentLines',           RESEED, 0);
-    DBCC CHECKIDENT ('DocumentHeaders',         RESEED, 0);
-    DBCC CHECKIDENT ('ItemSerialMovements',     RESEED, 0);
-    DBCC CHECKIDENT ('ItemSerialNumbers',       RESEED, 0);
-    DBCC CHECKIDENT ('VoucherLines',            RESEED, 0);
-    DBCC CHECKIDENT ('VoucherHeaders',          RESEED, 0);
-    DBCC CHECKIDENT ('JournalEntryLines',       RESEED, 0);
-    DBCC CHECKIDENT ('JournalEntryHeaders',     RESEED, 0);
-    DBCC CHECKIDENT ('AuditLogs',               RESEED, 0);
+    IF OBJECT_ID(N'[DocumentHeaders]', N'U') IS NOT NULL AND COL_LENGTH(N'DocumentHeaders', N'JournalEntryHeaderId') IS NOT NULL
+        EXEC(N'UPDATE [DocumentHeaders] SET [JournalEntryHeaderId] = NULL WHERE [JournalEntryHeaderId] IS NOT NULL;');
+    IF OBJECT_ID(N'[VoucherHeaders]', N'U') IS NOT NULL AND COL_LENGTH(N'VoucherHeaders', N'JournalEntryHeaderId') IS NOT NULL
+        EXEC(N'UPDATE [VoucherHeaders] SET [JournalEntryHeaderId] = NULL WHERE [JournalEntryHeaderId] IS NOT NULL;');
+    IF OBJECT_ID(N'[RevaluationHeaders]', N'U') IS NOT NULL
+    BEGIN
+        IF COL_LENGTH(N'RevaluationHeaders', N'JournalEntryHeaderId') IS NOT NULL
+            EXEC(N'UPDATE [RevaluationHeaders] SET [JournalEntryHeaderId] = NULL WHERE [JournalEntryHeaderId] IS NOT NULL;');
+        IF COL_LENGTH(N'RevaluationHeaders', N'JournalEntryId') IS NOT NULL
+            EXEC(N'UPDATE [RevaluationHeaders] SET [JournalEntryId] = NULL WHERE [JournalEntryId] IS NOT NULL;');
+        IF COL_LENGTH(N'RevaluationHeaders', N'ReversalJournalEntryHeaderId') IS NOT NULL
+            EXEC(N'UPDATE [RevaluationHeaders] SET [ReversalJournalEntryHeaderId] = NULL WHERE [ReversalJournalEntryHeaderId] IS NOT NULL;');
+        IF COL_LENGTH(N'RevaluationHeaders', N'ReversalJournalEntryId') IS NOT NULL
+            EXEC(N'UPDATE [RevaluationHeaders] SET [ReversalJournalEntryId] = NULL WHERE [ReversalJournalEntryId] IS NOT NULL;');
+    END
+    IF OBJECT_ID(N'[RevaluationLines]', N'U') IS NOT NULL
+    BEGIN
+        IF COL_LENGTH(N'RevaluationLines', N'JournalEntryHeaderId') IS NOT NULL
+            EXEC(N'UPDATE [RevaluationLines] SET [JournalEntryHeaderId] = NULL WHERE [JournalEntryHeaderId] IS NOT NULL;');
+        IF COL_LENGTH(N'RevaluationLines', N'JournalEntryId') IS NOT NULL
+            EXEC(N'UPDATE [RevaluationLines] SET [JournalEntryId] = NULL WHERE [JournalEntryId] IS NOT NULL;');
+    END
+    IF OBJECT_ID(N'[FixedAssets]', N'U') IS NOT NULL AND COL_LENGTH(N'FixedAssets', N'AcquisitionJournalEntryId') IS NOT NULL
+        EXEC(N'UPDATE [FixedAssets] SET [AcquisitionJournalEntryId] = NULL WHERE [AcquisitionJournalEntryId] IS NOT NULL;');
 
     PRINT N'------------------------------------------------------------------------------';
-    PRINT N'[5/5] Re-enabling and Validating Foreign Key Constraints (إعادة تفعيل القيود)...';
+    PRINT N'[3/5] Deleting All Transactional Records & Resetting Identity Seeds...';
 
-    ALTER TABLE [JournalEntryHeaders]     WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [JournalEntryLines]       WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [VoucherHeaders]          WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [VoucherLines]            WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [ItemSerialNumbers]       WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [ItemSerialMovements]     WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentHeaders]         WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentLines]           WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentConversionLinks] WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentLineLinks]       WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentLineSerials]     WITH CHECK CHECK CONSTRAINT ALL;
-    ALTER TABLE [DocumentAdjustmentLines] WITH CHECK CHECK CONSTRAINT ALL;
+    DECLARE cur_del CURSOR LOCAL FAST_FORWARD FOR
+        SELECT TableName FROM @Tables ORDER BY Seq;
+    OPEN cur_del;
+    FETCH NEXT FROM cur_del INTO @tbl;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        IF OBJECT_ID(QUOTENAME(@tbl), N'U') IS NOT NULL
+        BEGIN
+            SET @sql = N'DELETE FROM ' + QUOTENAME(@tbl) + N';';
+            EXEC sp_executesql @sql;
+
+            IF EXISTS (
+                SELECT 1 FROM sys.identity_columns
+                WHERE object_id = OBJECT_ID(QUOTENAME(@tbl), N'U')
+            )
+            BEGIN
+                SET @sql = N'DBCC CHECKIDENT (''' + @tbl + N''', RESEED, 0) WITH NO_INFOMSGS;';
+                EXEC sp_executesql @sql;
+            END
+        END
+        FETCH NEXT FROM cur_del INTO @tbl;
+    END
+    CLOSE cur_del;
+    DEALLOCATE cur_del;
+
+    -- Reset transactional voucher/cheque CodeSequences (keep Master Data sequences untouched!)
+    IF OBJECT_ID(N'[CodeSequences]', N'U') IS NOT NULL
+    BEGIN
+        UPDATE [CodeSequences]
+        SET [LastNumber] = 0, [UpdatedAt] = GETUTCDATE()
+        WHERE [EntityName] IN (
+            N'ReceiptVoucher',
+            N'PaymentVoucher',
+            N'ChequeDeposit',
+            N'ChequeCollection',
+            N'ChequeReturn'
+        );
+        PRINT N'  [OK] Reset transactional voucher/cheque CodeSequences to 0.';
+    END
+
+    PRINT N'------------------------------------------------------------------------------';
+    PRINT N'[4/5] Re-enabling and Validating Foreign Key Constraints...';
+
+    DECLARE cur_en CURSOR LOCAL FAST_FORWARD FOR
+        SELECT TableName FROM @Tables ORDER BY Seq DESC;
+    OPEN cur_en;
+    FETCH NEXT FROM cur_en INTO @tbl;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        IF OBJECT_ID(QUOTENAME(@tbl), N'U') IS NOT NULL
+        BEGIN
+            SET @sql = N'ALTER TABLE ' + QUOTENAME(@tbl) + N' WITH CHECK CHECK CONSTRAINT ALL;';
+            EXEC sp_executesql @sql;
+        END
+        FETCH NEXT FROM cur_en INTO @tbl;
+    END
+    CLOSE cur_en;
+    DEALLOCATE cur_en;
 
     COMMIT TRANSACTION;
 
     PRINT N'==============================================================================';
-    PRINT N'                  VERIFICATION & FINAL AUDIT SUMMARY                          ';
+    PRINT N'[5/5] SUCCESS: All transactional data has been completely and safely wiped!';
     PRINT N'==============================================================================';
 
-    -- جدول التأكيد النهائي للحركات (يجب أن تكون جميعها 0)
-    SELECT 'DocumentHeaders'         AS TableName, COUNT(*) AS RemainingCount FROM [DocumentHeaders]
-    UNION ALL SELECT 'DocumentLines',               COUNT(*) FROM [DocumentLines]
-    UNION ALL SELECT 'DocumentLineSerials',         COUNT(*) FROM [DocumentLineSerials]
-    UNION ALL SELECT 'DocumentAdjustmentLines',     COUNT(*) FROM [DocumentAdjustmentLines]
-    UNION ALL SELECT 'DocumentConversionLinks',     COUNT(*) FROM [DocumentConversionLinks]
-    UNION ALL SELECT 'DocumentLineLinks',           COUNT(*) FROM [DocumentLineLinks]
-    UNION ALL SELECT 'VoucherHeaders',              COUNT(*) FROM [VoucherHeaders]
-    UNION ALL SELECT 'VoucherLines',                COUNT(*) FROM [VoucherLines]
-    UNION ALL SELECT 'JournalEntryHeaders',         COUNT(*) FROM [JournalEntryHeaders]
-    UNION ALL SELECT 'JournalEntryLines',           COUNT(*) FROM [JournalEntryLines]
-    UNION ALL SELECT 'ItemSerialNumbers',           COUNT(*) FROM [ItemSerialNumbers]
-    UNION ALL SELECT 'ItemSerialMovements',         COUNT(*) FROM [ItemSerialMovements]
-    UNION ALL SELECT 'AuditLogs',                   COUNT(*) FROM [AuditLogs];
-
-    PRINT N'------------------------------------------------------------------------------';
-    PRINT N'MASTER DATA HEALTH CHECK (التأكد من سلامة وبقاء البيانات الأساسية كاملة):';
-    
-    SELECT 'GLAccounts (شجرة الحسابات)'       AS MasterTable, COUNT(*) AS PreservedCount FROM [GLAccounts]
-    UNION ALL SELECT 'Companies (الشركات)',               COUNT(*) FROM [Companies]
-    UNION ALL SELECT 'Branches (الفروع)',                 COUNT(*) FROM [Branches]
-    UNION ALL SELECT 'FiscalYears (السنوات المالية)',     COUNT(*) FROM [FiscalYears]
-    UNION ALL SELECT 'FiscalPeriods (الفترات المالية)',   COUNT(*) FROM [FiscalPeriods]
-    UNION ALL SELECT 'Customers (العملاء)',               COUNT(*) FROM [Customers]
-    UNION ALL SELECT 'Vendors (الموردين)',                COUNT(*) FROM [Vendors]
-    UNION ALL SELECT 'Items (الأصناف)',                   COUNT(*) FROM [Items]
-    UNION ALL SELECT 'Warehouses (المستودعات)',           COUNT(*) FROM [Warehouses]
-    UNION ALL SELECT 'Banks (البنوك)',                    COUNT(*) FROM [Banks]
-    UNION ALL SELECT 'Currencies (العملات)',              COUNT(*) FROM [Currencies]
-    UNION ALL SELECT 'CostCenters (مراكز التكلفة)',       COUNT(*) FROM [CostCenters]
-    UNION ALL SELECT 'TransactionTypes (أنواع الحركات)',  COUNT(*) FROM [TransactionTypes]
-    UNION ALL SELECT 'AspNetUsers (المستخدمين)',          COUNT(*) FROM [AspNetUsers];
-
-    PRINT N'------------------------------------------------------------------------------';
-    PRINT N' SUCCESS: All transaction data has been completely and safely wiped!';
-    PRINT N' النظام الآن جاهز 100% لبدء دورة اختبارات جديدة بأرقام ومسلسلات تبدأ من 1.';
-    PRINT N'==============================================================================';
+    SELECT TableName, PreCount AS DeletedRows
+    FROM @PreCounts
+    WHERE PreCount > 0
+    ORDER BY PreCount DESC, TableName;
 
 END TRY
 BEGIN CATCH

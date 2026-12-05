@@ -325,7 +325,7 @@ namespace ERP.Web.Controllers
                 new Claim("FiscalYearId", fiscalYear.Id.ToString()),
                 new Claim("FiscalYearName", fiscalYear.LocalizedName),
                 new Claim("HasAllBranches", (isAdmin || user.HasAllBranches).ToString()),
-                new Claim("IsSuperAdmin", (isAdmin || user.HasAllBranches).ToString()),
+                new Claim("IsSuperAdmin", isAdmin.ToString()),
             };
 
             if (!isAdmin && !user.HasAllBranches)
@@ -447,7 +447,7 @@ namespace ERP.Web.Controllers
                 new Claim("FiscalYearId", fyId),
                 new Claim("FiscalYearName", fyName),
                 new Claim("HasAllBranches", (isAdmin || user.HasAllBranches).ToString()),
-                new Claim("IsSuperAdmin", (isAdmin || user.HasAllBranches).ToString()),
+                new Claim("IsSuperAdmin", isAdmin.ToString()),
             };
 
             if (!isAdmin && !user.HasAllBranches)
@@ -531,7 +531,7 @@ namespace ERP.Web.Controllers
                 new Claim("FiscalYearId", fyId),
                 new Claim("FiscalYearName", fyName),
                 new Claim("HasAllBranches", (isAdmin || user.HasAllBranches).ToString()),
-                new Claim("IsSuperAdmin", (isAdmin || user.HasAllBranches).ToString()),
+                new Claim("IsSuperAdmin", isAdmin.ToString()),
             };
 
             if (!isAdmin && !user.HasAllBranches)
@@ -604,7 +604,7 @@ namespace ERP.Web.Controllers
                 new Claim("FiscalYearId", fy.Id.ToString()),
                 new Claim("FiscalYearName", fy.LocalizedName),
                 new Claim("HasAllBranches", (isAdmin || user.HasAllBranches).ToString()),
-                new Claim("IsSuperAdmin", (isAdmin || user.HasAllBranches).ToString()),
+                new Claim("IsSuperAdmin", isAdmin.ToString()),
             };
 
             if (!isAdmin && !user.HasAllBranches)
@@ -686,7 +686,7 @@ namespace ERP.Web.Controllers
                 return;
             }
 
-            var userRoleIds = await _context.Roles.Where(r => userRoleNames.Contains(r.Name!)).Select(r => r.Id).ToListAsync();
+            var userRoleIds = await _context.Roles.Where(r => r.IsActive && userRoleNames.Contains(r.Name!)).Select(r => r.Id).ToListAsync();
             var grantedPermissionCodes = await _context.RolePermissions
                 .Where(rp => userRoleIds.Contains(rp.RoleId) && rp.IsGranted)
                 .Select(rp => rp.Permission!.Code)

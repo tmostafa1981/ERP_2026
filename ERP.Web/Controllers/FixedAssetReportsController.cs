@@ -6,6 +6,7 @@ using ERP.Application.DTOs.FixedAssets;
 using ERP.Application.Interfaces;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -30,10 +31,15 @@ namespace ERP.Web.Controllers
             _currentUser = currentUser;
         }
 
+        [HasPermission("FixedAssets.Reports.View")]
         public async Task<IActionResult> Index(string reportType = "Register", AssetReportFilterDto? filter = null)
         {
             filter ??= new AssetReportFilterDto();
-            filter.BranchId ??= _currentUser.HasAllBranches ? null : _currentUser.BranchId;
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!filter.BranchId.HasValue || filter.BranchId <= 0 || !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    filter.BranchId = _currentUser.BranchId;
+            }
 
             await PopulateFilterDropDownsAsync();
 
@@ -69,10 +75,15 @@ namespace ERP.Web.Controllers
             }
         }
 
+        [HasPermission("FixedAssets.Reports.Export")]
         public async Task<IActionResult> ExportCsv(string reportType = "Register", AssetReportFilterDto? filter = null)
         {
             filter ??= new AssetReportFilterDto();
-            filter.BranchId ??= _currentUser.HasAllBranches ? null : _currentUser.BranchId;
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!filter.BranchId.HasValue || filter.BranchId <= 0 || !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    filter.BranchId = _currentUser.BranchId;
+            }
 
             var sb = new StringBuilder();
             sb.AppendLine("AssetCode,AssetName,Category,Branch,CostCenter,Status,PurchaseDate,Cost,AccumulatedDepreciation,BookValue");

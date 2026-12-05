@@ -175,7 +175,16 @@ namespace ERP.Web.Controllers
                     if (model.SelectedRoleIds != null && model.SelectedRoleIds.Any())
                     {
                         var roles = await _roleManager.Roles.Where(r => model.SelectedRoleIds.Contains(r.Id)).Select(r => r.Name!).ToListAsync();
-                        await _userManager.AddToRolesAsync(user, roles);
+                        bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+                        if (!callerIsAdmin)
+                        {
+                            roles = roles.Where(r => !r.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                                                  && !r.Equals("System Administrator", StringComparison.OrdinalIgnoreCase)).ToList();
+                        }
+                        if (roles.Any())
+                        {
+                            await _userManager.AddToRolesAsync(user, roles);
+                        }
                     }
 
                     // ── Audit: Create ─────────────────────────────────────────────
@@ -231,6 +240,15 @@ namespace ERP.Web.Controllers
                 return NotFound();
             }
 
+            bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+            bool targetIsAdmin = await _userManager.IsInRoleAsync(user, "Admin") || await _userManager.IsInRoleAsync(user, "System Administrator");
+            if (targetIsAdmin && !callerIsAdmin)
+            {
+                if (Request.IsAjaxRequest())
+                    return this.JsonValidationFailure(new[] { "غير مصرح لك بتعديل حساب مدير النظام." });
+                return Forbid();
+            }
+
             if (string.IsNullOrWhiteSpace(model.EmployeeCode))
                 ModelState.AddModelError("EmployeeCode", "كود الموظف مطلوب.");
 
@@ -282,8 +300,18 @@ namespace ERP.Web.Controllers
                     if (model.SelectedRoleIds != null && model.SelectedRoleIds.Any())
                     {
                         var newRoles = await _roleManager.Roles.Where(r => model.SelectedRoleIds.Contains(r.Id)).Select(r => r.Name!).ToListAsync();
-                        await _userManager.AddToRolesAsync(user, newRoles);
+                        if (!callerIsAdmin)
+                        {
+                            newRoles = newRoles.Where(r => !r.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                                                        && !r.Equals("System Administrator", StringComparison.OrdinalIgnoreCase)).ToList();
+                        }
+                        if (newRoles.Any())
+                        {
+                            await _userManager.AddToRolesAsync(user, newRoles);
+                        }
                     }
+
+                    await _userManager.UpdateSecurityStampAsync(user);
 
                     // ── Audit: Update ─────────────────────────────────────────────────
                     await _audit.LogUpdateAsync(SC_Code, SC_Name, SC_Module,
@@ -327,11 +355,16 @@ namespace ERP.Web.Controllers
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null) return NotFound();
 
+            bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+            if ((await _userManager.IsInRoleAsync(user, "Admin") || await _userManager.IsInRoleAsync(user, "System Administrator")) && !callerIsAdmin)
+                return Forbid();
+
             user.IsActive = !user.IsActive;
             user.UpdatedAt = DateTime.UtcNow;
             user.UpdatedBy = _userContext.Username;
 
             await _userManager.UpdateAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
             TempData["SuccessMessage"] = user.IsActive ? $"User '{user.EmployeeCode}' activated." : $"User '{user.EmployeeCode}' deactivated.";
             return RedirectToAction(nameof(Index));
         }
@@ -345,6 +378,10 @@ namespace ERP.Web.Controllers
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null) return NotFound();
 
+            bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+            if ((await _userManager.IsInRoleAsync(user, "Admin") || await _userManager.IsInRoleAsync(user, "System Administrator")) && !callerIsAdmin)
+                return Forbid();
+
             bool isCurrentlyLocked = user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow;
             if (isCurrentlyLocked)
             {
@@ -354,6 +391,7 @@ namespace ERP.Web.Controllers
             else
             {
                 await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
+                await _userManager.UpdateSecurityStampAsync(user);
                 TempData["SuccessMessage"] = $"User '{user.EmployeeCode}' has been locked.";
             }
 
@@ -374,6 +412,14 @@ namespace ERP.Web.Controllers
                 return NotFound();
             }
 
+            bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+            if ((await _userManager.IsInRoleAsync(user, "Admin") || await _userManager.IsInRoleAsync(user, "System Administrator")) && !callerIsAdmin)
+            {
+                if (Request.IsAjaxRequest())
+                    return this.JsonValidationFailure(new[] { "غير مصرح لك بإعادة تعيين كلمة مرور مدير النظام." });
+                return Forbid();
+            }
+
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var result = await _userManager.ResetPasswordAsync(user, token, model.NewPassword);
 
@@ -381,6 +427,7 @@ namespace ERP.Web.Controllers
             {
                 user.PasswordResetRequired = model.RequirePasswordResetOnNextLogin;
                 await _userManager.UpdateAsync(user);
+                await _userManager.UpdateSecurityStampAsync(user);
 
                 if (Request.IsAjaxRequest())
                     return this.JsonSuccess($"تم إعادة تعيين كلمة المرور للمستخدم '{user.EmployeeCode}' بنجاح.");

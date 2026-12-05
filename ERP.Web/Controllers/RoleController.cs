@@ -88,7 +88,15 @@ namespace ERP.Web.Controllers
         {
             if (ModelState.IsValid)
             {
-                var roleExists = await _roleManager.RoleExistsAsync(model.Name.Trim());
+                var trimmedName = model.Name.Trim();
+                bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+                if (!callerIsAdmin && (trimmedName.Equals("Admin", StringComparison.OrdinalIgnoreCase) || trimmedName.Equals("System Administrator", StringComparison.OrdinalIgnoreCase)))
+                {
+                    TempData["ErrorMessage"] = "غير مصرح بإنشاء دور باسم إداري محجوز.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                var roleExists = await _roleManager.RoleExistsAsync(trimmedName);
                 if (roleExists)
                 {
                     TempData["ErrorMessage"] = $"Role name '{model.Name}' already exists.";
@@ -137,6 +145,17 @@ namespace ERP.Web.Controllers
 
             var role = await _roleManager.FindByIdAsync(model.Id);
             if (role == null) return NotFound();
+
+            bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+            bool isReservedRole = (role.Name?.Equals("Admin", StringComparison.OrdinalIgnoreCase) == true)
+                               || (role.Name?.Equals("System Administrator", StringComparison.OrdinalIgnoreCase) == true);
+            bool renamingToReserved = model.Name.Trim().Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                                   || model.Name.Trim().Equals("System Administrator", StringComparison.OrdinalIgnoreCase);
+            if (!callerIsAdmin && (isReservedRole || renamingToReserved))
+            {
+                TempData["ErrorMessage"] = "غير مصرح بتعديل الأدوار الإدارية المحجوزة.";
+                return RedirectToAction(nameof(Index));
+            }
 
             if (role.Name != model.Name)
             {
@@ -271,10 +290,17 @@ namespace ERP.Web.Controllers
             var role = await _roleManager.FindByIdAsync(roleId);
             if (role == null) return NotFound();
 
+            bool callerIsAdmin = User.IsInRole("Admin") || User.IsInRole("System Administrator");
+            bool isReservedRole = (role.Name?.Equals("Admin", StringComparison.OrdinalIgnoreCase) == true)
+                               || (role.Name?.Equals("System Administrator", StringComparison.OrdinalIgnoreCase) == true);
+            if (!callerIsAdmin && isReservedRole)
+                return Forbid();
+
             // Remove current role permissions
             var existingPermissions = await _context.RolePermissions
                 .Where(rp => rp.RoleId == roleId)
                 .ToListAsync();
+            var oldPermIds = existingPermissions.Select(p => p.PermissionId).ToList();
 
             _context.RolePermissions.RemoveRange(existingPermissions);
 
@@ -294,6 +320,23 @@ namespace ERP.Web.Controllers
             }
 
             await _context.SaveChangesAsync();
+
+            // Refresh security stamps for users in this role so permission changes take effect promptly
+            if (!string.IsNullOrEmpty(role.Name))
+            {
+                var roleUsers = await _userManager.GetUsersInRoleAsync(role.Name);
+                foreach (var u in roleUsers)
+                {
+                    await _userManager.UpdateSecurityStampAsync(u);
+                }
+            }
+
+            await _audit.LogUpdateAsync(SC_Code, SC_Name, SC_Module,
+                entityName: "RolePermissions",
+                entityId: role.Id,
+                oldValues: new { RoleName = role.Name, PermissionIds = oldPermIds },
+                newValues: new { RoleName = role.Name, PermissionIds = selectedPermissionIds?.Distinct().ToList() ?? new List<int>() });
+
             TempData["SuccessMessage"] = $"Permissions updated for role '{role.Name}' successfully.";
             return RedirectToAction(nameof(Permissions), new { roleId });
         }

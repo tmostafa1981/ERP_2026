@@ -53,7 +53,9 @@ namespace ERP.Web.Controllers
             int? activeBranchId = null;
             if (branchId.HasValue && branchId.Value > 0)
             {
-                activeBranchId = branchId.Value;
+                activeBranchId = (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(branchId.Value))
+                    ? branchId.Value
+                    : _currentUser.BranchId;
             }
             else if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
             {

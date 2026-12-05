@@ -5,54 +5,149 @@
     ViewData["Title"] = "المصاريف والخصومات الإضافية (Document Adjustments)";
     var transactionTypes = ViewBag.TransactionTypes as IEnumerable<AdjustmentTransactionTypeLookupDto> ?? Enumerable.Empty<AdjustmentTransactionTypeLookupDto>();
     var glAccounts = ViewBag.GLAccounts as IEnumerable<AdjustmentGLAccountLookupDto> ?? Enumerable.Empty<AdjustmentGLAccountLookupDto>();
+    var list = Model?.ToList() ?? new List<ERP.Application.DTOs.DocumentAdjustmentDto>();
+    int totalCount = list.Count;
+    int additionCount = list.Count(x => x.AdjustmentType == AdjustmentType.Addition);
+    int discountCount = list.Count(x => x.AdjustmentType == AdjustmentType.Discount);
+    int activeCount = list.Count(x => x.IsActive);
 }
 
-<div class="container-fluid px-4 py-3">
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+<style>
+    .da-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        background: var(--md-surface);
+        border: 1px solid var(--md-border);
+        border-radius: var(--md-radius);
+        padding: 0.35rem 0.5rem;
+        margin-bottom: 0.4rem;
+    }
+    .da-tabs .nav-link {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--md-slate);
+        padding: 0.28rem 0.75rem;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: transparent;
+    }
+    .da-tabs .nav-link:hover {
+        background-color: #f1f5f9;
+        color: var(--md-ink);
+    }
+    .da-tabs .nav-link.active {
+        background-color: var(--md-ink);
+        color: #ffffff;
+        border-color: var(--md-ink);
+    }
+    .da-modal .modal-header {
+        background-color: var(--md-ink);
+        color: #ffffff;
+        border-bottom: 3px solid var(--md-steel);
+        padding: 0.55rem 0.9rem;
+    }
+    .da-modal .modal-title {
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: #ffffff;
+    }
+    .da-modal .btn-close {
+        filter: invert(1) grayscale(100%) brightness(200%);
+    }
+    .da-modal .modal-body {
+        background-color: #f8fafc;
+        padding: 0.75rem 0.9rem;
+    }
+    .da-modal .modal-footer {
+        background: #f1f5f9;
+        border-top: 1px solid var(--md-border);
+        padding: 0.45rem 0.85rem;
+    }
+</style>
+
+<div class="md-workspace">
     <!-- Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bold mb-0 text-dark">
-                <i class="fa-solid fa-calculator text-primary me-2"></i> دليل المصاريف والخصومات الإضافية (Charges & Discounts)
-            </h4>
-            <span class="text-muted small">إدارة وتكوين المصاريف والخصومات وربطها التلقائي بالحسابات وأنواع الحركات بدون كود صلب.</span>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createAdjustmentModal">
-                <i class="fa-solid fa-plus me-1"></i> إضافة بند جديد
-            </button>
-            <a asp-controller="TransactionTypes" asp-action="Index" class="btn btn-outline-secondary btn-sm">
-                <i class="fa-solid fa-sliders me-1"></i> أنواع الحركات
-            </a>
-            <a asp-controller="Documents" asp-action="Index" class="btn btn-outline-primary btn-sm">
-                <i class="fa-solid fa-file-invoice me-1"></i> الفواتير والمستندات
-            </a>
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-calculator text-info fs-5"></i>
+                    <h4 class="md-header-title">دليل المصاريف والخصومات الإضافية (Charges & Discounts)</h4>
+                </div>
+                <div class="md-header-sub">إدارة وتكوين المصاريف والخصومات وربطها التلقائي بالحسابات وأنواع الحركات</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-steel btn-sm" data-bs-toggle="modal" data-bs-target="#createAdjustmentModal">
+                    <i class="fa-solid fa-plus me-1"></i> إضافة بند جديد
+                </button>
+                <a asp-controller="TransactionTypes" asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-sliders me-1"></i> أنواع الحركات
+                </a>
+                <a asp-controller="Documents" asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-file-invoice me-1"></i> الفواتير والمستندات
+                </a>
+            </div>
         </div>
     </div>
 
     @if (TempData["SuccessMessage"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+        <div class="alert alert-success alert-dismissible fade show py-2 small mb-2" role="alert">
             <i class="fa-solid fa-check-circle me-1"></i> @TempData["SuccessMessage"]
             <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
     @if (TempData["ErrorMessage"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show py-2 small mb-2" role="alert">
             <i class="fa-solid fa-circle-exclamation me-1"></i> @TempData["ErrorMessage"]
             <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
 
+    <!-- KPI Strip -->
+    <div class="md-kpi-strip">
+        <div class="md-kpi kpi-navy">
+            <div>
+                <div class="md-kpi-label">إجمالي البنود</div>
+                <div class="md-kpi-val md-num">@totalCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-layer-group"></i></div>
+        </div>
+        <div class="md-kpi kpi-green">
+            <div>
+                <div class="md-kpi-label">مصاريف / إضافات</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-green);">@additionCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-plus-circle"></i></div>
+        </div>
+        <div class="md-kpi kpi-amber">
+            <div>
+                <div class="md-kpi-label">خصومات مالية</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-amber);">@discountCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-minus-circle"></i></div>
+        </div>
+        <div class="md-kpi kpi-steel">
+            <div>
+                <div class="md-kpi-label">البنود النشطة</div>
+                <div class="md-kpi-val md-num" style="color: var(--md-steel);">@activeCount</div>
+            </div>
+            <div class="md-kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
+        </div>
+    </div>
+
     <!-- Tabs: Master List & Transaction Type Linkage -->
-    <ul class="nav nav-tabs mb-3" id="adjTabs" role="tablist">
+    <ul class="nav da-tabs" id="adjTabs" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active fw-bold" id="master-tab" data-bs-toggle="tab" data-bs-target="#master-pane" type="button" role="tab">
-                <i class="fa-solid fa-list me-1"></i> دليل المصاريف والخصومات (@Model.Count())
+            <button class="nav-link active" id="master-tab" data-bs-toggle="tab" data-bs-target="#master-pane" type="button" role="tab">
+                <i class="fa-solid fa-list me-1"></i> دليل المصاريف والخصومات (@totalCount)
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link fw-bold" id="linkage-tab" data-bs-toggle="tab" data-bs-target="#linkage-pane" type="button" role="tab">
+            <button class="nav-link" id="linkage-tab" data-bs-toggle="tab" data-bs-target="#linkage-pane" type="button" role="tab">
                 <i class="fa-solid fa-link me-1"></i> تهيئة المصاريف والخصومات لكل نوع حركة
             </button>
         </li>
@@ -61,27 +156,26 @@
     <div class="tab-content" id="adjTabsContent">
         <!-- 1. Master Tab -->
         <div class="tab-pane fade show active" id="master-pane" role="tabpanel">
-            <div class="card shadow-sm border-0">
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover table-bordered align-middle mb-0 text-center small">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th style="width: 50px;">#</th>
-                                    <th style="width: 140px;">الكود</th>
-                                    <th>الاسم بالعربي</th>
-                                    <th>الاسم بالإنجليزي</th>
-                                    <th style="width: 120px;">النوع</th>
-                                    <th style="width: 130px;">طريقة الحساب</th>
-                                    <th style="width: 110px;">القيمة الافتراضية</th>
-                                    <th>حساب الأستاذ العام المرتبط</th>
-                                    <th style="width: 100px;">العملة</th>
-                                    <th style="width: 110px;">معامل الصرف</th>
-                                    <th style="width: 90px;">خاضع للضريبة</th>
-                                    <th style="width: 90px;">الحالة</th>
-                                    <th style="width: 100px;">إجراءات</th>
-                                </tr>
-                            </thead>
+            <div class="md-panel">
+                <div class="table-responsive">
+                    <table class="table md-table text-center mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 45px;">#</th>
+                                <th style="width: 120px;">الكود</th>
+                                <th class="text-start">الاسم بالعربي</th>
+                                <th class="text-start">الاسم بالإنجليزي</th>
+                                <th style="width: 115px;">النوع</th>
+                                <th style="width: 115px;">طريقة الحساب</th>
+                                <th style="width: 95px;">القيمة الافتراضية</th>
+                                <th class="text-start">حساب الأستاذ العام المرتبط</th>
+                                <th style="width: 90px;">العملة</th>
+                                <th style="width: 95px;">معامل الصرف</th>
+                                <th style="width: 80px;">خاضع للضريبة</th>
+                                <th style="width: 70px;">الحالة</th>
+                                <th style="width: 90px;">إجراءات</th>
+                            </tr>
+                        </thead>
                             <tbody>
                                 @{ int idx = 1; }
                                 @foreach (var item in Model)
@@ -201,18 +295,17 @@
                                 }
                             </tbody>
                         </table>
-                    </div>
                 </div>
             </div>
         </div>
 
         <!-- 2. Transaction Type Linkage Tab -->
         <div class="tab-pane fade" id="linkage-pane" role="tabpanel">
-            <div class="card shadow-sm border-0 mb-3">
-                <div class="card-body">
-                    <div class="row align-items-center g-3">
+            <div class="md-panel mb-2">
+                <div class="md-panel-body">
+                    <div class="row align-items-end g-2">
                         <div class="col-md-5">
-                            <label class="form-label small fw-bold">اختر نوع الحركة لضبط المصاريف والخصومات المسموحة:</label>
+                            <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">اختر نوع الحركة لضبط المصاريف والخصومات المسموحة:</label>
                             <select class="form-select form-select-sm fw-bold" id="selTransactionType">
                                 <option value="">-- اختر نوع الحركة --</option>
                                 @foreach (var tt in transactionTypes)
@@ -221,8 +314,8 @@
                                 }
                             </select>
                         </div>
-                        <div class="col-md-7 text-end pt-3">
-                            <button type="button" class="btn btn-success btn-sm px-4 fw-bold" id="btnSaveConfig" disabled>
+                        <div class="col-md-7 text-end">
+                            <button type="button" class="btn btn-steel btn-sm px-3 fw-bold" id="btnSaveConfig" disabled>
                                 <i class="fa-solid fa-save me-1"></i> حفظ الإعدادات لنوع الحركة
                             </button>
                         </div>
@@ -231,32 +324,30 @@
             </div>
 
             <!-- Configuration Grid Card -->
-            <div class="card shadow-sm border-0" id="configGridCard" style="display: none;">
-                <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
-                    <h6 class="mb-0 fw-bold text-dark">
-                        <i class="fa-solid fa-list-check text-primary me-2"></i> المصاريف والخصومات المتاحة لنوع الحركة: <span id="lblTargetTypeName" class="text-primary font-monospace"></span>
-                    </h6>
+            <div class="md-panel" id="configGridCard" style="display: none;">
+                <div class="md-panel-header">
+                    <span>
+                        <i class="fa-solid fa-list-check text-primary me-1"></i> المصاريف والخصومات المتاحة لنوع الحركة: <span id="lblTargetTypeName" class="text-primary font-monospace"></span>
+                    </span>
                 </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover table-bordered align-middle mb-0 text-center small" id="tblConfig">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th style="width: 70px;">مسموح؟</th>
-                                    <th style="width: 140px;">الكود</th>
-                                    <th>اسم المصروف / الخصم</th>
-                                    <th style="width: 120px;">النوع</th>
-                                    <th style="width: 130px;">طريقة الحساب</th>
-                                    <th>الحساب المرتبط</th>
-                                    <th style="width: 100px;">إلزامي؟</th>
-                                    <th style="width: 140px;">القيمة الافتراضية</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tblConfigBody">
-                                <!-- Populated dynamically via JS -->
-                            </tbody>
-                        </table>
-                    </div>
+                <div class="table-responsive">
+                    <table class="table md-table text-center mb-0" id="tblConfig">
+                        <thead>
+                            <tr>
+                                <th style="width: 70px;">مسموح؟</th>
+                                <th style="width: 130px;">الكود</th>
+                                <th class="text-start">اسم المصروف / الخصم</th>
+                                <th style="width: 115px;">النوع</th>
+                                <th style="width: 120px;">طريقة الحساب</th>
+                                <th class="text-start">الحساب المرتبط</th>
+                                <th style="width: 90px;">إلزامي؟</th>
+                                <th style="width: 130px;">القيمة الافتراضية</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblConfigBody">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -267,14 +358,14 @@
     var currencies = ViewBag.Currencies as IEnumerable<ERP.Domain.Entities.Currency> ?? Enumerable.Empty<ERP.Domain.Entities.Currency>();
 }
 <!-- Modal: Create Adjustment -->
-<div class="modal fade" id="createAdjustmentModal" tabindex="-1" data-bs-focus="false">
+<div class="modal fade da-modal" id="createAdjustmentModal" tabindex="-1" data-bs-focus="false">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content border-0 shadow">
             <form asp-action="Create" method="post">
                 @Html.AntiForgeryToken()
-                <div class="modal-header bg-primary text-white py-2">
-                    <h6 class="modal-title fw-bold"><i class="fa-solid fa-plus me-1"></i> إضافة بند مصاريف / خصم جديد</h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <div class="modal-header">
+                    <h6 class="modal-title"><i class="fa-solid fa-plus text-info me-1"></i> إضافة بند مصاريف / خصم جديد</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
@@ -344,9 +435,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold">حفظ</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-steel btn-sm px-4 fw-bold">حفظ</button>
                 </div>
             </form>
         </div>
@@ -354,15 +445,15 @@
 </div>
 
 <!-- Modal: Edit Adjustment -->
-<div class="modal fade" id="editAdjustmentModal" tabindex="-1" data-bs-focus="false">
+<div class="modal fade da-modal" id="editAdjustmentModal" tabindex="-1" data-bs-focus="false">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content border-0 shadow">
             <form asp-action="Edit" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="Id" id="editId" />
-                <div class="modal-header bg-dark text-white py-2">
-                    <h6 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-1"></i> تعديل بيانات المصروف / الخصم</h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <div class="modal-header">
+                    <h6 class="modal-title"><i class="fa-solid fa-pen-to-square text-info me-1"></i> تعديل بيانات المصروف / الخصم</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
@@ -434,9 +525,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold">تحديث البيانات</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-steel btn-sm px-4 fw-bold">تحديث البيانات</button>
                 </div>
             </form>
         </div>

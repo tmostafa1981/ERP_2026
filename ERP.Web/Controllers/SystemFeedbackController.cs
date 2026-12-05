@@ -146,6 +146,7 @@ namespace ERP.Web.Controllers
         // ─── POST: Create (تسجيل طلب / اختبار / مشكلة جديدة) ─────────────────────
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [ERP.Web.Authorization.HasPermission("Administration.SystemFeedback.Create,Administration.SystemFeedback.View")]
         public async Task<IActionResult> Create([FromForm] FeedbackCreateViewModel model)
         {
             if (!ModelState.IsValid)
@@ -161,24 +162,34 @@ namespace ERP.Web.Controllers
                 string? contentType = null;
                 long? fileSize = null;
 
-                // رفع وحفظ الملف المرفق
+                // رفع وحفظ الملف المرفق بشكل آمن خارج wwwroot مع قائمة بيضاء للامتدادات
                 if (model.AttachmentFile != null && model.AttachmentFile.Length > 0)
                 {
-                    // التحقق من الحجم (الحد الأقصى 15 ميجابايت)
                     if (model.AttachmentFile.Length > 15 * 1024 * 1024)
                     {
                         TempData["ErrorMessage"] = "حجم الملف المرفق كبير جداً. الحد الأقصى المسموح به هو 15 ميجابايت.";
                         return RedirectToAction(nameof(Index));
                     }
 
-                    string uploadsFolder = Path.Combine(_env.WebRootPath, "uploads", "feedback");
+                    var allowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".xlsx", ".xls", ".docx", ".txt"
+                    };
+
+                    originalFileName = Path.GetFileName(model.AttachmentFile.FileName);
+                    string extension = Path.GetExtension(originalFileName).ToLowerInvariant();
+                    if (string.IsNullOrEmpty(extension) || !allowedExtensions.Contains(extension))
+                    {
+                        TempData["ErrorMessage"] = "نوع الملف غير مسموح به. الأنواع المسموحة: PNG, JPG, GIF, WEBP, PDF, XLSX, DOCX, TXT.";
+                        return RedirectToAction(nameof(Index));
+                    }
+
+                    string uploadsFolder = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "feedback");
                     if (!Directory.Exists(uploadsFolder))
                     {
                         Directory.CreateDirectory(uploadsFolder);
                     }
 
-                    originalFileName = Path.GetFileName(model.AttachmentFile.FileName);
-                    string extension = Path.GetExtension(originalFileName).ToLowerInvariant();
                     string safeFileName = $"fb_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}{extension}";
                     string fullPath = Path.Combine(uploadsFolder, safeFileName);
 
@@ -187,7 +198,7 @@ namespace ERP.Web.Controllers
                         await model.AttachmentFile.CopyToAsync(stream);
                     }
 
-                    attachmentPath = $"/uploads/feedback/{safeFileName}";
+                    attachmentPath = safeFileName;
                     contentType = model.AttachmentFile.ContentType;
                     fileSize = model.AttachmentFile.Length;
                 }
@@ -280,6 +291,15 @@ namespace ERP.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> QuickStatus(int id, FeedbackStatus status, string? responseText)
         {
+            bool canReply = _currentUser.HasPermission("Administration.SystemFeedback.Reply")
+                            || User.IsInRole("Admin")
+                            || User.IsInRole("System Administrator");
+            if (!canReply)
+            {
+                TempData["ErrorMessage"] = "عفواً، هذه العملية مخصصة للمبرمجين ومديري النظام فقط.";
+                return RedirectToAction(nameof(Index));
+            }
+
             var feedback = await _context.SystemFeedbacks.FindAsync(id);
             if (feedback == null)
             {
@@ -335,6 +355,16 @@ namespace ERP.Web.Controllers
             if (f == null)
                 return NotFound(new { success = false, message = "الطلب غير موجود" });
 
+            bool canViewAll = _currentUser.HasPermission("Administration.SystemFeedback.View")
+                              || User.IsInRole("Admin")
+                              || User.IsInRole("System Administrator");
+            if (!canViewAll && !string.Equals(f.CreatedByUserId, _currentUser.UserId, StringComparison.Ordinal))
+                return Forbid();
+
+            var safeDownloadUrl = !string.IsNullOrEmpty(f.AttachmentPath)
+                ? Url.Action(nameof(DownloadAttachment), new { id = f.Id })
+                : null;
+
             return Json(new
             {
                 success = true,
@@ -354,15 +384,60 @@ namespace ERP.Web.Controllers
                 title = f.Title,
                 description = f.Description,
                 attachmentFileName = f.AttachmentFileName,
-                attachmentPath = f.AttachmentPath,
+                attachmentPath = safeDownloadUrl,
                 isImage = !string.IsNullOrEmpty(f.AttachmentPath) && (
                     f.AttachmentFileName?.EndsWith(".png", StringComparison.OrdinalIgnoreCase) == true ||
                     f.AttachmentFileName?.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) == true ||
-                    f.AttachmentFileName?.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) == true),
+                    f.AttachmentFileName?.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) == true ||
+                    f.AttachmentFileName?.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) == true ||
+                    f.AttachmentFileName?.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) == true),
                 developerResponse = f.DeveloperResponse,
                 respondedBy = f.RespondedByUserName,
                 respondedAt = f.RespondedAt?.ToString("yyyy-MM-dd HH:mm")
             });
+        }
+
+        // ─── GET: DownloadAttachment (تحميل آمن للمرفق مع التحقق من الصلاحية) ───
+        [HttpGet]
+        public async Task<IActionResult> DownloadAttachment(int id)
+        {
+            var f = await _context.SystemFeedbacks
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == id);
+
+            if (f == null || string.IsNullOrEmpty(f.AttachmentPath))
+                return NotFound();
+
+            bool canViewAll = _currentUser.HasPermission("Administration.SystemFeedback.View")
+                              || User.IsInRole("Admin")
+                              || User.IsInRole("System Administrator");
+            if (!canViewAll && !string.Equals(f.CreatedByUserId, _currentUser.UserId, StringComparison.Ordinal))
+                return Forbid();
+
+            string safeName = Path.GetFileName(f.AttachmentPath);
+            if (string.IsNullOrEmpty(safeName))
+                return NotFound();
+
+            string privatePath = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "feedback", safeName);
+            string legacyPath = Path.Combine(_env.WebRootPath, "uploads", "feedback", safeName);
+            string? resolvedPath = System.IO.File.Exists(privatePath) ? privatePath
+                : (System.IO.File.Exists(legacyPath) ? legacyPath : null);
+
+            if (resolvedPath == null)
+                return NotFound();
+
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            string ext = Path.GetExtension(safeName).ToLowerInvariant();
+            string downloadName = Path.GetFileName(f.AttachmentFileName ?? safeName);
+
+            return ext switch
+            {
+                ".png" => PhysicalFile(resolvedPath, "image/png"),
+                ".jpg" or ".jpeg" => PhysicalFile(resolvedPath, "image/jpeg"),
+                ".gif" => PhysicalFile(resolvedPath, "image/gif"),
+                ".webp" => PhysicalFile(resolvedPath, "image/webp"),
+                _ => PhysicalFile(resolvedPath, "application/octet-stream", downloadName)
+            };
         }
 
         private static string GetEnumDisplayName<T>(T enumVal) where T : Enum
@@ -382,9 +457,7 @@ namespace ERP.Web.Controllers
     {
         public static bool IsSuperAdmin(this ICurrentUserContext user)
         {
-            return user.Username?.Equals("admin", StringComparison.OrdinalIgnoreCase) == true ||
-                   user.Username?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true ||
-                   user.HasAllBranches;
+            return user.HasPermission("Administration.Permissions.Edit");
         }
     }
 }

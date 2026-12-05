@@ -61,7 +61,6 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
-        [AllowAnonymous] // or Authorize, used by AJAX across documents
         public async Task<IActionResult> GetRate(int currencyId, DateTime documentDate)
         {
             if (currencyId <= 0)

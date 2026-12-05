@@ -86,6 +86,9 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
     options.Cookie.IsEssential = true;
 });
 
@@ -97,7 +100,34 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Authentication.Cookies.CookieAu
 
 builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 {
-    options.ValidationInterval = TimeSpan.FromHours(24);
+    options.ValidationInterval = TimeSpan.FromMinutes(5);
+    options.OnRefreshingPrincipal = context =>
+    {
+        var preservedClaimTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "EmployeeCode", "CompanyId", "CompanyName",
+            "BranchId", "BranchName",
+            "FiscalYearId", "FiscalYearName",
+            "HasAllBranches", "IsSuperAdmin",
+            "AllowedCompanyId", "AllowedBranchId",
+            "Permission"
+        };
+
+        var currentIdentity = context.CurrentPrincipal?.Identities.FirstOrDefault();
+        var newIdentity = context.NewPrincipal?.Identities.FirstOrDefault();
+        if (currentIdentity != null && newIdentity != null)
+        {
+            foreach (var claim in currentIdentity.Claims)
+            {
+                if (preservedClaimTypes.Contains(claim.Type) &&
+                    !newIdentity.HasClaim(claim.Type, claim.Value))
+                {
+                    newIdentity.AddClaim(claim);
+                }
+            }
+        }
+        return Task.CompletedTask;
+    };
 });
 
 builder.Services.AddMemoryCache();
@@ -158,6 +188,13 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
 app.UseStaticFiles();
 
 // Request Localization Middleware

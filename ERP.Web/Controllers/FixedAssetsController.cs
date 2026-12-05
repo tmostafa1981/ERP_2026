@@ -5,6 +5,7 @@ using ERP.Application.DTOs.FixedAssets;
 using ERP.Application.Interfaces;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -32,9 +33,14 @@ namespace ERP.Web.Controllers
             _currentUser = currentUser;
         }
 
+        [HasPermission("FixedAssets.Asset.View")]
         public async Task<IActionResult> Index(FixedAssetFilterDto filter)
         {
-            filter.BranchId ??= _currentUser.HasAllBranches ? null : _currentUser.BranchId;
+            if (!_currentUser.HasAllBranches)
+            {
+                if (!filter.BranchId.HasValue || filter.BranchId <= 0 || !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    filter.BranchId = _currentUser.BranchId;
+            }
             var assets = await _assetService.GetAssetsAsync(filter, _currentUser.UserId ?? "SYSTEM");
 
             // Stats
@@ -55,15 +61,18 @@ namespace ERP.Web.Controllers
             return View(assets);
         }
 
+        [HasPermission("FixedAssets.Asset.View")]
         public async Task<IActionResult> Details(int id)
         {
             var asset = await _assetService.GetAssetByIdAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (asset == null) return NotFound();
+            if (!_currentUser.CanAccessBranch(asset.BranchId)) return Forbid();
 
             await PopulateModalDropDownsAsync(asset.BranchId);
             return View(asset);
         }
 
+        [HasPermission("FixedAssets.Asset.Add")]
         public async Task<IActionResult> Create()
         {
             await PopulateFormDropDownsAsync();
@@ -83,8 +92,12 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.Add")]
         public async Task<IActionResult> Create(CreateFixedAssetDto dto)
         {
+            if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(dto.BranchId))
+                dto.BranchId = _currentUser.BranchId;
+
             if (!ModelState.IsValid)
             {
                 await PopulateFormDropDownsAsync();
@@ -103,10 +116,12 @@ namespace ERP.Web.Controllers
             return RedirectToAction(nameof(Details), new { id = res.AssetId });
         }
 
+        [HasPermission("FixedAssets.Asset.Edit")]
         public async Task<IActionResult> Edit(int id)
         {
             var asset = await _assetService.GetAssetByIdAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (asset == null) return NotFound();
+            if (!_currentUser.CanAccessBranch(asset.BranchId)) return Forbid();
 
             await PopulateFormDropDownsAsync();
 
@@ -159,8 +174,13 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.Edit")]
         public async Task<IActionResult> Edit(UpdateFixedAssetDto dto)
         {
+            if (!await CanAccessAssetAsync(dto.Id)) return Forbid();
+            if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(dto.BranchId))
+                dto.BranchId = _currentUser.BranchId;
+
             if (!ModelState.IsValid)
             {
                 await PopulateFormDropDownsAsync();
@@ -181,8 +201,10 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.Transfer")]
         public async Task<IActionResult> Transfer(AssetTransferDto dto)
         {
+            if (!await CanAccessAssetAsync(dto.AssetId)) return Forbid();
             var res = await _assetService.TransferAssetAsync(dto, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
             else TempData["SuccessMessage"] = res.Message;
@@ -192,8 +214,10 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.AdditionalCost")]
         public async Task<IActionResult> AdditionalCost(AssetAdditionalCostDto dto)
         {
+            if (!await CanAccessAssetAsync(dto.AssetId)) return Forbid();
             var res = await _assetService.AddAdditionalCostAsync(dto, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
             else TempData["SuccessMessage"] = res.Message;
@@ -203,8 +227,10 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.Disposal")]
         public async Task<IActionResult> DisposeAsset(AssetDisposalDto dto)
         {
+            if (!await CanAccessAssetAsync(dto.AssetId)) return Forbid();
             var res = await _assetService.DisposeAssetAsync(dto, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
             else TempData["SuccessMessage"] = res.Message;
@@ -214,8 +240,10 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.Edit")]
         public async Task<IActionResult> CapitalizeCip(AssetCapitalizeCipDto dto)
         {
+            if (!await CanAccessAssetAsync(dto.AssetId)) return Forbid();
             var res = await _assetService.CapitalizeCipAssetAsync(dto, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
             else TempData["SuccessMessage"] = res.Message;
@@ -225,13 +253,26 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("FixedAssets.Asset.Delete")]
         public async Task<IActionResult> Delete(int id)
         {
+            if (!await CanAccessAssetAsync(id)) return Forbid();
             var res = await _assetService.DeleteAssetAsync(id, _currentUser.UserId ?? "SYSTEM");
             if (!res.Success) TempData["ErrorMessage"] = res.Message;
             else TempData["SuccessMessage"] = res.Message;
 
             return RedirectToAction(nameof(Index));
+        }
+
+        private async Task<bool> CanAccessAssetAsync(int assetId)
+        {
+            if (_currentUser.HasAllBranches) return true;
+            var branchId = await _context.FixedAssets.IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(a => a.Id == assetId)
+                .Select(a => (int?)a.BranchId)
+                .FirstOrDefaultAsync();
+            return !branchId.HasValue || _currentUser.CanAccessBranch(branchId.Value);
         }
 
         private async Task PopulateFilterDropDownsAsync()

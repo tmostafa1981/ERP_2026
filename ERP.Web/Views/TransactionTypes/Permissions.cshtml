@@ -5,27 +5,32 @@
     var selectedUserId = ViewBag.SelectedUserId as string ?? "";
 }
 
-<div class="container-fluid px-4 py-3" id="ttPermApp" v-cloak>
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="fw-bold mb-0 text-dark">
-                <i class="fa-solid fa-user-shield text-primary me-2"></i> صلاحيات المستخدمين على أنواع الحركات
-            </h4>
-            <span class="text-muted small">تحديد الحركات المسموح لكل مستخدم بإنشائها، تعديلها، ترحيلها، أو تحويلها.</span>
-        </div>
-        <div>
-            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
-                <i class="fa-solid fa-arrow-right me-1"></i> العودة لقائمة الحركات
-            </a>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace" id="ttPermApp" v-cloak>
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-user-shield text-info fs-5"></i>
+                    <h4 class="md-header-title">صلاحيات المستخدمين على أنواع الحركات</h4>
+                </div>
+                <div class="md-header-sub">تحديد الحركات المسموح لكل مستخدم بإنشائها، تعديلها، ترحيلها، أو تحويلها</div>
+            </div>
+            <div>
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-arrow-right me-1"></i> العودة لقائمة الحركات
+                </a>
+            </div>
         </div>
     </div>
 
     <!-- User Selector Card -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-body py-2">
-            <div class="row align-items-center g-2">
+    <div class="md-panel mb-2">
+        <div class="md-panel-body">
+            <div class="row align-items-end g-2">
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold mb-1">المستخدم المستهدف:</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">المستخدم المستهدف:</label>
                     <select class="form-select form-select-sm fw-bold" v-model="currentUserId" @@change="onUserChange">
                         @foreach (var u in users)
                         {
@@ -33,14 +38,14 @@
                         }
                     </select>
                 </div>
-                <div class="col-md-8 text-end">
-                    <button type="button" class="btn btn-sm btn-outline-success me-2" @@click="grantAll">
+                <div class="col-md-8 text-end d-flex flex-wrap justify-content-md-end gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success" @@click="grantAll">
                         <i class="fa-solid fa-check-double me-1"></i> منح الكل
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger me-2" @@click="revokeAll">
+                    <button type="button" class="btn btn-sm btn-outline-danger" @@click="revokeAll">
                         <i class="fa-solid fa-ban me-1"></i> سحب الكل
                     </button>
-                    <button type="button" class="btn btn-sm btn-primary px-4 fw-bold" @@click="savePermissions" :disabled="isSaving">
+                    <button type="button" class="btn btn-sm btn-steel px-3 fw-bold" @@click="savePermissions" :disabled="isSaving">
                         <span v-if="isSaving" class="spinner-border spinner-border-sm me-1"></span>
                         <i v-else class="fa-solid fa-save me-1"></i> حفظ التغييرات
                     </button>
@@ -50,42 +55,40 @@
     </div>
 
     <!-- Permissions Grid -->
-    <div class="card shadow-sm border-0">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-bordered table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-dark small text-center">
-                        <tr>
-                            <th style="width: 50px;">#</th>
-                            <th style="width: 120px;">كود الحركة</th>
-                            <th class="text-start">اسم الحركة</th>
-                            <th style="width: 90px;">الموديول</th>
-                            <th style="width: 80px;">عرض</th>
-                            <th style="width: 80px;">إنشاء</th>
-                            <th style="width: 80px;">تعديل</th>
-                            <th style="width: 80px;">حذف</th>
-                            <th style="width: 80px;">ترحيل</th>
-                            <th style="width: 80px;">إلغاء ترحيل</th>
-                            <th style="width: 80px;">تحويل</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="(item, idx) in permissions" :key="item.id">
-                            <td class="text-center fw-bold text-muted">{{ idx + 1 }}</td>
-                            <td class="font-monospace fw-bold text-primary text-center">{{ item.code }}</td>
-                            <td class="fw-semibold">{{ item.localizedName }}</td>
-                            <td class="text-center"><span class="badge bg-light text-dark border">{{ item.module }}</span></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canView" /></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canCreate" /></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canEdit" /></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canDelete" /></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canPost" /></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canUnpost" /></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canConvert" /></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+    <div class="md-panel">
+        <div class="table-responsive">
+            <table class="table md-table table-bordered mb-0">
+                <thead class="text-center">
+                    <tr>
+                        <th style="width: 45px;">#</th>
+                        <th style="width: 115px;">كود الحركة</th>
+                        <th class="text-start">اسم الحركة</th>
+                        <th style="width: 85px;">الموديول</th>
+                        <th style="width: 72px;">عرض</th>
+                        <th style="width: 72px;">إنشاء</th>
+                        <th style="width: 72px;">تعديل</th>
+                        <th style="width: 72px;">حذف</th>
+                        <th style="width: 72px;">ترحيل</th>
+                        <th style="width: 82px;">إلغاء ترحيل</th>
+                        <th style="width: 72px;">تحويل</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="(item, idx) in permissions" :key="item.id">
+                        <td class="text-center fw-bold text-muted md-num">{{ idx + 1 }}</td>
+                        <td class="font-monospace fw-bold text-primary text-center">{{ item.code }}</td>
+                        <td class="fw-semibold">{{ item.localizedName }}</td>
+                        <td class="text-center"><span class="badge bg-light text-dark border">{{ item.module }}</span></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canView" /></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canCreate" /></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canEdit" /></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canDelete" /></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canPost" /></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canUnpost" /></td>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" v-model="item.canConvert" /></td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
