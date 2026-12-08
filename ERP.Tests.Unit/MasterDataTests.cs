@@ -627,7 +627,7 @@ namespace ERP.Tests.Unit
         [Fact]
         public async Task Branch_Create_AutomaticallyCreatesDefaultCustomerAndVendorCategories()
         {
-            var controller = new BranchController(_db, _userContextMock.Object, _auditMock.Object)
+            var controller = new BranchController(_db, _userContextMock.Object, _auditMock.Object, _sequenceService)
             {
                 ControllerContext = CreateControllerContext(),
                 TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
@@ -650,9 +650,19 @@ namespace ERP.Tests.Unit
             Assert.NotNull(createdBranch);
             Assert.Equal("ALX", createdBranch.BranchCode);
 
-            // Verify Default Customer Category auto-created
-            var defaultCustCat = await _db.CustomerCategories
-                .FirstOrDefaultAsync(cc => cc.BranchId == createdBranch.Id && cc.IsDefault);
+            // Verify Default Customer Categories auto-created (EGP, USD, EUR)
+            var branchCustCats = await _db.CustomerCategories
+                .Where(cc => cc.BranchId == createdBranch.Id)
+                .ToListAsync();
+            Assert.Equal(6, branchCustCats.Count);
+            Assert.Contains(branchCustCats, cc => cc.Code == "EGP-MAC" && cc.NameAr == "عملاء مصري ماكينات" && cc.IsDefault);
+            Assert.Contains(branchCustCats, cc => cc.Code == "EGP-SPR" && cc.NameAr == "عملاء مصري قطع غيار" && !cc.IsDefault);
+            Assert.Contains(branchCustCats, cc => cc.Code == "USD-MAC" && cc.NameAr == "عملاء دولار ماكينات" && !cc.IsDefault);
+            Assert.Contains(branchCustCats, cc => cc.Code == "USD-SPR" && cc.NameAr == "عملاء دولار قطع غيار" && !cc.IsDefault);
+            Assert.Contains(branchCustCats, cc => cc.Code == "EUR-MAC" && cc.NameAr == "عملاء يورو ماكينات" && !cc.IsDefault);
+            Assert.Contains(branchCustCats, cc => cc.Code == "EUR-SPR" && cc.NameAr == "عملاء يورو قطع غيار" && !cc.IsDefault);
+
+            var defaultCustCat = branchCustCats.FirstOrDefault(cc => cc.IsDefault);
             Assert.NotNull(defaultCustCat);
             Assert.Equal("EGP-MAC", defaultCustCat.Code);
             Assert.Equal("عملاء مصري ماكينات", defaultCustCat.NameAr);
@@ -671,7 +681,7 @@ namespace ERP.Tests.Unit
         [Fact]
         public async Task Branch_BranchCode_IsRequiredAndMustBeUnique()
         {
-            var controller = new BranchController(_db, _userContextMock.Object, _auditMock.Object)
+            var controller = new BranchController(_db, _userContextMock.Object, _auditMock.Object, _sequenceService)
             {
                 ControllerContext = CreateControllerContext(),
                 TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
@@ -871,7 +881,7 @@ namespace ERP.Tests.Unit
             var branch = await _db.Branches.FindAsync(1);
             Assert.NotNull(branch);
 
-            var controller = new BranchController(_db, _userContextMock.Object, _auditMock.Object)
+            var controller = new BranchController(_db, _userContextMock.Object, _auditMock.Object, _sequenceService)
             {
                 ControllerContext = CreateControllerContext(),
                 TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())

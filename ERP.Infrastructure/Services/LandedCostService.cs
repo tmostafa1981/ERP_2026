@@ -128,7 +128,9 @@ namespace ERP.Infrastructure.Services
                 .Include(x => x.PurchaseOrders).ThenInclude(p => p.PurchaseOrder!).ThenInclude(po => po.Currency)
                 .Include(x => x.Receipts).ThenInclude(r => r.ReceiptDocument!).ThenInclude(d => d.Branch)
                 .Include(x => x.Receipts).ThenInclude(r => r.ReceiptDocument!).ThenInclude(d => d.Warehouse)
+                .Include(x => x.Receipts).ThenInclude(r => r.ReceiptDocument!).ThenInclude(d => d.Currency)
                 .Include(x => x.Receipts).ThenInclude(r => r.ReceiptDocument!).ThenInclude(d => d.Lines)
+                .Include(x => x.Receipts).ThenInclude(r => r.ReceiptDocument!).ThenInclude(d => d.Adjustments).ThenInclude(a => a.DocumentAdjustment)
                 .Include(x => x.Expenses).ThenInclude(e => e.Vendor)
                 .Include(x => x.Expenses).ThenInclude(e => e.GLAccount)
                 .Include(x => x.Expenses).ThenInclude(e => e.Currency)
@@ -193,6 +195,18 @@ namespace ERP.Infrastructure.Services
                     decimal origVal = nonServiceLines.Sum(l => l.BaseTotalCost ?? l.TotalCost);
                     decimal currCost = nonServiceLines.Sum(l => l.TotalCost);
                     decimal allocCost = nonServiceLines.Sum(l => l.LandedCostAllocated);
+                    decimal docRate = doc.ExchangeRate > 0 ? doc.ExchangeRate : 1m;
+                    var partyAdds = doc.Adjustments
+                        .Where(a => a.AdjustmentType == AdjustmentType.Addition && a.AffectsPartyBalance && a.Amount > 0)
+                        .ToList();
+                    decimal existingAddForeign = partyAdds.Any()
+                        ? partyAdds.Sum(a => a.Amount)
+                        : doc.TotalAdditions;
+                    decimal existingAddLocal = Math.Round(existingAddForeign * docRate, 4);
+                    string? addSummary = partyAdds.Any()
+                        ? string.Join("، ", partyAdds.Select(a => $"{a.DocumentAdjustment?.LocalizedName ?? "إضافة"}: {a.Amount:N2}"))
+                        : (doc.TotalAdditions > 0 ? $"إضافات المستند: {doc.TotalAdditions:N2}" : null);
+
                     return new ShipmentReceiptDto
                     {
                         Id = r.Id,
@@ -207,6 +221,10 @@ namespace ERP.Infrastructure.Services
                         OriginalGoodsValueLocal = origVal,
                         CurrentTotalCostLocal = currCost,
                         AllocatedLandedCostLocal = allocCost,
+                        ExistingAdditionsForeign = existingAddForeign,
+                        ExistingAdditionsLocal = existingAddLocal,
+                        CurrencyCode = doc.Currency?.Code,
+                        ExistingAdditionsSummary = addSummary,
                         InvoiceStatus = convertedLinks.Contains(doc.Id) ? "مفوتر" : "غير مفوتر",
                         AllocationStatus = allocCost > 0 ? "تم التوزيع" : "غير موزع"
                     };

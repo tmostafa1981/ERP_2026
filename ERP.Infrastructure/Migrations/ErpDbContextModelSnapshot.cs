@@ -1914,6 +1914,9 @@ namespace ERP.Infrastructure.Migrations
                     b.Property<int>("AdjustmentType")
                         .HasColumnType("int");
 
+                    b.Property<bool>("AffectsPartyBalance")
+                        .HasColumnType("bit");
+
                     b.Property<int>("CalculationMethod")
                         .HasColumnType("int");
 
@@ -1990,6 +1993,9 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<int>("AdjustmentType")
                         .HasColumnType("int");
+
+                    b.Property<bool>("AffectsPartyBalance")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(24, 8)");

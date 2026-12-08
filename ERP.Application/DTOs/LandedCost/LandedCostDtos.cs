@@ -73,6 +73,10 @@ namespace ERP.Application.DTOs.LandedCost
         public decimal OriginalGoodsValueLocal { get; set; }
         public decimal CurrentTotalCostLocal { get; set; }
         public decimal AllocatedLandedCostLocal { get; set; }
+        public decimal ExistingAdditionsForeign { get; set; }
+        public decimal ExistingAdditionsLocal { get; set; }
+        public string? CurrencyCode { get; set; }
+        public string? ExistingAdditionsSummary { get; set; }
         public string InvoiceStatus { get; set; } = string.Empty;
         public string AllocationStatus { get; set; } = string.Empty;
     }

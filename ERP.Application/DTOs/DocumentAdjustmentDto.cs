@@ -27,6 +27,7 @@ namespace ERP.Application.DTOs
         public string? GLAccountName { get; set; }
 
         public bool IsTaxable { get; set; }
+        public bool AffectsPartyBalance { get; set; } = true;
         public bool IsActive { get; set; }
 
         public bool IsDefault { get; set; }
@@ -49,6 +50,7 @@ namespace ERP.Application.DTOs
         public int GLAccountId { get; set; }
 
         public bool IsTaxable { get; set; }
+        public bool AffectsPartyBalance { get; set; } = true;
         public bool IsActive { get; set; } = true;
     }
 
@@ -71,6 +73,7 @@ namespace ERP.Application.DTOs
         public decimal ExchangeRate { get; set; } = 1.0m;
         public int GLAccountId { get; set; }
         public string? GLAccountName { get; set; }
+        public bool AffectsPartyBalance { get; set; } = true;
         public bool IsAllowed { get; set; }
         public bool IsDefault { get; set; }
         public bool IsMandatory { get; set; }
@@ -99,6 +102,7 @@ namespace ERP.Application.DTOs
         public int GLAccountId { get; set; }
         public string? GLAccountCode { get; set; }
         public string? GLAccountName { get; set; }
+        public bool AffectsPartyBalance { get; set; } = true;
 
         public string? Notes { get; set; }
     }
@@ -113,6 +117,7 @@ namespace ERP.Application.DTOs
         public int? CurrencyId { get; set; }
         public decimal? ExchangeRate { get; set; }
         public int? GLAccountId { get; set; }
+        public bool AffectsPartyBalance { get; set; } = true;
         public string? Notes { get; set; }
     }
 

@@ -49,9 +49,9 @@ namespace ERP.Application.DTOs.FixedAssets
 
     public class CreateAssetCategoryDto
     {
-        public string Code { get; set; } = string.Empty;
+        public string? Code { get; set; }
         public string NameAr { get; set; } = string.Empty;
-        public string NameEn { get; set; } = string.Empty;
+        public string? NameEn { get; set; }
         public string? Description { get; set; }
         public int DefaultUsefulLifeMonths { get; set; } = 60;
         public DepreciationMethod DefaultDepreciationMethod { get; set; } = DepreciationMethod.StraightLine;

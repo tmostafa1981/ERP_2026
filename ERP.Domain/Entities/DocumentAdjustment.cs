@@ -28,6 +28,7 @@ namespace ERP.Domain.Entities
         public int GLAccountId { get; set; }
 
         public bool IsTaxable { get; set; } = false; // خاضع لضريبة القيمة المضافة أو يؤثر في وعاء الضريبة
+        public bool AffectsPartyBalance { get; set; } = true; // يؤثر في كشف حساب المورد / العميل
         public bool IsActive { get; set; } = true;
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

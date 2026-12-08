@@ -54,6 +54,7 @@ namespace ERP.Application.DTOs
         public string? ReferenceNumber { get; set; }
         public string? Notes { get; set; }
         public bool? AllowNegativeStock { get; set; }
+        public List<int>? SourceDocumentIds { get; set; }
 
         public List<DocumentLineDto> Lines { get; set; } = new();
         public List<DocumentAdjustmentLineDto> Adjustments { get; set; } = new();

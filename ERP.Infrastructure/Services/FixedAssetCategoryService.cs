@@ -145,24 +145,24 @@ namespace ERP.Infrastructure.Services
             var codeExists = await _context.AssetCategories.IgnoreQueryFilters().AnyAsync(c => c.Code == dto.Code.Trim());
             if (codeExists) return (false, $"كود مجموعة الأصل '{dto.Code}' مسجل بالفعل.", null);
 
-            // Validate Accounts
-            var costAcc = await _context.GLAccounts.FindAsync(dto.AssetCostAccountId);
+            // Validate Accounts (IgnoreQueryFilters to match dropdown list across branch scopes)
+            var costAcc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.AssetCostAccountId);
             if (costAcc == null || !costAcc.IsActive || costAcc.IsGroup)
                 return (false, "حساب تكلفة الأصل غير صالح أو حساب رئيسي أو غير نشط.", null);
 
-            var accDepAcc = await _context.GLAccounts.FindAsync(dto.AccumulatedDepreciationAccountId);
+            var accDepAcc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.AccumulatedDepreciationAccountId);
             if (accDepAcc == null || !accDepAcc.IsActive || accDepAcc.IsGroup)
                 return (false, "حساب مجمع الإهلاك غير صالح أو حساب رئيسي أو غير نشط.", null);
 
-            var depExpAcc = await _context.GLAccounts.FindAsync(dto.DepreciationExpenseAccountId);
+            var depExpAcc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.DepreciationExpenseAccountId);
             if (depExpAcc == null || !depExpAcc.IsActive || depExpAcc.IsGroup)
                 return (false, "حساب مصروف الإهلاك غير صالح أو حساب رئيسي أو غير نشط.", null);
 
-            var gainAcc = await _context.GLAccounts.FindAsync(dto.DisposalGainAccountId);
+            var gainAcc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.DisposalGainAccountId);
             if (gainAcc == null || !gainAcc.IsActive || gainAcc.IsGroup)
                 return (false, "حساب أرباح استبعاد الأصول غير صالح أو حساب رئيسي أو غير نشط.", null);
 
-            var lossAcc = await _context.GLAccounts.FindAsync(dto.DisposalLossAccountId);
+            var lossAcc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.DisposalLossAccountId);
             if (lossAcc == null || !lossAcc.IsActive || lossAcc.IsGroup)
                 return (false, "حساب خسائر استبعاد الأصول غير صالح أو حساب رئيسي أو غير نشط.", null);
 
@@ -199,8 +199,11 @@ namespace ERP.Infrastructure.Services
 
         public async Task<(bool Success, string Message)> UpdateAsync(int id, CreateAssetCategoryDto dto, string userId)
         {
-            var category = await _context.AssetCategories.FirstOrDefaultAsync(c => c.Id == id);
+            var category = await _context.AssetCategories.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == id);
             if (category == null) return (false, "مجموعة الأصل غير موجودة.");
+
+            if (string.IsNullOrWhiteSpace(dto.Code)) return (false, "كود مجموعة الأصل مطلوب.");
+            if (string.IsNullOrWhiteSpace(dto.NameAr)) return (false, "اسم مجموعة الأصل بالعربي مطلوب.");
 
             var codeExists = await _context.AssetCategories.IgnoreQueryFilters().AnyAsync(c => c.Code == dto.Code.Trim() && c.Id != id);
             if (codeExists) return (false, $"كود مجموعة الأصل '{dto.Code}' مسجل بالفعل لمجموعة أخرى.");
@@ -241,6 +244,7 @@ namespace ERP.Infrastructure.Services
         public async Task<(bool Success, string Message)> DeleteAsync(int id, string userId)
         {
             var category = await _context.AssetCategories
+                .IgnoreQueryFilters()
                 .Include(c => c.Assets)
                 .FirstOrDefaultAsync(c => c.Id == id);
 

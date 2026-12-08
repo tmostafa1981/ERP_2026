@@ -17,15 +17,20 @@ namespace ERP.Web.Controllers
         private readonly IFixedAssetCategoryService _categoryService;
         private readonly ErpDbContext _context;
         private readonly ICurrentUserContext _currentUser;
+        private readonly ICodeSequenceService _sequenceService;
+
+        private const string EntityName = "AssetCategory";
 
         public AssetCategoriesController(
             IFixedAssetCategoryService categoryService,
             ErpDbContext context,
-            ICurrentUserContext currentUser)
+            ICurrentUserContext currentUser,
+            ICodeSequenceService sequenceService)
         {
             _categoryService = categoryService;
             _context = context;
             _currentUser = currentUser;
+            _sequenceService = sequenceService;
         }
 
         [HasPermission("FixedAssets.Category.View")]
@@ -39,11 +44,14 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> Create()
         {
             await PopulateDropDownsAsync();
+            var nextCode = await _sequenceService.PeekNextCodeAsync(EntityName);
             var model = new CreateAssetCategoryDto
             {
+                Code = nextCode,
                 DefaultUsefulLifeMonths = 60,
                 DefaultDepreciationMethod = Domain.Enums.DepreciationMethod.StraightLine,
-                BranchId = _currentUser.HasAllBranches ? null : _currentUser.BranchId
+                BranchId = _currentUser.HasAllBranches ? null : _currentUser.BranchId,
+                IsActive = true
             };
             return View(model);
         }
@@ -57,6 +65,21 @@ namespace ERP.Web.Controllers
             {
                 if (!dto.BranchId.HasValue || dto.BranchId <= 0 || !_currentUser.CanAccessBranch(dto.BranchId.Value))
                     dto.BranchId = _currentUser.BranchId;
+            }
+
+            if (string.IsNullOrWhiteSpace(dto.Code))
+            {
+                dto.Code = await _sequenceService.GetNextCodeAsync(EntityName);
+                ModelState.Remove(nameof(dto.Code));
+            }
+            else
+            {
+                // Keep sequence synced when using the suggested auto-code
+                var peek = await _sequenceService.PeekNextCodeAsync(EntityName);
+                if (string.Equals(dto.Code.Trim(), peek, StringComparison.OrdinalIgnoreCase))
+                {
+                    dto.Code = await _sequenceService.GetNextCodeAsync(EntityName);
+                }
             }
 
             if (!ModelState.IsValid)

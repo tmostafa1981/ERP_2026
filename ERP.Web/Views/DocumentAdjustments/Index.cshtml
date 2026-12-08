@@ -172,6 +172,7 @@
                                 <th style="width: 90px;">العملة</th>
                                 <th style="width: 95px;">معامل الصرف</th>
                                 <th style="width: 80px;">خاضع للضريبة</th>
+                                <th style="width: 120px;">يؤثر في كشف الحساب</th>
                                 <th style="width: 70px;">الحالة</th>
                                 <th style="width: 90px;">إجراءات</th>
                             </tr>
@@ -251,6 +252,16 @@
                                             }
                                         </td>
                                         <td>
+                                            @if (item.AffectsPartyBalance)
+                                            {
+                                                <span class="badge bg-success-subtle text-success border">نعم (مورد/عميل)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary-subtle text-secondary border">لا (داخلي/إحصائي)</span>
+                                            }
+                                        </td>
+                                        <td>
                                             @if (item.IsActive)
                                             {
                                                 <span class="badge bg-success">نشط</span>
@@ -274,6 +285,7 @@
                                                     data-glaccountid="@item.GLAccountId"
                                                     data-glaccountdisplay="@($"{item.GLAccountCode} - {item.GLAccountName}")"
                                                     data-istaxable="@item.IsTaxable.ToString().ToLower()"
+                                                    data-affectspartybalance="@item.AffectsPartyBalance.ToString().ToLower()"
                                                     data-isactive="@item.IsActive.ToString().ToLower()"
                                                     title="تعديل">
                                                 <i class="fa-solid fa-pen-to-square"></i>
@@ -290,7 +302,7 @@
                                 @if (!Model.Any())
                                 {
                                     <tr>
-                                        <td colspan="13" class="text-muted py-4">لا توجد مصاريف أو خصومات مسجلة حالياً.</td>
+                                        <td colspan="14" class="text-muted py-4">لا توجد مصاريف أو خصومات مسجلة حالياً.</td>
                                     </tr>
                                 }
                             </tbody>
@@ -423,10 +435,15 @@
                                  data-extra-filters='{"transactionalOnly":"true"}'>
                             </div>
                         </div>
-                        <div class="col-md-4 d-flex align-items-center pt-4">
-                            <div class="form-check form-switch me-3">
+                        <div class="col-md-4 d-flex flex-wrap align-items-center gap-3 pt-3">
+                            <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="IsTaxable" value="true" id="chkTaxableCreate">
                                 <label class="form-check-label small fw-bold" for="chkTaxableCreate">خاضع للضريبة</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="AffectsPartyBalance" value="true" id="chkAffectsPartyBalanceCreate" checked>
+                                <input type="hidden" name="AffectsPartyBalance" value="false" />
+                                <label class="form-check-label small fw-bold" for="chkAffectsPartyBalanceCreate">يؤثر في كشف حساب المورد / العميل</label>
                             </div>
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="chkActiveCreate" checked>
@@ -513,10 +530,15 @@
                                  data-extra-filters='{"transactionalOnly":"true"}'>
                             </div>
                         </div>
-                        <div class="col-md-4 d-flex align-items-center pt-4">
-                            <div class="form-check form-switch me-3">
+                        <div class="col-md-4 d-flex flex-wrap align-items-center gap-3 pt-3">
+                            <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="IsTaxable" value="true" id="editIsTaxable">
                                 <label class="form-check-label small fw-bold" for="editIsTaxable">خاضع للضريبة</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="AffectsPartyBalance" value="true" id="editAffectsPartyBalance" checked>
+                                <input type="hidden" name="AffectsPartyBalance" value="false" />
+                                <label class="form-check-label small fw-bold" for="editAffectsPartyBalance">يؤثر في كشف حساب المورد / العميل</label>
                             </div>
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="editIsActive">
@@ -558,6 +580,7 @@
                         if (accEl) accEl.value = btn.dataset.glaccountid;
                     }
                     document.getElementById('editIsTaxable').checked = (btn.dataset.istaxable === 'true');
+                    document.getElementById('editAffectsPartyBalance').checked = (btn.dataset.affectspartybalance !== 'false');
                     document.getElementById('editIsActive').checked = (btn.dataset.isactive === 'true');
 
                     new bootstrap.Modal(document.getElementById('editAdjustmentModal')).show();

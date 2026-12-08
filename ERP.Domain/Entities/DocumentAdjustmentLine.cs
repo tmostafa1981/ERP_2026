@@ -28,6 +28,7 @@ namespace ERP.Domain.Entities
         public decimal ExchangeRate { get; set; } = 1.0m;
 
         public int GLAccountId { get; set; } // الحساب المحاسبي الذي يتم التوجيه إليه في القيد
+        public bool AffectsPartyBalance { get; set; } = true; // يؤثر في كشف حساب المورد / العميل
 
         public string? Notes { get; set; }
 

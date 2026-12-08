@@ -52,6 +52,7 @@ namespace ERP.Infrastructure.Services
                 GLAccountCode = a.GLAccount?.Code,
                 GLAccountName = a.GLAccount?.LocalizedName,
                 IsTaxable = a.IsTaxable,
+                AffectsPartyBalance = a.AffectsPartyBalance,
                 IsActive = a.IsActive
             }).ToList();
         }
@@ -84,6 +85,7 @@ namespace ERP.Infrastructure.Services
                 GLAccountCode = a.GLAccount?.Code,
                 GLAccountName = a.GLAccount?.LocalizedName,
                 IsTaxable = a.IsTaxable,
+                AffectsPartyBalance = a.AffectsPartyBalance,
                 IsActive = a.IsActive
             };
         }
@@ -109,6 +111,7 @@ namespace ERP.Infrastructure.Services
                 ExchangeRate = dto.ExchangeRate > 0 ? dto.ExchangeRate : 1.0m,
                 GLAccountId = dto.GLAccountId,
                 IsTaxable = dto.IsTaxable,
+                AffectsPartyBalance = dto.AffectsPartyBalance,
                 IsActive = dto.IsActive,
                 CreatedAt = DateTime.UtcNow
             };
@@ -137,6 +140,7 @@ namespace ERP.Infrastructure.Services
             entity.ExchangeRate = dto.ExchangeRate > 0 ? dto.ExchangeRate : 1.0m;
             entity.GLAccountId = dto.GLAccountId;
             entity.IsTaxable = dto.IsTaxable;
+            entity.AffectsPartyBalance = dto.AffectsPartyBalance;
             entity.IsActive = dto.IsActive;
             entity.UpdatedAt = DateTime.UtcNow;
 
@@ -196,6 +200,7 @@ namespace ERP.Infrastructure.Services
                 GLAccountCode = ta.DocumentAdjustment.GLAccount?.Code,
                 GLAccountName = ta.DocumentAdjustment.GLAccount?.LocalizedName,
                 IsTaxable = ta.DocumentAdjustment.IsTaxable,
+                AffectsPartyBalance = ta.DocumentAdjustment.AffectsPartyBalance,
                 IsActive = ta.DocumentAdjustment.IsActive,
                 IsDefault = ta.IsDefault,
                 IsMandatory = ta.IsMandatory
@@ -237,6 +242,7 @@ namespace ERP.Infrastructure.Services
                         DefaultValue = a.DefaultValue,
                         GLAccountId = a.GLAccountId,
                         GLAccountName = a.GLAccount != null ? $"{a.GLAccount.Code} - {a.GLAccount.LocalizedName}" : null,
+                        AffectsPartyBalance = a.AffectsPartyBalance,
                         IsAllowed = exists && link!.IsActive,
                         IsDefault = exists && link!.IsDefault,
                         IsMandatory = exists && link!.IsMandatory

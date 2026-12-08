@@ -241,32 +241,33 @@
                 </div>
                 <div class="col-lg-3 col-md-4">
                     <label class="form-label small fw-semibold mb-1" for="mainVendorId">@T("المورد الرئيسي", "Main Vendor")</label>
-                    <select id="mainVendorId" class="form-select form-select-sm">
-                        <option value="">@T("-- اختر المورد --", "-- Select Vendor --")</option>
-                        @foreach (var v in ViewBag.Vendors)
-                        {
-                            <option value="@v.Id" selected="@(Model.MainVendorId == (int)v.Id)">@v.Name</option>
-                        }
-                    </select>
+                    <div id="mainVendorPicker"
+                         class="erp-lookup-picker"
+                         data-type="vendor"
+                         data-input-id="mainVendorId"
+                         data-value="@(Model.MainVendorId?.ToString() ?? "")"
+                         data-text="@(Model.MainVendorName ?? "")"
+                         data-placeholder="@T("ابحث بالكود أو اسم المورد...", "Search vendor by code or name...")"></div>
                 </div>
                 <div class="col-lg-2 col-md-4">
-                    <label class="form-label small fw-semibold mb-1" for="originCountry">@T("بلد المنشأ", "Origin Country")</label>
-                    <input type="text" id="originCountry" class="form-control form-control-sm" value="@Model.OriginCountry" placeholder="@T("مثال: الصين", "e.g., China")" />
-                </div>
-                <div class="col-lg-1 col-md-4">
                     <label class="form-label small fw-semibold mb-1" for="currencyId">@T("العملة", "Currency")</label>
-                    <select id="currencyId" class="form-select form-select-sm">
-                        @foreach (var c in ViewBag.Currencies)
-                        {
-                            <option value="@c.Id" selected="@(Model.CurrencyId == (int)c.Id)">@c.Code</option>
-                        }
-                    </select>
+                    <div id="currencyPicker"
+                         class="erp-lookup-picker"
+                         data-type="currency"
+                         data-input-id="currencyId"
+                         data-value="@Model.CurrencyId"
+                         data-text="@(Model.CurrencyCode ?? "")"
+                         data-placeholder="@T("ابحث عن العملة...", "Search currency...")"></div>
                 </div>
-                <div class="col-lg-2 col-md-4">
+                <div class="col-lg-3 col-md-4">
                     <label class="form-label small fw-semibold mb-1" for="estimatedCost">@T("المصاريف التقديرية (محلي)", "Estimated Cost (Local)")</label>
                     <input type="number" step="0.01" id="estimatedCost" class="form-control form-control-sm lc-num text-end" value="@Model.EstimatedCost" />
                 </div>
-                <div class="col-12">
+                <div class="col-lg-3 col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="originCountry">@T("بلد المنشأ", "Origin Country")</label>
+                    <input type="text" id="originCountry" class="form-control form-control-sm" value="@Model.OriginCountry" placeholder="@T("مثال: الصين", "e.g., China")" />
+                </div>
+                <div class="col-lg-9 col-md-8">
                     <label class="form-label small fw-semibold mb-1" for="shipmentNotes">@T("ملاحظات الشحنة", "Shipment Notes")</label>
                     <input type="text" id="shipmentNotes" class="form-control form-control-sm" value="@Model.Notes" placeholder="@T("أدخل أي ملاحظات حول بوليصة الشحن أو الحاويات...", "Enter bill of lading, container numbers, or shipment notes...")" />
                 </div>
@@ -402,6 +403,37 @@
                     <i class="fa-solid fa-plus me-1"></i>@T("إضافة مصروف", "Add Expense")
                 </button>
             </div>
+            @{
+                var receiptsWithAdditions = Model.Receipts.Where(r => r.ExistingAdditionsLocal > 0).ToList();
+            }
+            @if (receiptsWithAdditions.Any())
+            {
+                <div class="alert alert-warning d-flex align-items-start gap-2 m-2 py-2 px-3 small" role="alert">
+                    <i class="fa-solid fa-triangle-exclamation text-warning fs-5 mt-1"></i>
+                    <div>
+                        <div class="fw-bold mb-1">
+                            تنبيه لمنع التكرار: أذون الاستلام المرتبطة محمّلة مسبقاً بمصاريف إضافية على تكلفة البضاعة وحساب المورد:
+                        </div>
+                        <ul class="mb-1 ps-3">
+                            @foreach (var rec in receiptsWithAdditions)
+                            {
+                                <li>
+                                    <span class="font-monospace fw-bold">@rec.DocumentNumber</span>:
+                                    <span class="fw-semibold">@rec.ExistingAdditionsForeign.ToString("N2") @(rec.CurrencyCode ?? "")</span>
+                                    <span class="text-muted">(ما يعادل <span class="font-monospace">@rec.ExistingAdditionsLocal.ToString("N2")</span> محلي)</span>
+                                    @if (!string.IsNullOrWhiteSpace(rec.ExistingAdditionsSummary))
+                                    {
+                                        <span class="text-dark">— [@rec.ExistingAdditionsSummary]</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <div class="text-muted">
+                            سجّل هنا المصاريف المتبقية فقط (مثل الجمارك والتخليص والنقل الداخلي) ولا تُعد إدخال المصاريف المسجلة بالفعل في أمر الشراء / إذن الاستلام.
+                        </div>
+                    </div>
+                </div>
+            }
             <div class="table-responsive">
                 <table class="table lc-table table-hover" id="expensesTable">
                     <thead>
@@ -685,7 +717,7 @@
                 <div class="row g-2">
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold mb-1" for="expType">@T("نوع المصروف", "Expense Type")</label>
-                        <select id="expType" class="form-select form-select-sm" onchange="onExpenseTypeChanged()">
+                        <select id="expType" class="form-select form-select-sm erp-select2" data-placeholder="@T("-- اختر نوع المصروف --", "-- Select Expense Type --")" onchange="onExpenseTypeChanged()">
                             <option value="1">@T("الشحن البحري", "Ocean Freight")</option>
                             <option value="2">@T("الشحن الجوي", "Air Freight")</option>
                             <option value="3">@T("التأمين", "Insurance")</option>
@@ -728,32 +760,27 @@
                     </div>
                     <div class="col-md-6 d-none" id="expVendorContainer">
                         <label class="form-label small fw-semibold mb-1" for="expVendorId">@T("اختر المورد (شركة الشحن / المخلص)", "Select Vendor")</label>
-                        <select id="expVendorId" class="form-select form-select-sm">
-                            <option value="">@T("-- اختر المورد --", "-- Select Vendor --")</option>
-                            @foreach (var v in ViewBag.Vendors)
-                            {
-                                <option value="@v.Id">@v.Name</option>
-                            }
-                        </select>
+                        <div id="expVendorPicker"
+                             class="erp-lookup-picker"
+                             data-type="vendor"
+                             data-input-id="expVendorId"
+                             data-placeholder="@T("ابحث بالكود أو اسم المورد...", "Search vendor by code or name...")"></div>
                     </div>
                     <div class="col-md-6 d-none" id="expGLContainer">
                         <label class="form-label small fw-semibold mb-1" id="expGLLabel" for="expGLAccountId">@T("حساب السداد (الخزينة / البنك / الحساب الدائن)", "Payment / Credit GL Account")</label>
-                        <select id="expGLAccountId" class="form-select form-select-sm">
-                            <option value="">@T("-- اختر الحساب --", "-- Select Account --")</option>
-                            @foreach (var a in ViewBag.GLAccounts)
-                            {
-                                <option value="@a.Id">@a.Name</option>
-                            }
-                        </select>
+                        <div id="expGLPicker"
+                             class="erp-lookup-picker"
+                             data-type="account"
+                             data-input-id="expGLAccountId"
+                             data-placeholder="@T("ابحث برقم أو اسم الحساب...", "Search account by code or name...")"></div>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold mb-1" for="expCurrencyId">@T("العملة", "Currency")</label>
-                        <select id="expCurrencyId" class="form-select form-select-sm" onchange="resolveExpRate()">
-                            @foreach (var c in ViewBag.Currencies)
-                            {
-                                <option value="@c.Id">@c.Code</option>
-                            }
-                        </select>
+                        <div id="expCurrencyPicker"
+                             class="erp-lookup-picker"
+                             data-type="currency"
+                             data-input-id="expCurrencyId"
+                             data-placeholder="@T("ابحث عن العملة...", "Search currency...")"></div>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold mb-1" for="expExchangeRate">@T("سعر الصرف", "Exchange Rate")</label>
@@ -777,7 +804,7 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold mb-1" for="expAllocationMethod">@T("طريقة التوزيع", "Allocation Method")</label>
-                        <select id="expAllocationMethod" class="form-select form-select-sm">
+                        <select id="expAllocationMethod" class="form-select form-select-sm erp-select2" data-placeholder="@T("-- اختر طريقة التوزيع --", "-- Select Allocation Method --")">
                             <option value="1">@T("حسب قيمة الصنف", "By Value")</option>
                             <option value="2">@T("حسب الكمية", "By Quantity")</option>
                             <option value="3">@T("حسب الوزن", "By Weight")</option>
@@ -1074,15 +1101,30 @@
         }
     }
 
+    function setLookupValue(pickerSelector, id, displayText) {
+        if (window.ErpLookup) {
+            window.ErpLookup.init(pickerSelector);
+            window.ErpLookup.setPickerValue(pickerSelector, id || '', displayText || '');
+        }
+    }
+
+    function setSelectValue(id, val) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.value = (val === null || val === undefined) ? '' : String(val);
+        if (window.jQuery && $(el).hasClass('select2-hidden-accessible')) {
+            $(el).trigger('change.select2');
+        }
+    }
+
     function onExpenseTypeChanged() {
         const t = parseInt(document.getElementById('expType').value);
-        const methodSel = document.getElementById('expAllocationMethod');
-        if (t === 1 || t === 2 || t === 3 || t === 6) methodSel.value = '1';
-        else if (t === 5) methodSel.value = '5';
+        if (t === 1 || t === 2 || t === 3 || t === 6) setSelectValue('expAllocationMethod', '1');
+        else if (t === 5) setSelectValue('expAllocationMethod', '5');
     }
 
     async function resolveExpRate() {
-        const cid = parseInt(document.getElementById('expCurrencyId').value || '1');
+        const cid = parseInt(document.getElementById('expCurrencyId')?.value || '1');
         const dt = document.getElementById('expInvoiceDate').value || document.getElementById('shipmentDate').value;
         if (cid <= 1) {
             document.getElementById('expExchangeRate').value = '1';
@@ -1099,19 +1141,21 @@
 
     function resetExpenseForm() {
         document.getElementById('expId').value = '0';
-        document.getElementById('expType').value = '1';
+        setSelectValue('expType', '1');
         document.getElementById('expDesc').value = '';
-        const hasMainVendor = !!document.getElementById('mainVendorId').value;
+        const hasMainVendor = !!document.getElementById('mainVendorId')?.value;
         document.getElementById(hasMainVendor ? 'payTargetMainVendor' : 'payTargetAccount').checked = true;
-        document.getElementById('expVendorId').value = '';
-        document.getElementById('expGLAccountId').value = '';
+        setLookupValue('#expVendorPicker', '', '');
+        setLookupValue('#expGLPicker', '', '');
         document.getElementById('expInvoiceNum').value = '';
-        document.getElementById('expCurrencyId').value = document.getElementById('currencyId').value || '1';
+        const defCurrId = document.getElementById('currencyId')?.value || '1';
+        const defCurrText = document.querySelector('#currencyPicker .erp-lookup-input')?.value || '';
+        setLookupValue('#expCurrencyPicker', defCurrId, defCurrText);
         document.getElementById('expAmountForeign').value = '';
         document.getElementById('expTaxRate').value = '0';
         document.getElementById('expIsCapitalizable').checked = true;
         document.getElementById('expIsTaxRecoverable').checked = false;
-        document.getElementById('expAllocationMethod').value = '1';
+        setSelectValue('expAllocationMethod', '1');
         syncExpenseTargetUI();
         resolveExpRate();
         updateLiveExpCalc();
@@ -1119,31 +1163,31 @@
 
     function editExpense(e) {
         document.getElementById('expId').value = e.Id;
-        document.getElementById('expType').value = e.ExpenseType;
+        setSelectValue('expType', e.ExpenseType);
         document.getElementById('expDesc').value = e.Description;
-        const mainVendorId = document.getElementById('mainVendorId').value;
+        const mainVendorId = document.getElementById('mainVendorId')?.value;
         if (e.VendorId) {
             if (mainVendorId && String(e.VendorId) === String(mainVendorId)) {
                 document.getElementById('payTargetMainVendor').checked = true;
-                document.getElementById('expVendorId').value = '';
+                setLookupValue('#expVendorPicker', '', '');
             } else {
                 document.getElementById('payTargetOtherVendor').checked = true;
-                document.getElementById('expVendorId').value = e.VendorId;
+                setLookupValue('#expVendorPicker', e.VendorId, e.VendorName || '');
             }
         } else {
             document.getElementById('payTargetAccount').checked = true;
-            document.getElementById('expVendorId').value = '';
+            setLookupValue('#expVendorPicker', '', '');
         }
         document.getElementById('expInvoiceNum').value = e.InvoiceNumber || '';
         if (e.InvoiceDate) document.getElementById('expInvoiceDate').value = e.InvoiceDate.substring(0, 10);
-        document.getElementById('expGLAccountId').value = e.GLAccountId || '';
-        document.getElementById('expCurrencyId').value = e.CurrencyId;
+        setLookupValue('#expGLPicker', e.GLAccountId || '', e.GLAccountName || '');
+        setLookupValue('#expCurrencyPicker', e.CurrencyId || '', e.CurrencyCode || '');
         document.getElementById('expExchangeRate').value = e.ExchangeRate;
         document.getElementById('expAmountForeign').value = e.AmountForeign;
         document.getElementById('expTaxRate').value = e.TaxRate;
         document.getElementById('expIsCapitalizable').checked = e.IsCapitalizable;
         document.getElementById('expIsTaxRecoverable').checked = e.IsTaxRecoverable;
-        document.getElementById('expAllocationMethod').value = e.AllocationMethod;
+        setSelectValue('expAllocationMethod', e.AllocationMethod);
         syncExpenseTargetUI();
         updateLiveExpCalc();
         new bootstrap.Modal(document.getElementById('expenseModal')).show();
@@ -1345,6 +1389,10 @@
         if (e.key === 'Enter') { e.preventDefault(); searchAvailablePOs(); }
     });
 
+    if (window.ErpLookup) {
+        window.ErpLookup.init();
+    }
+
     if (shipmentId > 0) {
         const recModal = document.getElementById('linkReceiptModal');
         recModal?.addEventListener('show.bs.modal', searchAvailableReceipts);
@@ -1355,6 +1403,11 @@
         poModal?.addEventListener('shown.bs.modal', () => document.getElementById('searchPoInput')?.focus());
 
         document.getElementById('expenseModal')?.addEventListener('shown.bs.modal', () => document.getElementById('expDesc')?.focus());
+        if (window.jQuery) {
+            $('#expCurrencyPicker').on('erp-lookup:selected', function () {
+                resolveExpRate();
+            });
+        }
         syncExpenseTargetUI();
         @if (Model.Receipts.Any() && Model.Expenses.Any())
         {

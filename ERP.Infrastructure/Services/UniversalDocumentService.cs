@@ -339,7 +339,10 @@ namespace ERP.Infrastructure.Services
             }
 
             // 3. Process Header Adjustments (Charges & Discounts)
+            decimal itemLinesDiscount = totalDiscount;
             decimal totalAdditions = 0m;
+            decimal partyAdditions = 0m;
+            decimal partyHeaderDiscounts = 0m;
             if (dto.Adjustments != null && dto.Adjustments.Any())
             {
                 int adjLineNum = 1;
@@ -366,6 +369,7 @@ namespace ERP.Infrastructure.Services
                     decimal adjRate = (a.ExchangeRate > 0)
                         ? a.ExchangeRate
                         : (adjCurrencyId == header.CurrencyId ? docRate : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m));
+                    bool affectsParty = masterAdj.AffectsPartyBalance;
 
                     var adjLine = new DocumentAdjustmentLine
                     {
@@ -379,6 +383,7 @@ namespace ERP.Infrastructure.Services
                         CurrencyId = adjCurrencyId,
                         ExchangeRate = adjRate,
                         GLAccountId = adjGlAccId,
+                        AffectsPartyBalance = affectsParty,
                         Notes = a.Notes?.Trim(),
                         CreatedAt = DateTime.UtcNow
                     };
@@ -386,10 +391,12 @@ namespace ERP.Infrastructure.Services
                     if (masterAdj.AdjustmentType == AdjustmentType.Addition)
                     {
                         totalAdditions += adjAmount;
+                        if (affectsParty) partyAdditions += adjAmount;
                     }
                     else if (masterAdj.AdjustmentType == AdjustmentType.Discount)
                     {
                         totalDiscount += adjAmount;
+                        if (affectsParty) partyHeaderDiscounts += adjAmount;
                     }
 
                     header.Adjustments.Add(adjLine);
@@ -400,7 +407,7 @@ namespace ERP.Infrastructure.Services
             header.DiscountAmount = totalDiscount;
             header.TotalAdditions = totalAdditions;
             header.TaxAmount = totalTax;
-            header.TotalAmountNet = Math.Max(0, (totalBeforeTax - totalDiscount + totalAdditions + totalTax));
+            header.TotalAmountNet = Math.Max(0, (totalBeforeTax - itemLinesDiscount - partyHeaderDiscounts + partyAdditions + totalTax));
 
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync<(bool Success, string Message, int? DocumentId, string? DocumentNumber)>(async () =>
@@ -519,7 +526,7 @@ namespace ERP.Infrastructure.Services
                     // 2. Process Accounting Effect (Automated Journal Entry) immediately inside transaction
                     if (tt.AccountingEffect != AccountingEffect.None)
                     {
-                        var jeRes = await GenerateJournalEntryAsync(header, tt, userId);
+                        var jeRes = await GenerateJournalEntryAsync(header, tt, userId, dto.SourceDocumentIds);
                         if (!jeRes.Success)
                         {
                             await transaction.RollbackAsync();
@@ -997,7 +1004,10 @@ namespace ERP.Infrastructure.Services
                         }
 
                         // Adjustments
+                        decimal itemLinesDiscount = totalDiscount;
                         decimal totalAdditions = 0m;
+                        decimal partyAdditions = 0m;
+                        decimal partyHeaderDiscounts = 0m;
                         if (dto.Adjustments != null && dto.Adjustments.Any())
                         {
                             int adjLineNum = 1;
@@ -1023,6 +1033,7 @@ namespace ERP.Infrastructure.Services
                                 decimal adjRate = (a.ExchangeRate > 0)
                                     ? a.ExchangeRate
                                     : (adjCurrencyId == header.CurrencyId ? docRate : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m));
+                                bool affectsParty = masterAdj.AffectsPartyBalance;
 
                                 var adjLine = new DocumentAdjustmentLine
                                 {
@@ -1037,14 +1048,21 @@ namespace ERP.Infrastructure.Services
                                     CurrencyId = adjCurrencyId,
                                     ExchangeRate = adjRate,
                                     GLAccountId = adjGlAccId,
+                                    AffectsPartyBalance = affectsParty,
                                     Notes = a.Notes?.Trim(),
                                     CreatedAt = DateTime.UtcNow
                                 };
 
                                 if (masterAdj.AdjustmentType == AdjustmentType.Addition)
+                                {
                                     totalAdditions += adjAmount;
+                                    if (affectsParty) partyAdditions += adjAmount;
+                                }
                                 else if (masterAdj.AdjustmentType == AdjustmentType.Discount)
+                                {
                                     totalDiscount += adjAmount;
+                                    if (affectsParty) partyHeaderDiscounts += adjAmount;
+                                }
 
                                 header.Adjustments.Add(adjLine);
                             }
@@ -1054,7 +1072,7 @@ namespace ERP.Infrastructure.Services
                         header.DiscountAmount = totalDiscount;
                         header.TotalAdditions = totalAdditions;
                         header.TaxAmount = totalTax;
-                        header.TotalAmountNet = Math.Max(0, (totalBeforeTax - totalDiscount + totalAdditions + totalTax));
+                        header.TotalAmountNet = Math.Max(0, (totalBeforeTax - itemLinesDiscount - partyHeaderDiscounts + partyAdditions + totalTax));
 
                         await _context.SaveChangesAsync();
 
@@ -1155,7 +1173,7 @@ namespace ERP.Infrastructure.Services
                     // Regenerate accounting entry if applicable
                     if (tt.AccountingEffect != AccountingEffect.None)
                     {
-                        var jeRes = await GenerateJournalEntryAsync(header, tt, userId);
+                        var jeRes = await GenerateJournalEntryAsync(header, tt, userId, dto.SourceDocumentIds);
                         if (!jeRes.Success)
                         {
                             await transaction.RollbackAsync();
@@ -1827,6 +1845,7 @@ namespace ERP.Infrastructure.Services
                     GLAccountId = a.GLAccountId,
                     GLAccountCode = a.GLAccount?.Code,
                     GLAccountName = a.GLAccount?.LocalizedName,
+                    AffectsPartyBalance = a.AffectsPartyBalance,
                     Notes = a.Notes
                 }).ToList()
             };
@@ -1993,7 +2012,7 @@ namespace ERP.Infrastructure.Services
         }
 
         private async Task<(bool Success, string Message, int? JournalEntryId)> GenerateJournalEntryAsync(
-            DocumentHeader doc, TransactionType tt, string userId)
+            DocumentHeader doc, TransactionType tt, string userId, IEnumerable<int>? sourceDocumentIds = null)
         {
             var jvLock = GetBranchJournalLock(doc.BranchId);
             await jvLock.WaitAsync();
@@ -2051,17 +2070,20 @@ namespace ERP.Infrastructure.Services
             decimal rate = doc.ExchangeRate <= 0 ? 1m : doc.ExchangeRate;
             decimal beforeTaxLocal = Math.Round(doc.TotalAmountBeforeTax * rate, 4);
             decimal taxLocal = Math.Round(doc.TaxAmount * rate, 4);
-            decimal discountLocal = Math.Round(doc.DiscountAmount * rate, 4);
 
-            // Separate adjustments
-            var discountAdjustments = doc.Adjustments?.Where(a => a.AdjustmentType == AdjustmentType.Discount).ToList() ?? new List<DocumentAdjustmentLine>();
-            var additionAdjustments = doc.Adjustments?.Where(a => a.AdjustmentType == AdjustmentType.Addition).ToList() ?? new List<DocumentAdjustmentLine>();
+            // Separate adjustments (only adjustments with AffectsPartyBalance == true enter subledger & invoice net total)
+            var allAdjustments = doc.Adjustments?.ToList() ?? new List<DocumentAdjustmentLine>();
+            var discountAdjustments = allAdjustments.Where(a => a.AdjustmentType == AdjustmentType.Discount && a.AffectsPartyBalance).ToList();
+            var additionAdjustments = allAdjustments.Where(a => a.AdjustmentType == AdjustmentType.Addition && a.AffectsPartyBalance).ToList();
+            decimal nonPartyHeaderDiscountsForeign = allAdjustments.Where(a => a.AdjustmentType == AdjustmentType.Discount && !a.AffectsPartyBalance).Sum(a => a.Amount);
+            decimal partyTotalDiscountForeign = Math.Max(0m, doc.DiscountAmount - nonPartyHeaderDiscountsForeign);
+            decimal discountLocal = Math.Round(partyTotalDiscountForeign * rate, 4);
 
             decimal headerDiscountsLocal = discountAdjustments.Sum(a => Math.Round(a.Amount * rate, 4));
             decimal itemLinesDiscountLocal = Math.Max(0, discountLocal - headerDiscountsLocal);
             decimal headerAdditionsLocal = additionAdjustments.Sum(a => Math.Round(a.Amount * rate, 4));
 
-            // Net balancing: TotalAmountNet = BeforeTax - Discount + Additions + Tax
+            // Net balancing: TotalAmountNet = BeforeTax - PartyDiscount + PartyAdditions + Tax
             // TotalBalancedLocal represents the gross debit/credit sum:
             decimal totalBalancedLocal = beforeTaxLocal + headerAdditionsLocal + (doc.TaxAmount > 0 ? taxLocal : 0m);
             decimal netLocal = totalBalancedLocal - discountLocal;
@@ -2092,7 +2114,10 @@ namespace ERP.Infrastructure.Services
 
             if (isInventoryVoucherOnly)
             {
-                decimal voucherForeignAmount = Math.Max(0m, doc.TotalAmountBeforeTax - doc.DiscountAmount + doc.TotalAdditions);
+                decimal partyAdditionsForeign = allAdjustments.Any()
+                    ? additionAdjustments.Sum(a => a.Amount)
+                    : doc.TotalAdditions;
+                decimal voucherForeignAmount = Math.Max(0m, doc.TotalAmountBeforeTax - partyTotalDiscountForeign + partyAdditionsForeign);
                 decimal voucherLocalAmount = Math.Round(voucherForeignAmount * rate, 4);
 
                 if (tt.InventoryEffect == InventoryEffect.IssueStock && doc.Lines != null && doc.Lines.Any())
@@ -2358,7 +2383,7 @@ namespace ERP.Infrastructure.Services
                             AccountId = discountAccId,
                             DebitLocal = itemLinesDiscountLocal,
                             CreditLocal = 0m,
-                            DebitForeign = doc.DiscountAmount - discountAdjustments.Sum(a => a.Amount),
+                            DebitForeign = Math.Max(0m, partyTotalDiscountForeign - discountAdjustments.Sum(a => a.Amount)),
                             CreditForeign = 0m,
                             CurrencyId = doc.CurrencyId,
                             ExchangeRate = doc.ExchangeRate,
@@ -2657,7 +2682,7 @@ namespace ERP.Infrastructure.Services
                             DebitLocal = 0m,
                             CreditLocal = itemLinesDiscountLocal,
                             DebitForeign = 0m,
-                            CreditForeign = doc.DiscountAmount - discountAdjustments.Sum(a => a.Amount),
+                            CreditForeign = Math.Max(0m, partyTotalDiscountForeign - discountAdjustments.Sum(a => a.Amount)),
                             CurrencyId = doc.CurrencyId,
                             ExchangeRate = doc.ExchangeRate,
                             Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (تسوية خصم الأصناف)",
@@ -2826,9 +2851,61 @@ namespace ERP.Infrastructure.Services
 
                 if (!isReturn)
                 {
+                    // Check if this Purchase Invoice (InvoiceARAPOnly) clears linked Goods Receipt(s) that already capitalized additions/discounts into GRNI
+                    var grAbsorbedAdditionsByAdjId = new Dictionary<int, decimal>();
+                    var grAbsorbedDiscountsByAdjId = new Dictionary<int, decimal>();
+
+                    if (tt.AccountingEffect == AccountingEffect.InvoiceARAPOnly)
+                    {
+                        var linkedSourceIds = new HashSet<int>();
+                        if (sourceDocumentIds != null)
+                        {
+                            foreach (var sid in sourceDocumentIds) linkedSourceIds.Add(sid);
+                        }
+                        if (doc.Id > 0)
+                        {
+                            var dbSourceIds = await _context.DocumentConversionLinks
+                                .AsNoTracking()
+                                .Where(l => l.TargetDocumentId == doc.Id)
+                                .Select(l => l.SourceDocumentId)
+                                .ToListAsync();
+                            foreach (var sid in dbSourceIds) linkedSourceIds.Add(sid);
+                        }
+
+                        if (linkedSourceIds.Any())
+                        {
+                            var grSources = await _context.DocumentHeaders
+                                .AsNoTracking()
+                                .Include(h => h.TransactionType)
+                                .Include(h => h.Adjustments)
+                                .Where(h => linkedSourceIds.Contains(h.Id) &&
+                                            (h.TransactionType!.AccountingEffect == AccountingEffect.COGSAndInventoryOnly ||
+                                             h.TransactionType.BaseNature == DocumentBaseNature.ReceiptVoucher))
+                                .ToListAsync();
+
+                            foreach (var gr in grSources)
+                            {
+                                foreach (var grAdj in gr.Adjustments)
+                                {
+                                    if (!grAdj.AffectsPartyBalance || grAdj.Amount <= 0) continue;
+                                    if (grAdj.AdjustmentType == AdjustmentType.Addition)
+                                    {
+                                        grAbsorbedAdditionsByAdjId[grAdj.DocumentAdjustmentId] =
+                                            grAbsorbedAdditionsByAdjId.GetValueOrDefault(grAdj.DocumentAdjustmentId) + grAdj.Amount;
+                                    }
+                                    else if (grAdj.AdjustmentType == AdjustmentType.Discount)
+                                    {
+                                        grAbsorbedDiscountsByAdjId[grAdj.DocumentAdjustmentId] =
+                                            grAbsorbedDiscountsByAdjId.GetValueOrDefault(grAdj.DocumentAdjustmentId) + grAdj.Amount;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Purchase Invoice:
                     // من مذكورين:
-                    // 1. حـ/ المشتريات أو المخزون [مدين]
+                    // 1. حـ/ المشتريات أو المخزون أو بضائع مستلمة بدون فاتورة [مدين]
                     je.Lines.Add(new JournalEntryLine
                     {
                         LineNumber = lineNum++,
@@ -2844,23 +2921,58 @@ namespace ERP.Infrastructure.Services
                     });
 
                     // 2. سطور الإضافات ومصاريف الشحن/النولون [مدين]
+                    // إذا كانت الإضافة محملة مسبقاً في إذن الاستلام على حساب GRNI يتم إقفالها في expenseAccId لمنع التكرار
                     foreach (var aa in additionAdjustments)
                     {
                         decimal aaLocal = Math.Round(aa.Amount * rate, 4);
                         if (aaLocal <= 0) continue;
-                        je.Lines.Add(new JournalEntryLine
+
+                        decimal absorbedForeign = 0m;
+                        if (grAbsorbedAdditionsByAdjId.TryGetValue(aa.DocumentAdjustmentId, out var grCap) && grCap > 0m)
                         {
-                            LineNumber = lineNum++,
-                            AccountId = aa.GLAccountId,
-                            DebitLocal = aaLocal,
-                            CreditLocal = 0m,
-                            DebitForeign = aa.Amount,
-                            CreditForeign = 0m,
-                            CurrencyId = doc.CurrencyId,
-                            ExchangeRate = doc.ExchangeRate,
-                            Description = $"{tt.LocalizedName} - {doc.DocumentNumber} ({aa.DocumentAdjustment?.LocalizedName ?? "مصاريف إضافية"})",
-                            CreatedAt = DateTime.UtcNow
-                        });
+                            absorbedForeign = Math.Min(aa.Amount, grCap);
+                            grAbsorbedAdditionsByAdjId[aa.DocumentAdjustmentId] = grCap - absorbedForeign;
+                        }
+
+                        decimal absorbedLocal = absorbedForeign >= aa.Amount
+                            ? aaLocal
+                            : Math.Round(absorbedForeign * rate, 4);
+
+                        if (absorbedLocal > 0)
+                        {
+                            je.Lines.Add(new JournalEntryLine
+                            {
+                                LineNumber = lineNum++,
+                                AccountId = expenseAccId,
+                                DebitLocal = absorbedLocal,
+                                CreditLocal = 0m,
+                                DebitForeign = absorbedForeign,
+                                CreditForeign = 0m,
+                                CurrencyId = doc.CurrencyId,
+                                ExchangeRate = doc.ExchangeRate,
+                                Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (إقفال مصاريف إذن الاستلام - {aa.DocumentAdjustment?.LocalizedName ?? "مصاريف إضافية"})",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                        }
+
+                        decimal excessForeign = aa.Amount - absorbedForeign;
+                        decimal excessLocal = aaLocal - absorbedLocal;
+                        if (excessLocal > 0)
+                        {
+                            je.Lines.Add(new JournalEntryLine
+                            {
+                                LineNumber = lineNum++,
+                                AccountId = aa.GLAccountId,
+                                DebitLocal = excessLocal,
+                                CreditLocal = 0m,
+                                DebitForeign = excessForeign,
+                                CreditForeign = 0m,
+                                CurrencyId = doc.CurrencyId,
+                                ExchangeRate = doc.ExchangeRate,
+                                Description = $"{tt.LocalizedName} - {doc.DocumentNumber} ({aa.DocumentAdjustment?.LocalizedName ?? "مصاريف إضافية"})",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                        }
                     }
 
                     // 3. حـ/ ضريبة القيمة المضافة (مدخلات) [مدين]
@@ -2960,19 +3072,53 @@ namespace ERP.Infrastructure.Services
                     {
                         decimal daLocal = Math.Round(da.Amount * rate, 4);
                         if (daLocal <= 0) continue;
-                        je.Lines.Add(new JournalEntryLine
+
+                        decimal absorbedForeign = 0m;
+                        if (grAbsorbedDiscountsByAdjId.TryGetValue(da.DocumentAdjustmentId, out var grCap) && grCap > 0m)
                         {
-                            LineNumber = lineNum++,
-                            AccountId = da.GLAccountId,
-                            DebitLocal = 0m,
-                            CreditLocal = daLocal,
-                            DebitForeign = 0m,
-                            CreditForeign = da.Amount,
-                            CurrencyId = doc.CurrencyId,
-                            ExchangeRate = doc.ExchangeRate,
-                            Description = $"{tt.LocalizedName} - {doc.DocumentNumber} ({da.DocumentAdjustment?.LocalizedName ?? "خصم مكتسب"})",
-                            CreatedAt = DateTime.UtcNow
-                        });
+                            absorbedForeign = Math.Min(da.Amount, grCap);
+                            grAbsorbedDiscountsByAdjId[da.DocumentAdjustmentId] = grCap - absorbedForeign;
+                        }
+
+                        decimal absorbedLocal = absorbedForeign >= da.Amount
+                            ? daLocal
+                            : Math.Round(absorbedForeign * rate, 4);
+
+                        if (absorbedLocal > 0)
+                        {
+                            je.Lines.Add(new JournalEntryLine
+                            {
+                                LineNumber = lineNum++,
+                                AccountId = expenseAccId,
+                                DebitLocal = 0m,
+                                CreditLocal = absorbedLocal,
+                                DebitForeign = 0m,
+                                CreditForeign = absorbedForeign,
+                                CurrencyId = doc.CurrencyId,
+                                ExchangeRate = doc.ExchangeRate,
+                                Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (إقفال خصم إذن الاستلام - {da.DocumentAdjustment?.LocalizedName ?? "خصم مكتسب"})",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                        }
+
+                        decimal excessForeign = da.Amount - absorbedForeign;
+                        decimal excessLocal = daLocal - absorbedLocal;
+                        if (excessLocal > 0)
+                        {
+                            je.Lines.Add(new JournalEntryLine
+                            {
+                                LineNumber = lineNum++,
+                                AccountId = da.GLAccountId,
+                                DebitLocal = 0m,
+                                CreditLocal = excessLocal,
+                                DebitForeign = 0m,
+                                CreditForeign = excessForeign,
+                                CurrencyId = doc.CurrencyId,
+                                ExchangeRate = doc.ExchangeRate,
+                                Description = $"{tt.LocalizedName} - {doc.DocumentNumber} ({da.DocumentAdjustment?.LocalizedName ?? "خصم مكتسب"})",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                        }
                     }
 
                     // 6. خصم الأصناف (إن وُجد) [دائن]
@@ -2985,7 +3131,7 @@ namespace ERP.Infrastructure.Services
                             DebitLocal = 0m,
                             CreditLocal = itemLinesDiscountLocal,
                             DebitForeign = 0m,
-                            CreditForeign = doc.DiscountAmount - discountAdjustments.Sum(a => a.Amount),
+                            CreditForeign = Math.Max(0m, partyTotalDiscountForeign - discountAdjustments.Sum(a => a.Amount)),
                             CurrencyId = doc.CurrencyId,
                             ExchangeRate = doc.ExchangeRate,
                             Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (خصم الأصناف)",
@@ -3098,7 +3244,7 @@ namespace ERP.Infrastructure.Services
                             AccountId = discountAccId,
                             DebitLocal = itemLinesDiscountLocal,
                             CreditLocal = 0m,
-                            DebitForeign = doc.DiscountAmount - discountAdjustments.Sum(a => a.Amount),
+                            DebitForeign = Math.Max(0m, partyTotalDiscountForeign - discountAdjustments.Sum(a => a.Amount)),
                             CurrencyId = doc.CurrencyId,
                             ExchangeRate = doc.ExchangeRate,
                             Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (تسوية خصم الأصناف)",

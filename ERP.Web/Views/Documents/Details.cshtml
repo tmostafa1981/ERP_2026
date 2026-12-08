@@ -412,6 +412,14 @@
                                 <td class="fw-bold">
                                     <span class="badge bg-light text-primary border font-monospace me-1">@adj.AdjustmentCode</span>
                                     @adj.AdjustmentName
+                                    @if (adj.AffectsPartyBalance)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border ms-1">كشف حساب</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary border ms-1">إحصائي / لا يؤثر على الحساب</span>
+                                    }
                                 </td>
                                 <td class="text-start">
                                     <span class="badge bg-light text-dark border font-monospace me-1">@adj.GLAccountCode</span>

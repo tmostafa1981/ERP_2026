@@ -1737,6 +1737,14 @@ namespace ERP.Infrastructure.Data
                 .Select(cc => cc.BranchId)
                 .ToListAsync()).ToHashSet();
 
+            var custCtrlAccCodes = new[] { "12020101001", "12020201001", "12020301001", "12020401001", "12020501001", "12020601001" };
+            var custCtrlAccMap = await context.GLAccounts
+                .IgnoreQueryFilters()
+                .Where(a => custCtrlAccCodes.Contains(a.Code))
+                .ToDictionaryAsync(a => a.Code, a => (int?)a.Id);
+
+            int? GetCustCtrlAccId(string code) => custCtrlAccMap.TryGetValue(code, out var id) ? id : null;
+
             var existingVendDefaultBranchIds = (await context.VendorCategories
                 .Where(vc => vc.IsDefault)
                 .Select(vc => vc.BranchId)
@@ -1754,7 +1762,7 @@ namespace ERP.Infrastructure.Data
                             Code = "EGP-MAC",
                             NameAr = "عملاء مصري ماكينات",
                             NameEn = "Egyptian Customers - Machines",
-                            ControlAccountId = 620,
+                            ControlAccountId = GetCustCtrlAccId("12020101001"),
                             IsDefault = !isSpareParts,
                             IsActive = true,
                             CreatedAt = DateTime.UtcNow
@@ -1765,7 +1773,7 @@ namespace ERP.Infrastructure.Data
                             Code = "EGP-SPR",
                             NameAr = "عملاء مصري قطع غيار",
                             NameEn = "Egyptian Customers - Spare Parts",
-                            ControlAccountId = 622,
+                            ControlAccountId = GetCustCtrlAccId("12020201001"),
                             IsDefault = isSpareParts,
                             IsActive = true,
                             CreatedAt = DateTime.UtcNow
@@ -1776,7 +1784,7 @@ namespace ERP.Infrastructure.Data
                             Code = "USD-MAC",
                             NameAr = "عملاء دولار ماكينات",
                             NameEn = "Dollar Customers - Machines",
-                            ControlAccountId = 624,
+                            ControlAccountId = GetCustCtrlAccId("12020301001"),
                             IsDefault = false,
                             IsActive = true,
                             CreatedAt = DateTime.UtcNow
@@ -1787,7 +1795,29 @@ namespace ERP.Infrastructure.Data
                             Code = "USD-SPR",
                             NameAr = "عملاء دولار قطع غيار",
                             NameEn = "Dollar Customers - Spare Parts",
-                            ControlAccountId = 626,
+                            ControlAccountId = GetCustCtrlAccId("12020401001"),
+                            IsDefault = false,
+                            IsActive = true,
+                            CreatedAt = DateTime.UtcNow
+                        },
+                        new CustomerCategory
+                        {
+                            BranchId = b.Id,
+                            Code = "EUR-MAC",
+                            NameAr = "عملاء يورو ماكينات",
+                            NameEn = "Euro Customers - Machines",
+                            ControlAccountId = GetCustCtrlAccId("12020501001"),
+                            IsDefault = false,
+                            IsActive = true,
+                            CreatedAt = DateTime.UtcNow
+                        },
+                        new CustomerCategory
+                        {
+                            BranchId = b.Id,
+                            Code = "EUR-SPR",
+                            NameAr = "عملاء يورو قطع غيار",
+                            NameEn = "Euro Customers - Spare Parts",
+                            ControlAccountId = GetCustCtrlAccId("12020601001"),
                             IsDefault = false,
                             IsActive = true,
                             CreatedAt = DateTime.UtcNow
@@ -1827,6 +1857,7 @@ namespace ERP.Infrastructure.Data
             await EnsurePartyGroupsSchemaAndCurrenciesAsync(context);
             await EnsureCurrencyDailyRatesSchemaAsync(context);
             await EnsureTaxRatesSchemaAndSeedAsync(context);
+            await EnsureEuroCustomerAccountsAndCategoriesAsync(context);
         }
 
         private static async Task SeedCodeSequencesAsync(ErpDbContext context)
@@ -2485,6 +2516,179 @@ namespace ERP.Infrastructure.Data
             }
 
             await context.SaveChangesAsync();
+        }
+
+        private static async Task EnsureEuroCustomerAccountsAndCategoriesAsync(ErpDbContext context)
+        {
+            var eurCurrency = await context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Code == "EUR");
+            int? eurId = eurCurrency?.Id;
+
+            var parent1202 = await context.GLAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Code == "1202");
+            if (parent1202 != null && eurId.HasValue)
+            {
+                var acc120206 = await context.GLAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Code == "120206");
+                if (acc120206 == null)
+                {
+                    acc120206 = new GLAccount
+                    {
+                        Code = "120206",
+                        NameAr = "العملاء يورو قطع غيار",
+                        NameEn = "Euro Spare Parts Customers",
+                        ParentId = parent1202.Id,
+                        Level = 4,
+                        IsGroup = true,
+                        AccountNature = AccountNature.Debit,
+                        AccountCategory = AccountCategory.Assets,
+                        CurrencyId = eurId,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.None,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    context.GLAccounts.Add(acc120206);
+                    await context.SaveChangesAsync();
+                }
+
+                var acc12020601 = await context.GLAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Code == "12020601");
+                if (acc12020601 == null)
+                {
+                    acc12020601 = new GLAccount
+                    {
+                        Code = "12020601",
+                        NameAr = "صافي العملاء يورو قطع غيار",
+                        NameEn = "Net Customers Euro Spare Parts",
+                        ParentId = acc120206.Id,
+                        Level = 5,
+                        IsGroup = true,
+                        AccountNature = AccountNature.Debit,
+                        AccountCategory = AccountCategory.Assets,
+                        CurrencyId = eurId,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.None,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    context.GLAccounts.Add(acc12020601);
+                    await context.SaveChangesAsync();
+                }
+
+                bool addedLeaves = false;
+                if (!await context.GLAccounts.IgnoreQueryFilters().AnyAsync(a => a.Code == "12020601001"))
+                {
+                    context.GLAccounts.Add(new GLAccount
+                    {
+                        Code = "12020601001",
+                        NameAr = "عملاء يورو قطع غيار",
+                        NameEn = "Euro Spare Parts Customers",
+                        ParentId = acc12020601.Id,
+                        Level = 6,
+                        IsGroup = false,
+                        AccountNature = AccountNature.Debit,
+                        AccountCategory = AccountCategory.Assets,
+                        CurrencyId = eurId,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.None,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    addedLeaves = true;
+                }
+
+                if (!await context.GLAccounts.IgnoreQueryFilters().AnyAsync(a => a.Code == "12020601002"))
+                {
+                    context.GLAccounts.Add(new GLAccount
+                    {
+                        Code = "12020601002",
+                        NameAr = "اضمحلال عملاء يورو قطع غيار",
+                        NameEn = "Decline of Euro Spare Parts Customers",
+                        ParentId = acc12020601.Id,
+                        Level = 6,
+                        IsGroup = false,
+                        AccountNature = AccountNature.Credit,
+                        AccountCategory = AccountCategory.Assets,
+                        CurrencyId = eurId,
+                        IsControlAccount = false,
+                        SubLedgerType = SubLedgerType.None,
+                        AccountUsage = AccountUsage.All,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    addedLeaves = true;
+                }
+
+                if (addedLeaves)
+                {
+                    await context.SaveChangesAsync();
+                }
+            }
+
+            int? eurMacAccId = (await context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Code == "12020501001"))?.Id;
+            int? eurSprAccId = (await context.GLAccounts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Code == "12020601001"))?.Id;
+
+            var branchIds = await context.Branches.AsNoTracking().Select(b => b.Id).ToListAsync();
+            var existingEuroCats = await context.CustomerCategories
+                .Where(cc => cc.Code == "EUR-MAC" || cc.Code == "EUR-SPR")
+                .ToListAsync();
+
+            var euroCatLookup = existingEuroCats
+                .GroupBy(cc => (cc.BranchId, cc.Code))
+                .ToDictionary(g => g.Key, g => g.First());
+
+            bool changed = false;
+            var now = DateTime.UtcNow;
+
+            foreach (var bId in branchIds)
+            {
+                if (!euroCatLookup.TryGetValue((bId, "EUR-MAC"), out var macCat))
+                {
+                    context.CustomerCategories.Add(new CustomerCategory
+                    {
+                        BranchId = bId,
+                        Code = "EUR-MAC",
+                        NameAr = "عملاء يورو ماكينات",
+                        NameEn = "Euro Customers - Machines",
+                        ControlAccountId = eurMacAccId,
+                        IsDefault = false,
+                        IsActive = true,
+                        CreatedAt = now
+                    });
+                    changed = true;
+                }
+                else if (macCat.ControlAccountId == null && eurMacAccId.HasValue)
+                {
+                    macCat.ControlAccountId = eurMacAccId;
+                    changed = true;
+                }
+
+                if (!euroCatLookup.TryGetValue((bId, "EUR-SPR"), out var sprCat))
+                {
+                    context.CustomerCategories.Add(new CustomerCategory
+                    {
+                        BranchId = bId,
+                        Code = "EUR-SPR",
+                        NameAr = "عملاء يورو قطع غيار",
+                        NameEn = "Euro Customers - Spare Parts",
+                        ControlAccountId = eurSprAccId,
+                        IsDefault = false,
+                        IsActive = true,
+                        CreatedAt = now
+                    });
+                    changed = true;
+                }
+                else if (sprCat.ControlAccountId == null && eurSprAccId.HasValue)
+                {
+                    sprCat.ControlAccountId = eurSprAccId;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                await context.SaveChangesAsync();
+            }
         }
     }
 }

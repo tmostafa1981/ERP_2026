@@ -155,6 +155,13 @@ namespace ERP.Web.Controllers
                 await _context.SaveChangesAsync();
 
                 // 1. Create Default Customer Categories
+                var custCtrlCodes = new[] { "12020101001", "12020201001", "12020301001", "12020401001", "12020501001", "12020601001" };
+                var custCtrlAccMap = await _context.GLAccounts
+                    .IgnoreQueryFilters()
+                    .Where(a => custCtrlCodes.Contains(a.Code))
+                    .ToDictionaryAsync(a => a.Code, a => (int?)a.Id);
+                int? GetCtrlAccId(string code) => custCtrlAccMap.TryGetValue(code, out var id) ? id : null;
+
                 bool isSpareParts = (!string.IsNullOrWhiteSpace(model.NameAr) ? model.NameAr : model.Name).Contains("قطع غيار");
                 _context.CustomerCategories.AddRange(
                     new CustomerCategory
@@ -163,7 +170,7 @@ namespace ERP.Web.Controllers
                         Code = "EGP-MAC",
                         NameAr = "عملاء مصري ماكينات",
                         NameEn = "Egyptian Customers - Machines",
-                        ControlAccountId = 620,
+                        ControlAccountId = GetCtrlAccId("12020101001"),
                         IsDefault = !isSpareParts,
                         IsActive = true,
                         CreatedAt = DateTime.UtcNow
@@ -174,7 +181,7 @@ namespace ERP.Web.Controllers
                         Code = "EGP-SPR",
                         NameAr = "عملاء مصري قطع غيار",
                         NameEn = "Egyptian Customers - Spare Parts",
-                        ControlAccountId = 622,
+                        ControlAccountId = GetCtrlAccId("12020201001"),
                         IsDefault = isSpareParts,
                         IsActive = true,
                         CreatedAt = DateTime.UtcNow
@@ -185,7 +192,7 @@ namespace ERP.Web.Controllers
                         Code = "USD-MAC",
                         NameAr = "عملاء دولار ماكينات",
                         NameEn = "Dollar Customers - Machines",
-                        ControlAccountId = 624,
+                        ControlAccountId = GetCtrlAccId("12020301001"),
                         IsDefault = false,
                         IsActive = true,
                         CreatedAt = DateTime.UtcNow
@@ -196,7 +203,29 @@ namespace ERP.Web.Controllers
                         Code = "USD-SPR",
                         NameAr = "عملاء دولار قطع غيار",
                         NameEn = "Dollar Customers - Spare Parts",
-                        ControlAccountId = 626,
+                        ControlAccountId = GetCtrlAccId("12020401001"),
+                        IsDefault = false,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    new CustomerCategory
+                    {
+                        BranchId = model.Id,
+                        Code = "EUR-MAC",
+                        NameAr = "عملاء يورو ماكينات",
+                        NameEn = "Euro Customers - Machines",
+                        ControlAccountId = GetCtrlAccId("12020501001"),
+                        IsDefault = false,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    new CustomerCategory
+                    {
+                        BranchId = model.Id,
+                        Code = "EUR-SPR",
+                        NameAr = "عملاء يورو قطع غيار",
+                        NameEn = "Euro Customers - Spare Parts",
+                        ControlAccountId = GetCtrlAccId("12020601001"),
                         IsDefault = false,
                         IsActive = true,
                         CreatedAt = DateTime.UtcNow

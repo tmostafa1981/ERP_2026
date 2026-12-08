@@ -137,8 +137,11 @@ namespace ERP.Infrastructure.Services
                 .Where(l => l.Item == null || !l.Item.IsService)
                 .Sum(l => Math.Max(0, l.UnitPrice * l.Quantity - l.DiscountAmount));
 
-            decimal totalHeaderAdditionsLocal = Math.Round(doc.TotalAdditions * rate, 4);
-            var discountAdjustments = doc.Adjustments?.Where(a => a.AdjustmentType == AdjustmentType.Discount).ToList();
+            decimal partyAdditionsForeign = (doc.Adjustments != null && doc.Adjustments.Any())
+                ? doc.Adjustments.Where(a => a.AdjustmentType == AdjustmentType.Addition && a.AffectsPartyBalance).Sum(a => a.Amount)
+                : doc.TotalAdditions;
+            decimal totalHeaderAdditionsLocal = Math.Round(partyAdditionsForeign * rate, 4);
+            var discountAdjustments = doc.Adjustments?.Where(a => a.AdjustmentType == AdjustmentType.Discount && a.AffectsPartyBalance).ToList();
             decimal totalHeaderDiscountsLocal = discountAdjustments != null ? Math.Round(discountAdjustments.Sum(a => a.Amount) * rate, 4) : 0m;
 
             foreach (var line in doc.Lines)

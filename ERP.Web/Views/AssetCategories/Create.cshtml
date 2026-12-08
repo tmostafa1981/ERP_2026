@@ -13,13 +13,17 @@
                 <div class="card-body p-4">
                     <form asp-action="Create" method="post">
                         @Html.AntiForgeryToken()
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3"></div>
+                        @if (!ViewData.ModelState.IsValid)
+                        {
+                            <div asp-validation-summary="All" class="alert alert-danger mb-3"></div>
+                        }
 
                         <h6 class="text-secondary border-bottom pb-2 mb-3"><i class="fas fa-info-circle me-1"></i>البيانات الأساسية</h6>
                         <div class="row g-3 mb-4">
                             <div class="col-md-3">
                                 <label asp-for="Code" class="form-label fw-bold">كود المجموعة <span class="text-danger">*</span></label>
-                                <input asp-for="Code" class="form-control" placeholder="مثال: CAT-BLD" required />
+                                <input asp-for="Code" class="form-control font-monospace fw-bold" placeholder="مثال: FAC001" required />
+                                <div class="form-text small">يتم اقتراح الكود تلقائياً ويمكن تعديله</div>
                                 <span asp-validation-for="Code" class="text-danger small"></span>
                             </div>
                             <div class="col-md-4">
@@ -63,39 +67,44 @@
                         <div class="row g-3 mb-4">
                             <div class="col-md-6">
                                 <label asp-for="AssetCostAccountId" class="form-label fw-bold">حساب تكلفة الأصل (أصول ثابتة) <span class="text-danger">*</span></label>
-                                <select asp-for="AssetCostAccountId" class="form-select" asp-items="ViewBag.Accounts" required>
+                                <select asp-for="AssetCostAccountId" class="form-select erp-select2" asp-items="ViewBag.Accounts" required>
                                     <option value="">-- اختر حساب تكلفة الأصل --</option>
                                 </select>
+                                <span asp-validation-for="AssetCostAccountId" class="text-danger small"></span>
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="AccumulatedDepreciationAccountId" class="form-label fw-bold">حساب مجمع الإهلاك (خصوم/أصول دائنة) <span class="text-danger">*</span></label>
-                                <select asp-for="AccumulatedDepreciationAccountId" class="form-select" asp-items="ViewBag.Accounts" required>
+                                <select asp-for="AccumulatedDepreciationAccountId" class="form-select erp-select2" asp-items="ViewBag.Accounts" required>
                                     <option value="">-- اختر حساب مجمع الإهلاك --</option>
                                 </select>
+                                <span asp-validation-for="AccumulatedDepreciationAccountId" class="text-danger small"></span>
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="DepreciationExpenseAccountId" class="form-label fw-bold">حساب مصروف الإهلاك (مصروفات) <span class="text-danger">*</span></label>
-                                <select asp-for="DepreciationExpenseAccountId" class="form-select" asp-items="ViewBag.Accounts" required>
+                                <select asp-for="DepreciationExpenseAccountId" class="form-select erp-select2" asp-items="ViewBag.Accounts" required>
                                     <option value="">-- اختر حساب مصروف الإهلاك --</option>
                                 </select>
+                                <span asp-validation-for="DepreciationExpenseAccountId" class="text-danger small"></span>
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="CipAccountId" class="form-label">حساب مشروعات تحت التنفيذ (CIP - اختياري)</label>
-                                <select asp-for="CipAccountId" class="form-select" asp-items="ViewBag.Accounts">
+                                <select asp-for="CipAccountId" class="form-select erp-select2" asp-items="ViewBag.Accounts">
                                     <option value="">-- اختر حساب مشروعات تحت التنفيذ إن وجد --</option>
                                 </select>
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="DisposalGainAccountId" class="form-label fw-bold">حساب أرباح استبعاد الأصول (إيرادات أخرى) <span class="text-danger">*</span></label>
-                                <select asp-for="DisposalGainAccountId" class="form-select" asp-items="ViewBag.Accounts" required>
+                                <select asp-for="DisposalGainAccountId" class="form-select erp-select2" asp-items="ViewBag.Accounts" required>
                                     <option value="">-- اختر حساب أرباح الاستبعاد --</option>
                                 </select>
+                                <span asp-validation-for="DisposalGainAccountId" class="text-danger small"></span>
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="DisposalLossAccountId" class="form-label fw-bold">حساب خسائر استبعاد الأصول (مصروفات أخرى) <span class="text-danger">*</span></label>
-                                <select asp-for="DisposalLossAccountId" class="form-select" asp-items="ViewBag.Accounts" required>
+                                <select asp-for="DisposalLossAccountId" class="form-select erp-select2" asp-items="ViewBag.Accounts" required>
                                     <option value="">-- اختر حساب خسائر الاستبعاد --</option>
                                 </select>
+                                <span asp-validation-for="DisposalLossAccountId" class="text-danger small"></span>
                             </div>
                         </div>
 

@@ -479,6 +479,9 @@
                             <td class="text-start">
                                 <span class="badge bg-light text-dark border font-monospace me-1">{{ adj.glAccountCode }}</span>
                                 <span class="small fw-semibold">{{ adj.glAccountName }}</span>
+                                <span class="badge ms-1" :class="adj.affectsPartyBalance !== false ? 'bg-success-subtle text-success border' : 'bg-secondary-subtle text-secondary border'">
+                                    {{ adj.affectsPartyBalance !== false ? 'يؤثر في كشف الحساب' : 'لا يؤثر في كشف الحساب' }}
+                                </span>
                             </td>
                             <td>
                                 <select class="form-select form-select-sm font-monospace" v-model.number="adj.currencyId" @@change="onAdjustmentCurrencyChange(adj)">
@@ -1239,6 +1242,7 @@
                         glAccountId: first.glAccountId,
                         glAccountCode: first.glAccountCode || first.code,
                         glAccountName: first.glAccountName || '',
+                        affectsPartyBalance: first.affectsPartyBalance !== false,
                         notes: ''
                     };
                     if (row.calculationMethod === 2 && row.percentage) {
@@ -1265,6 +1269,7 @@
                     adj.glAccountId = opt.glAccountId;
                     adj.glAccountCode = opt.glAccountCode || opt.code;
                     adj.glAccountName = opt.glAccountName || '';
+                    adj.affectsPartyBalance = opt.affectsPartyBalance !== false;
                     if (opt.calculationMethod === 2) {
                         adj.percentage = opt.defaultValue || 0;
                         adj.amount = Math.round((linesSubtotal.value * (adj.percentage / 100)) * 100) / 100;
@@ -1319,15 +1324,20 @@
 
                     // Recalculate percentage adjustments against current base subtotal
                     let headerAdditions = 0;
+                    let partyAdditions = 0;
                     let headerDiscounts = 0;
+                    let partyHeaderDiscounts = 0;
                     adjustments.value.forEach(a => {
                         if (a.calculationMethod === 2 && a.percentage != null) {
                             a.amount = Math.round((baseSubtotal * (a.percentage / 100)) * 100) / 100;
                         }
+                        const affectsParty = a.affectsPartyBalance !== false;
                         if (a.adjustmentType === 1) {
                             headerAdditions += (a.amount || 0);
+                            if (affectsParty) partyAdditions += (a.amount || 0);
                         } else if (a.adjustmentType === 2) {
                             headerDiscounts += (a.amount || 0);
+                            if (affectsParty) partyHeaderDiscounts += (a.amount || 0);
                         }
                     });
 
@@ -1335,7 +1345,7 @@
                     header.discountAmount = lineDisc + headerDiscounts;
                     header.totalAdditions = headerAdditions;
                     header.taxAmount = lineTax;
-                    header.totalAmountNet = Math.max(0, baseSubtotal - headerDiscounts + headerAdditions + lineTax);
+                    header.totalAmountNet = Math.max(0, baseSubtotal - partyHeaderDiscounts + partyAdditions + lineTax);
                 }
 
                 function onTypeChange() {
@@ -1972,6 +1982,7 @@
                             currencyId: a.currencyId,
                             exchangeRate: a.exchangeRate,
                             glAccountId: a.glAccountId,
+                            affectsPartyBalance: a.affectsPartyBalance !== false,
                             notes: a.notes
                         })),
                         lines: lines.value.map((l, idx) => ({

@@ -174,7 +174,9 @@ namespace ERP.Infrastructure.Services
 
             var lineIds = request.SelectedLines.Select(sl => sl.SourceDocumentLineId).ToList();
             var sourceLines = await _context.DocumentLines
-                .Include(l => l.DocumentHeader)
+                .Include(l => l.DocumentHeader!).ThenInclude(h => h.TransactionType)
+                .Include(l => l.DocumentHeader!).ThenInclude(h => h.Adjustments).ThenInclude(a => a.DocumentAdjustment)
+                .Include(l => l.DocumentHeader!).ThenInclude(h => h.Lines)
                 .Include(l => l.Item)
                 .Where(l => lineIds.Contains(l.Id))
                 .ToListAsync();
@@ -247,15 +249,41 @@ namespace ERP.Infrastructure.Services
                 WarehouseId = chosenWarehouseId,
                 CurrencyId = firstSource.CurrencyId,
                 ExchangeRate = firstSource.ExchangeRate,
+                SourceDocumentIds = sourceHeaders.Select(s => s.Id).ToList(),
                 Notes = string.IsNullOrWhiteSpace(request.Notes)
                     ? $"محول من مستند رقم: {string.Join(", ", sourceHeaders.Select(s => s.DocumentNumber))}"
                     : request.Notes,
-                Lines = new List<DocumentLineDto>()
+                Lines = new List<DocumentLineDto>(),
+                Adjustments = new List<DocumentAdjustmentLineDto>()
             };
 
             var lineSelectionDict = request.SelectedLines.ToDictionary(sl => sl.SourceDocumentLineId);
 
             bool targetHasTaxAccount = targetTT.DefaultTaxAccountId.HasValue && targetTT.DefaultTaxAccountId.Value > 0;
+
+            decimal? partyConfiguredTaxRate = null;
+            async Task<decimal> GetPartyDefaultTaxRateAsync()
+            {
+                if (partyConfiguredTaxRate.HasValue) return partyConfiguredTaxRate.Value;
+                decimal rate = 0m;
+                if (firstSource.PartyId.HasValue)
+                {
+                    if (firstSource.PartyType == DocumentPartyType.Vendor)
+                    {
+                        var v = await _context.Vendors.AsNoTracking().Include(x => x.TaxRate).FirstOrDefaultAsync(x => x.Id == firstSource.PartyId.Value);
+                        rate = v?.TaxRate?.Rate ?? 0m;
+                    }
+                    else if (firstSource.PartyType == DocumentPartyType.Customer)
+                    {
+                        var c = await _context.Customers.AsNoTracking().Include(x => x.TaxRate).FirstOrDefaultAsync(x => x.Id == firstSource.PartyId.Value);
+                        rate = c?.TaxRate?.Rate ?? 0m;
+                    }
+                }
+                partyConfiguredTaxRate = rate;
+                return rate;
+            }
+
+            var convertedNetByHeaderId = new Dictionary<int, decimal>();
 
             foreach (var sl in sourceLines)
             {
@@ -275,25 +303,53 @@ namespace ERP.Infrastructure.Services
                 }
                 else if (resolvedTaxRate <= 0 && targetTT.BaseNature != DocumentBaseNature.Return)
                 {
-                    // If converting from a tax-exempt document back to a taxable document (non-return),
-                    // recover the original Order's tax rate if linked, or default to 14%
-                    var priorLink = await _context.DocumentLineLinks
-                        .AsNoTracking()
-                        .Include(ll => ll.SourceDocumentLine)
-                        .FirstOrDefaultAsync(ll => ll.TargetDocumentLineId == sl.Id);
-                    if (priorLink?.SourceDocumentLine != null && priorLink.SourceDocumentLine.TaxRate > 0)
+                    bool sourceHasTaxAccount = sl.DocumentHeader?.TransactionType?.DefaultTaxAccountId is > 0;
+                    if (sourceHasTaxAccount)
                     {
-                        resolvedTaxRate = priorLink.SourceDocumentLine.TaxRate;
+                        // Source document explicitly supports tax and had 0% rate -> preserve 0%
+                        resolvedTaxRate = 0m;
                     }
                     else
                     {
-                        resolvedTaxRate = 14m;
+                        // Converting from a tax-exempt intermediate document (e.g. Goods Receipt) to a taxable Invoice:
+                        // Walk ancestor links back to the originating Order/Quote and preserve its exact TaxRate (0% or 14%, etc.)
+                        decimal ancestorTaxRate = 0m;
+                        bool foundAncestor = false;
+                        var visitedLineIds = new HashSet<int> { sl.Id };
+                        int currentLineId = sl.Id;
+
+                        for (int depth = 0; depth < 10; depth++)
+                        {
+                            var priorLink = await _context.DocumentLineLinks
+                                .AsNoTracking()
+                                .Include(ll => ll.SourceDocumentLine!).ThenInclude(src => src.DocumentHeader!).ThenInclude(h => h.TransactionType)
+                                .FirstOrDefaultAsync(ll => ll.TargetDocumentLineId == currentLineId);
+
+                            if (priorLink?.SourceDocumentLine == null || !visitedLineIds.Add(priorLink.SourceDocumentLine.Id))
+                                break;
+
+                            foundAncestor = true;
+                            ancestorTaxRate = priorLink.SourceDocumentLine.TaxRate;
+                            bool ancestorHasTaxAccount = priorLink.SourceDocumentLine.DocumentHeader?.TransactionType?.DefaultTaxAccountId is > 0;
+                            if (ancestorHasTaxAccount || ancestorTaxRate > 0)
+                                break;
+
+                            currentLineId = priorLink.SourceDocumentLine.Id;
+                        }
+
+                        resolvedTaxRate = foundAncestor ? ancestorTaxRate : await GetPartyDefaultTaxRateAsync();
                     }
                 }
 
                 decimal proportionalDiscount = (targetTT.BaseNature == DocumentBaseNature.Return && sl.Quantity > 0 && sl.DiscountAmount > 0)
                     ? Math.Round(sl.DiscountAmount * (selection.QuantityToConvert / sl.Quantity), 4)
                     : 0m;
+
+                decimal lineNetForRatio = Math.Max(0m, (sl.UnitPrice * selection.QuantityToConvert) - proportionalDiscount);
+                if (convertedNetByHeaderId.TryGetValue(sl.DocumentHeaderId, out var prevHeaderNet))
+                    convertedNetByHeaderId[sl.DocumentHeaderId] = prevHeaderNet + lineNetForRatio;
+                else
+                    convertedNetByHeaderId[sl.DocumentHeaderId] = lineNetForRatio;
 
                 newDocDto.Lines.Add(new DocumentLineDto
                 {
@@ -308,6 +364,45 @@ namespace ERP.Infrastructure.Services
                     CostCenterId = sl.CostCenterId,
                     SerialNumbers = selection.SerialNumbers ?? new List<string>()
                 });
+            }
+
+            // Copy header adjustments (e.g., vendor freight / additions / header discounts) proportionally across PO -> GR -> PI
+            foreach (var sh in sourceHeaders)
+            {
+                if (sh.Adjustments == null || !sh.Adjustments.Any()) continue;
+
+                decimal totalSourceLinesNet = sh.Lines?.Sum(l => Math.Max(0m, (l.UnitPrice * l.Quantity) - l.DiscountAmount)) ?? 0m;
+                decimal convertedLinesNet = convertedNetByHeaderId.TryGetValue(sh.Id, out var cNet) ? cNet : 0m;
+                if (convertedLinesNet <= 0m) continue;
+
+                decimal ratio = totalSourceLinesNet > 0m ? Math.Min(1m, convertedLinesNet / totalSourceLinesNet) : 1m;
+
+                foreach (var adj in sh.Adjustments.OrderBy(a => a.LineNumber))
+                {
+                    if (adj.DocumentAdjustment != null && !adj.DocumentAdjustment.IsActive) continue;
+
+                    decimal copiedAmount = (adj.CalculationMethod == AdjustmentCalculationMethod.Percentage && adj.Percentage.HasValue && adj.Percentage.Value > 0)
+                        ? Math.Round(convertedLinesNet * (adj.Percentage.Value / 100m), 4)
+                        : Math.Round(adj.Amount * ratio, 4);
+
+                    if (copiedAmount <= 0m) continue;
+
+                    newDocDto.Adjustments.Add(new DocumentAdjustmentLineDto
+                    {
+                        DocumentAdjustmentId = adj.DocumentAdjustmentId,
+                        AdjustmentCode = adj.DocumentAdjustment?.Code ?? "",
+                        AdjustmentName = adj.DocumentAdjustment?.LocalizedName ?? "",
+                        AdjustmentType = adj.AdjustmentType,
+                        CalculationMethod = adj.CalculationMethod,
+                        Percentage = adj.Percentage,
+                        Amount = copiedAmount,
+                        CurrencyId = adj.CurrencyId,
+                        ExchangeRate = adj.ExchangeRate,
+                        GLAccountId = adj.GLAccountId,
+                        AffectsPartyBalance = adj.DocumentAdjustment?.AffectsPartyBalance ?? adj.AffectsPartyBalance,
+                        Notes = adj.Notes
+                    });
+                }
             }
 
             // Create target document
