@@ -7,45 +7,55 @@
     bool canPartial = CurrentUserContext.HasPermission("Cash.Cheque.PartialCollect");
 }
 
-<div class="container-fluid py-3">
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace">
     @Html.AntiForgeryToken()
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="mb-0 text-success">
-                <i class="fa-solid fa-hand-holding-dollar me-2"></i> تحصيل الشيكات (الكامل والجزئي)
-            </h4>
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-hand-holding-dollar text-info fs-5"></i>
+                    <h4 class="md-header-title">تحصيل الشيكات (الكامل والجزئي)</h4>
+                </div>
+                <div class="md-header-sub">تسجيل تحصيل الشيكات على البنك أو الخزينة والترحيل المحاسبي الآلي</div>
+            </div>
+            <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                <i class="fa-solid fa-arrow-right me-1"></i> رجوع لإدارة الشيكات
+            </a>
         </div>
-        <a asp-action="Index" class="btn btn-outline-secondary">
-            <i class="fa-solid fa-arrow-right me-1"></i> رجوع لإدارة الشيكات
-        </a>
     </div>
 
-    <div class="card shadow-sm border-0">
-        <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label fw-bold small">الشيك المراد تحصيله <span class="text-danger">*</span></label>
+    <div class="md-panel">
+        <div class="md-panel-header">
+            <span><i class="fa-solid fa-file-invoice-dollar text-primary me-1"></i> بيانات تحصيل الشيك</span>
+        </div>
+        <div class="md-panel-body">
+            <div class="row g-2">
+                <div class="col-md-6 position-relative">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الشيك المراد تحصيله <span class="text-danger">*</span></label>
                     <input type="hidden" id="chequeId" value="@selectedChequeId" />
                     <div class="input-group input-group-sm">
                         <input type="text" id="chequeSearchInput" class="form-control" autocomplete="off"
                                placeholder="ابحث برقم الشيك أو العميل أو الساحب..."
                                value="@(selectedCheque != null ? $"{selectedCheque.ChequeNumber} - {(selectedCheque.CustomerName ?? selectedCheque.DrawerName)}" : "")" />
-                        <button type="button" id="btnChequeLookup" class="btn btn-outline-primary" title="بحث متقدم [...]">
-                            <i class="fa-solid fa-magnifying-glass"></i> ...
+                        <button type="button" id="btnChequeLookup" class="btn btn-outline-primary" title="بحث متقدم" aria-label="بحث عن الشيك">
+                            <i class="fa-solid fa-magnifying-glass"></i>
                         </button>
-                        <button type="button" id="btnClearCheque" class="btn btn-outline-secondary" title="مسح">
+                        <button type="button" id="btnClearCheque" class="btn btn-outline-secondary" title="مسح" aria-label="مسح الشيك">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
-                    <div id="chequeQuickDropdown" class="list-group position-absolute shadow-sm d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto; width: 42%;"></div>
+                    <div id="chequeQuickDropdown" class="list-group position-absolute shadow-sm d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto; width: calc(100% - 0.5rem);"></div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">تاريخ التحصيل <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">تاريخ التحصيل <span class="text-danger">*</span></label>
                     <input type="date" id="collectionDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">طريقة التحصيل <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">طريقة التحصيل <span class="text-danger">*</span></label>
                     <select id="collectionMethod" class="form-select form-select-sm">
                         <option value="1">تحصيل على البنك</option>
                         <option value="2">تحصيل على الخزينة</option>
@@ -53,51 +63,55 @@
                 </div>
 
                 <div class="col-md-2">
-                    <label class="form-label small text-muted">القيمة الأصلية</label>
-                    <input type="text" id="lblOriginal" class="form-control form-control-sm bg-light fw-bold"
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">القيمة الأصلية</label>
+                    <input type="text" id="lblOriginal" class="form-control form-control-sm bg-light fw-bold md-num"
                            value="@(selectedCheque != null ? $"{selectedCheque.OriginalAmountForeign:N2} {selectedCheque.CurrencyCode}" : "")" readonly />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small text-muted">السابق تحصيله</label>
-                    <input type="text" id="lblCollected" class="form-control form-control-sm bg-light text-success fw-bold"
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">السابق تحصيله</label>
+                    <input type="text" id="lblCollected" class="form-control form-control-sm bg-light text-success fw-bold md-num"
                            value="@(selectedCheque != null ? $"{selectedCheque.CollectedAmountForeign:N2} {selectedCheque.CurrencyCode}" : "")" readonly />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small text-muted">المتبقي للتحصيل</label>
-                    <input type="text" id="lblRemaining" class="form-control form-control-sm bg-light text-primary fw-bold"
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">المتبقي للتحصيل</label>
+                    <input type="text" id="lblRemaining" class="form-control form-control-sm bg-light text-primary fw-bold md-num"
                            value="@(selectedCheque != null ? $"{selectedCheque.RemainingAmountForeign:N2} {selectedCheque.CurrencyCode}" : "")" readonly />
                 </div>
 
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">مبلغ التحصيل <span class="text-danger">*</span></label>
-                    <input type="number" step="0.01" min="0.01" id="amountForeign" class="form-control form-control-sm fw-bold"
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">مبلغ التحصيل <span class="text-danger">*</span></label>
+                    <input type="number" step="0.01" min="0.01" id="amountForeign" class="form-control form-control-sm fw-bold md-num"
                            value="@(selectedCheque != null ? selectedCheque.RemainingAmountForeign.ToString("0.00") : "")"
                            @(canPartial ? "" : "readonly") required />
                 </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-bold small" id="targetAccountLabel">الحساب البنكي <span class="text-danger">*</span></label>
+                <div class="col-md-3 position-relative">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);" id="targetAccountLabel">الحساب البنكي <span class="text-danger">*</span></label>
                     <input type="hidden" id="targetAccountId" value="0" />
                     <div class="input-group input-group-sm">
                         <input type="text" id="targetAccountSearchInput" class="form-control" autocomplete="off"
                                placeholder="ابحث بالكود أو اسم الحساب..." />
-                        <button type="button" id="btnTargetAccountLookup" class="btn btn-outline-primary" title="بحث متقدم [...]">
-                            <i class="fa-solid fa-magnifying-glass"></i> ...
+                        <button type="button" id="btnTargetAccountLookup" class="btn btn-outline-primary" title="بحث متقدم" aria-label="بحث عن الحساب">
+                            <i class="fa-solid fa-magnifying-glass"></i>
                         </button>
-                        <button type="button" id="btnClearTargetAccount" class="btn btn-outline-secondary" title="مسح">
+                        <button type="button" id="btnClearTargetAccount" class="btn btn-outline-secondary" title="مسح" aria-label="مسح الحساب">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
-                    <div id="targetAccountQuickDropdown" class="list-group position-absolute shadow-sm d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto; width: 24%;"></div>
+                    <div id="targetAccountQuickDropdown" class="list-group position-absolute shadow-sm d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto; width: calc(100% - 0.5rem);"></div>
                 </div>
 
-                <div class="col-12">
-                    <label class="form-label fw-bold small">ملاحظات</label>
+                <div class="col-md-4">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">رقم مرجع العملية البنكية</label>
+                    <input type="text" id="bankReferenceNumber" class="form-control form-control-sm" placeholder="رقم المرجع البنكي..." />
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">ملاحظات</label>
                     <input type="text" id="notes" class="form-control form-control-sm" placeholder="ملاحظات عملية التحصيل..." />
                 </div>
 
-                <div class="col-12 text-end">
-                    <button type="button" id="btnSubmitCollect" class="btn btn-success px-4">
+                <div class="col-12 d-flex justify-content-end border-top pt-2 mt-2">
+                    <button type="button" id="btnSubmitCollect" class="btn btn-steel btn-sm px-4">
                         <i class="fa-solid fa-check me-1"></i> حفظ وترحيل التحصيل
                     </button>
                 </div>
@@ -252,6 +266,7 @@
                     collectionDate: $('#collectionDate').val(),
                     collectionMethod: method,
                     targetAccountId: targetAccountId,
+                    bankReferenceNumber: $('#bankReferenceNumber').val(),
                     amountForeign: amount,
                     notes: $('#notes').val()
                 })

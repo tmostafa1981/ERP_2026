@@ -386,13 +386,12 @@
                                 <!-- Payment Method Dropdown -->
                                 <td>
                                     <select class="form-select grid-input-sm fw-bold" 
-                                            :class="line.paymentMethod === 2 ? 'border-warning bg-warning-subtle text-dark' : ''"
                                             v-model.number="line.paymentMethod" 
                                             @@change="onPaymentMethodChange(line)">
                                         <option :value="1" :disabled="!isMethodAllowed(1, 'edit')">💵 نقداً (Cash)</option>
-                                        <option :value="2" :disabled="!isMethodAllowed(2, 'edit')">📝 شيك (Cheque)</option>
                                         <option :value="3" :disabled="!isMethodAllowed(3, 'edit')">🏦 تحويل بنكي</option>
-                                        <option :value="4" :disabled="!isMethodAllowed(4, 'edit')">🔄 أخرى (Other)</option>
+                                        <option :value="5" :disabled="!isMethodAllowed(5, 'edit')">🏧 إيداع بنكي (Bank Deposit)</option>
+                                        <option v-if="!isReceipt" :value="4" :disabled="!isMethodAllowed(4, 'edit')">🔄 أخرى (Other)</option>
                                     </select>
                                 </td>
 
@@ -478,7 +477,7 @@
                             </tr>
 
                             <!-- Line Cheque Details Sub-Row (Only shown when PaymentMethod === Cheque) -->
-                            <tr v-if="line.paymentMethod === 2" class="bg-light-subtle border-start border-4 border-warning shadow-sm" :key="'chq_' + line.id">
+                            <tr v-if="!isReceipt && line.paymentMethod === 2" class="bg-light-subtle border-start border-4 border-warning shadow-sm" :key="'chq_' + line.id">
                                 <td :colspan="features.enableCostCenter ? 10 : 9" class="p-2 bg-light">
                                     <div class="row g-2 align-items-center">
                                         <div class="col-auto">
@@ -640,7 +639,7 @@
                 function isMethodAllowed(methodNum, action = 'edit') {
                     if (!pmPerms || Object.keys(pmPerms).length === 0) return true;
 
-                    const map = { 1: 'Cash', 2: 'Cheque', 3: 'BankTransfer', 4: 'Other' };
+                    const map = { 1: 'Cash', 2: 'Cheque', 3: 'BankTransfer', 4: 'Other', 5: 'BankDeposit' };
                     const key = map[methodNum];
                     const keyLower = key ? (key.charAt(0).toLowerCase() + key.slice(1)) : '';
 
@@ -662,7 +661,8 @@
                 }
 
                 function getFirstAllowedMethod() {
-                    for (let m = 1; m <= 4; m++) {
+                    const candidates = isReceipt.value ? [1, 3, 5] : [1, 3, 5, 4];
+                    for (const m of candidates) {
                         if (isMethodAllowed(m, 'edit')) return m;
                     }
                     return 1;
@@ -809,6 +809,12 @@
                             const mappedRows = parsedRows.map(r => {
                                 const line = createDefaultLine();
                                 line.paymentMethod = r.paymentMethod || getFirstAllowedMethod();
+                                if (line.paymentMethod === 2 || (isReceipt.value && ![1, 3, 5].includes(line.paymentMethod))) {
+                                    line.paymentMethod = getFirstAllowedMethod();
+                                }
+                                if (isReceipt.value && ![1, 3, 5].includes(line.paymentMethod)) {
+                                    line.paymentMethod = getFirstAllowedMethod();
+                                }
                                 line.amountForeign = r.amountForeign || 0;
                                 line.amountLocal = Math.round((line.amountForeign * (header.exchangeRate || 1)) * 10000) / 10000;
                                 line.description = r.description || '';

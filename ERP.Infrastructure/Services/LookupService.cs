@@ -1735,7 +1735,8 @@ namespace ERP.Infrastructure.Services
             if (filters != null && filters.TryGetValue("collectibleOnly", out var colVal) && colVal == "true")
             {
                 q = q.Where(c => c.RemainingAmountForeign > 0 &&
-                    (c.Status == ChequeStatus.InPortfolio ||
+                    (c.Status == ChequeStatus.Received ||
+                     c.Status == ChequeStatus.InPortfolio ||
                      c.Status == ChequeStatus.Deposited ||
                      c.Status == ChequeStatus.PartiallyCollected));
             }

@@ -13,6 +13,10 @@ namespace ERP.Domain.Enums
         AssetTransaction = 9,
         ChequeDeposit = 10,
         ChequeCollection = 11,
-        ChequeReturn = 12
+        ChequeReturn = 12,
+        IncomingChequeReceipt = 13,
+        OutgoingChequeIssue = 14,
+        OutgoingChequeClearance = 15,
+        OutgoingChequeReturn = 16
     }
 }

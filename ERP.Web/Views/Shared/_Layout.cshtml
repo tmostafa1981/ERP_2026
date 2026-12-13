@@ -1,7 +1,10 @@
 @using System.Globalization
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.Caching.Memory
 @using Microsoft.Extensions.Localization
 @inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
 @inject ERP.Infrastructure.Data.ErpDbContext DbContext
+@inject IMemoryCache MemoryCache
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
 
 @{
@@ -13,40 +16,63 @@
     List<ERP.Domain.Entities.FiscalYear> activeFiscalYears = new List<ERP.Domain.Entities.FiscalYear>();
     if (CurrentUserContext.IsAuthenticated)
     {
-        activeFiscalYears = DbContext.FiscalYears.Where(f => f.IsActive).OrderByDescending(f => f.Year).ToList();
+        activeFiscalYears = (await MemoryCache.GetOrCreateAsync("layout_active_fiscal_years", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+            return await DbContext.FiscalYears.AsNoTracking()
+                .Where(f => f.IsActive)
+                .OrderByDescending(f => f.Year)
+                .ToListAsync();
+        })) ?? new List<ERP.Domain.Entities.FiscalYear>();
 
-        // Load allowed companies (inferred from allowed branches)
-        if (CurrentUserContext.HasAllBranches)
-        {
-            allowedCompanies = DbContext.Companies.Where(c => c.IsActive).OrderBy(c => c.Code).ToList();
-        }
-        else if (!string.IsNullOrEmpty(CurrentUserContext.UserId))
-        {
-            allowedCompanies = DbContext.UserBranches
-                .Where(ub => ub.UserId == CurrentUserContext.UserId && ub.Branch != null && ub.Branch.IsActive && ub.Branch.Company != null && ub.Branch.Company.IsActive)
-                .Select(ub => ub.Branch!.Company!)
-                .Distinct()
-                .OrderBy(c => c.Code)
-                .ToList();
-        }
+        string userScopeKey = CurrentUserContext.HasAllBranches ? "all" : (CurrentUserContext.UserId ?? "anon");
 
-        // Load allowed branches for the current company only
-        if (CurrentUserContext.HasAllBranches)
+        // Load allowed companies (cached per user scope)
+        allowedCompanies = (await MemoryCache.GetOrCreateAsync($"layout_companies_{userScopeKey}", async entry =>
         {
-            allowedBranches = DbContext.Branches
-                .Where(b => b.IsActive && b.CompanyId == CurrentUserContext.CompanyId)
-                .OrderBy(b => b.Code).ToList();
-        }
-        else if (!string.IsNullOrEmpty(CurrentUserContext.UserId))
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
+            if (CurrentUserContext.HasAllBranches)
+            {
+                return await DbContext.Companies.AsNoTracking()
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.Code)
+                    .ToListAsync();
+            }
+            if (!string.IsNullOrEmpty(CurrentUserContext.UserId))
+            {
+                return await DbContext.UserBranches.AsNoTracking()
+                    .Where(ub => ub.UserId == CurrentUserContext.UserId && ub.Branch != null && ub.Branch.IsActive && ub.Branch.Company != null && ub.Branch.Company.IsActive)
+                    .Select(ub => ub.Branch!.Company!)
+                    .Distinct()
+                    .OrderBy(c => c.Code)
+                    .ToListAsync();
+            }
+            return new List<ERP.Domain.Entities.Company>();
+        })) ?? new List<ERP.Domain.Entities.Company>();
+
+        // Load allowed branches for the current company only (cached per user scope & company)
+        allowedBranches = (await MemoryCache.GetOrCreateAsync($"layout_branches_{userScopeKey}_{CurrentUserContext.CompanyId}", async entry =>
         {
-            allowedBranches = DbContext.UserBranches
-                .Where(ub => ub.UserId == CurrentUserContext.UserId &&
-                             ub.Branch.IsActive &&
-                             ub.Branch.CompanyId == CurrentUserContext.CompanyId)
-                .Select(ub => ub.Branch)
-                .OrderBy(b => b.Code)
-                .ToList();
-        }
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
+            if (CurrentUserContext.HasAllBranches)
+            {
+                return await DbContext.Branches.AsNoTracking()
+                    .Where(b => b.IsActive && b.CompanyId == CurrentUserContext.CompanyId)
+                    .OrderBy(b => b.Code)
+                    .ToListAsync();
+            }
+            if (!string.IsNullOrEmpty(CurrentUserContext.UserId))
+            {
+                return await DbContext.UserBranches.AsNoTracking()
+                    .Where(ub => ub.UserId == CurrentUserContext.UserId &&
+                                 ub.Branch.IsActive &&
+                                 ub.Branch.CompanyId == CurrentUserContext.CompanyId)
+                    .Select(ub => ub.Branch)
+                    .OrderBy(b => b.Code)
+                    .ToListAsync();
+            }
+            return new List<ERP.Domain.Entities.Branch>();
+        })) ?? new List<ERP.Domain.Entities.Branch>();
     }
 }
 
@@ -455,6 +481,10 @@
                             {
                                 <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Payment" })" class="erp-nav-link"><i class="fa-solid fa-arrow-up nav-icon text-danger"></i><span class="nav-text">سند صرف جديد</span></a></li>
                             }
+                            @if (CurrentUserContext.HasPermission("Cash.Cheque.Receive"))
+                            {
+                                <li><a href="@Url.Action("Receive", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-file-circle-plus nav-icon text-success"></i><span class="nav-text">استلام شيكات واردة</span></a></li>
+                            }
                             @if (CurrentUserContext.HasPermission("Cash.Cheque.View"))
                             {
                                 <li><a href="@Url.Action("Index", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-money-check-dollar nav-icon text-primary"></i><span class="nav-text">إدارة الشيكات</span></a></li>
@@ -466,6 +496,15 @@
                             @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
                             {
                                 <li><a href="@Url.Action("Collect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-hand-holding-dollar nav-icon text-success"></i><span class="nav-text">تحصيل الشيكات</span></a></li>
+                                <li><a href="@Url.Action("BatchCollect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-layer-group nav-icon text-success"></i><span class="nav-text">تحصيل شيكات مجمع</span></a></li>
+                            }
+                            @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.Issue"))
+                            {
+                                <li><a href="@Url.Action("Issue", "OutgoingCheques")" class="erp-nav-link"><i class="fa-solid fa-file-export nav-icon text-danger"></i><span class="nav-text">إصدار شيكات للموردين</span></a></li>
+                            }
+                            @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.View"))
+                            {
+                                <li><a href="@Url.Action("Index", "OutgoingCheques")" class="erp-nav-link"><i class="fa-solid fa-money-check nav-icon text-warning"></i><span class="nav-text">إدارة الشيكات الصادرة</span></a></li>
                             }
                         </ul>
                     </li>

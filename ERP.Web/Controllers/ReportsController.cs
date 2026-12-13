@@ -835,8 +835,14 @@ namespace ERP.Web.Controllers
                 .Include(c => c.Branch)
                 .Include(c => c.Currency)
                 .Include(c => c.VoucherHeader)
+                .Include(c => c.IncomingChequeReceipt)
                 .Include(c => c.DepositBankAccount)
                 .AsNoTracking();
+
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
+            {
+                branchId = _currentUser.BranchId;
+            }
 
             if (!_currentUser.HasAllBranches)
                 query = query.Where(c => allowedBranchIds.Contains(c.BranchId));
@@ -990,7 +996,9 @@ namespace ERP.Web.Controllers
                 StatusText = ERP.Infrastructure.Services.ChequeService.GetStatusTextAr(c.Status),
                 BranchName = c.Branch?.LocalizedName ?? "",
                 VoucherHeaderId = c.VoucherHeaderId,
-                VoucherNumber = c.VoucherHeader?.VoucherNumber ?? "",
+                VoucherNumber = c.VoucherHeader?.VoucherNumber ?? c.IncomingChequeReceipt?.ReceiptNumber ?? "",
+                IncomingChequeReceiptId = c.IncomingChequeReceiptId,
+                ReceiptNumber = c.IncomingChequeReceipt?.ReceiptNumber,
                 DepositBankAccountName = c.DepositBankAccount != null ? $"{c.DepositBankAccount.Code} - {c.DepositBankAccount.LocalizedName}" : null
             }).ToList();
 

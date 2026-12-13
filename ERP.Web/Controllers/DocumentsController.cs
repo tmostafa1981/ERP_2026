@@ -11,6 +11,7 @@ using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace ERP.Web.Controllers
 {
@@ -26,6 +27,7 @@ namespace ERP.Web.Controllers
         private readonly IFiscalPeriodService _fiscalPeriodService;
         private readonly IInventoryAvailabilityService _availabilityService;
         private readonly ErpDbContext _context;
+        private readonly IMemoryCache? _cache;
 
         public DocumentsController(
             IUniversalDocumentService docService,
@@ -36,7 +38,8 @@ namespace ERP.Web.Controllers
             ICurrentUserContext currentUser,
             IFiscalPeriodService fiscalPeriodService,
             IInventoryAvailabilityService availabilityService,
-            ErpDbContext context)
+            ErpDbContext context,
+            IMemoryCache? cache = null)
         {
             _docService = docService;
             _ttService = ttService;
@@ -47,6 +50,7 @@ namespace ERP.Web.Controllers
             _fiscalPeriodService = fiscalPeriodService;
             _availabilityService = availabilityService;
             _context = context;
+            _cache = cache;
         }
 
         [HttpGet]
@@ -140,54 +144,18 @@ namespace ERP.Web.Controllers
             ViewBag.CurrentBranchName = _currentUser.BranchName;
             ViewBag.CurrentBranchId = branchId;
 
-            // Preload Customers, Vendors, Warehouses, Currencies (strictly filtered by active branch)
-            ViewBag.Customers = await _context.Customers
-                .Where(c => c.IsActive && c.BranchId == branchId)
-                .OrderBy(c => c.Code)
-                .Select(c => new { 
-                    c.Id, 
-                    c.Code, 
-                    c.LocalizedName, 
-                    c.CurrencyId,
-                    CurrencyCode = c.Currency != null ? c.Currency.Code : null,
-                    CurrencyName = c.Currency != null ? c.Currency.NameAr : null,
-                    c.TaxRateId,
-                    TaxRate = c.TaxRate != null ? c.TaxRate.Rate : 0m,
-                    Phone = c.Phone ?? c.Mobile,
-                    c.TaxNumber
-                })
-                .ToListAsync();
-
-            ViewBag.Vendors = await _context.Vendors
-                .Where(v => v.IsActive && v.BranchId == branchId)
-                .OrderBy(v => v.Code)
-                .Select(v => new { 
-                    v.Id, 
-                    v.Code, 
-                    v.LocalizedName, 
-                    v.CurrencyId,
-                    CurrencyCode = v.Currency != null ? v.Currency.Code : null,
-                    CurrencyName = v.Currency != null ? v.Currency.NameAr : null,
-                    v.TaxRateId,
-                    TaxRate = v.TaxRate != null ? v.TaxRate.Rate : 0m,
-                    Phone = v.Phone ?? v.Mobile,
-                    v.TaxNumber
-                })
-                .ToListAsync();
-
+            // Customers and Vendors are loaded lazily via /api/Lookup/customer and /api/Lookup/vendor
             ViewBag.Warehouses = await _context.Warehouses
+                .AsNoTracking()
                 .Where(w => w.IsActive && w.BranchId == branchId)
                 .OrderBy(w => w.Code)
                 .Select(w => new { w.Id, w.Code, w.LocalizedName })
                 .ToListAsync();
 
-            ViewBag.Currencies = await _context.Currencies
-                .Where(c => c.IsActive)
-                .OrderBy(c => c.Code)
-                .Select(c => new { c.Id, c.Code, c.LocalizedName, c.ExchangeRate })
-                .ToListAsync();
+            ViewBag.Currencies = await GetCachedCurrenciesAsync();
 
             ViewBag.CashAccounts = await _context.GLAccounts
+                .AsNoTracking()
                 .Where(a => a.IsActive && !a.IsGroup &&
                             (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")) &&
                             (!a.BranchId.HasValue || a.BranchId == branchId))
@@ -197,15 +165,61 @@ namespace ERP.Web.Controllers
 
             ViewBag.AllowedAdjustments = await _adjustmentService.GetAllowedAdjustmentsByTransactionTypeAsync(selectedType.Id);
 
-            ViewBag.TaxRates = await _context.TaxRates
-                .AsNoTracking()
-                .Where(t => t.IsActive)
-                .OrderBy(t => t.SortOrder)
-                .ThenBy(t => t.Rate)
-                .Select(t => new { t.Id, t.Code, Name = t.LocalizedName, t.Rate, t.IsDefault })
-                .ToListAsync();
+            ViewBag.TaxRates = await GetCachedTaxRatesAsync();
 
             return View(selectedType);
+        }
+
+        private async Task<object> GetCachedCurrenciesAsync()
+        {
+            if (_cache == null)
+            {
+                return await _context.Currencies
+                    .AsNoTracking()
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.Code)
+                    .Select(c => new { c.Id, c.Code, c.LocalizedName, c.ExchangeRate })
+                    .ToListAsync();
+            }
+
+            var isRtl = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+            return (await _cache.GetOrCreateAsync($"doc_currencies_{(isRtl ? "ar" : "en")}", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+                return await _context.Currencies
+                    .AsNoTracking()
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.Code)
+                    .Select(c => new { c.Id, c.Code, c.LocalizedName, c.ExchangeRate })
+                    .ToListAsync();
+            }))!;
+        }
+
+        private async Task<object> GetCachedTaxRatesAsync()
+        {
+            if (_cache == null)
+            {
+                return await _context.TaxRates
+                    .AsNoTracking()
+                    .Where(t => t.IsActive)
+                    .OrderBy(t => t.SortOrder)
+                    .ThenBy(t => t.Rate)
+                    .Select(t => new { t.Id, t.Code, Name = t.LocalizedName, t.Rate, t.IsDefault })
+                    .ToListAsync();
+            }
+
+            var isRtl = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+            return (await _cache.GetOrCreateAsync($"doc_taxrates_{(isRtl ? "ar" : "en")}", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+                return await _context.TaxRates
+                    .AsNoTracking()
+                    .Where(t => t.IsActive)
+                    .OrderBy(t => t.SortOrder)
+                    .ThenBy(t => t.Rate)
+                    .Select(t => new { t.Id, t.Code, Name = t.LocalizedName, t.Rate, t.IsDefault })
+                    .ToListAsync();
+            }))!;
         }
 
         [HttpPost]
@@ -415,6 +429,7 @@ namespace ERP.Web.Controllers
 
             // Preload Customers, Vendors, Warehouses, Currencies, Cash Accounts, Adjustments
             ViewBag.Customers = await _context.Customers
+                .AsNoTracking()
                 .Where(c => c.IsActive && (branchId == 0 || c.BranchId == branchId))
                 .OrderBy(c => c.Code)
                 .Select(c => new { 
@@ -432,6 +447,7 @@ namespace ERP.Web.Controllers
                 .ToListAsync();
 
             ViewBag.Vendors = await _context.Vendors
+                .AsNoTracking()
                 .Where(v => v.IsActive && (branchId == 0 || v.BranchId == branchId))
                 .OrderBy(v => v.Code)
                 .Select(v => new { 
@@ -449,18 +465,16 @@ namespace ERP.Web.Controllers
                 .ToListAsync();
 
             ViewBag.Warehouses = await _context.Warehouses
+                .AsNoTracking()
                 .Where(w => w.IsActive && w.BranchId == branchId)
                 .OrderBy(w => w.Code)
                 .Select(w => new { w.Id, w.Code, w.LocalizedName })
                 .ToListAsync();
 
-            ViewBag.Currencies = await _context.Currencies
-                .Where(c => c.IsActive)
-                .OrderBy(c => c.Code)
-                .Select(c => new { c.Id, c.Code, c.LocalizedName, c.ExchangeRate })
-                .ToListAsync();
+            ViewBag.Currencies = await GetCachedCurrenciesAsync();
 
             ViewBag.CashAccounts = await _context.GLAccounts
+                .AsNoTracking()
                 .Where(a => a.IsActive && !a.IsGroup &&
                             (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")) &&
                             (!a.BranchId.HasValue || a.BranchId == branchId))

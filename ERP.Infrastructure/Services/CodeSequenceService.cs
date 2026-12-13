@@ -41,7 +41,11 @@ namespace ERP.Infrastructure.Services
             { "PaymentVoucher",   "PV"   },
             { "ChequeDeposit",    "CHD"  },
             { "ChequeCollection", "CHC"  },
-            { "ChequeReturn",     "CHR"  }
+            { "ChequeReturn",     "CHR"  },
+            { "IncomingChequeReceipt", "ICR" },
+            { "OutgoingChequeIssue",   "OCI" },
+            { "OutgoingChequeClearance", "OCC" },
+            { "OutgoingChequeReturn",  "OCR" }
         };
 
         public CodeSequenceService(ErpDbContext context)

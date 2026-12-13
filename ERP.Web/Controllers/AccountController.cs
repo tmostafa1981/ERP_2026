@@ -193,11 +193,8 @@ namespace ERP.Web.Controllers
             // Reload fiscal years for re-render on failure
             async Task ReloadFiscalYears()
             {
-                var fy = await _context.FiscalYears
-                    .Where(f => !f.IsClosed && f.IsActive)
-                    .OrderByDescending(f => f.Year)
-                    .ToListAsync();
-                model.FiscalYears = fy.Select(f =>
+                var fy = await GetCachedActiveFiscalYearsAsync();
+                model.FiscalYears = fy.Where(f => !f.IsClosed).Select(f =>
                     new SelectListItem { Value = f.Id.ToString(), Text = f.LocalizedName });
             }
 
@@ -241,46 +238,64 @@ namespace ERP.Web.Controllers
                 return View(model);
             }
 
-            var isAdmin = await _userManager.IsInRoleAsync(user, "Admin") || await _userManager.IsInRoleAsync(user, "System Administrator");
+            // Single role query reused for admin check and permission claims
+            var userRoleNames = await _userManager.GetRolesAsync(user);
+            var isAdmin = userRoleNames.Contains("Admin") || userRoleNames.Contains("System Administrator");
 
-            // 2. Validate Company access (server-side via allowed branches)
-            bool hasCompanyAccess = isAdmin || user.HasAllBranches ||
-                await _context.UserBranches.AnyAsync(ub => ub.UserId == user.Id && ub.Branch!.CompanyId == model.CompanyId && ub.Branch.IsActive);
+            // Load cached master lookups (AsNoTracking, 2-min TTL)
+            var activeCompanies = await GetCachedActiveCompaniesAsync();
+            var activeBranches = await GetCachedActiveBranchesAsync();
+            var activeFiscalYears = await GetCachedActiveFiscalYearsAsync();
 
-            if (!hasCompanyAccess)
-            {
-                ModelState.AddModelError("", _localizer["AccessDeniedMessage"]);
-                await ReloadFiscalYears();
-                return View(model);
-            }
-
-            // 3. Validate Branch access (server-side) – branch must belong to the selected company & be assigned to user
-            var branchExists = await _context.Branches
-                .AnyAsync(b => b.Id == model.BranchId && b.CompanyId == model.CompanyId && b.IsActive);
-
-            if (!branchExists)
+            var company = activeCompanies.FirstOrDefault(c => c.Id == model.CompanyId);
+            var branch = activeBranches.FirstOrDefault(b => b.Id == model.BranchId && b.CompanyId == model.CompanyId);
+            if (branch == null || company == null)
             {
                 ModelState.AddModelError("", _localizer["NoBranchAccess"]);
                 await ReloadFiscalYears();
                 return View(model);
             }
 
-            bool hasBranchAccess = isAdmin || user.HasAllBranches ||
-                await _context.UserBranches.AnyAsync(ub =>
-                    ub.UserId == user.Id &&
-                    ub.BranchId == model.BranchId &&
-                    ub.Branch!.IsActive &&
-                    ub.Branch.CompanyId == model.CompanyId);
+            List<string> allowedCompanyIds;
+            List<string> allowedBranchIds;
 
-            if (!hasBranchAccess)
+            if (isAdmin || user.HasAllBranches)
             {
-                ModelState.AddModelError("", _localizer["NoBranchAccess"]);
-                await ReloadFiscalYears();
-                return View(model);
+                allowedCompanyIds = activeCompanies.Select(c => c.Id.ToString()).ToList();
+                allowedBranchIds = activeBranches.Where(b => b.CompanyId == model.CompanyId).Select(b => b.Id.ToString()).ToList();
+            }
+            else
+            {
+                // Single query for user's assigned branches; validate company & branch in memory
+                var userBranchIdSet = (await _context.UserBranches.AsNoTracking()
+                    .Where(ub => ub.UserId == user.Id)
+                    .Select(ub => ub.BranchId)
+                    .ToListAsync()).ToHashSet();
+
+                var userActiveBranches = activeBranches.Where(b => userBranchIdSet.Contains(b.Id)).ToList();
+
+                bool hasCompanyAccess = userActiveBranches.Any(b => b.CompanyId == model.CompanyId);
+                if (!hasCompanyAccess)
+                {
+                    ModelState.AddModelError("", _localizer["AccessDeniedMessage"]);
+                    await ReloadFiscalYears();
+                    return View(model);
+                }
+
+                bool hasBranchAccess = userActiveBranches.Any(b => b.Id == model.BranchId && b.CompanyId == model.CompanyId);
+                if (!hasBranchAccess)
+                {
+                    ModelState.AddModelError("", _localizer["NoBranchAccess"]);
+                    await ReloadFiscalYears();
+                    return View(model);
+                }
+
+                allowedCompanyIds = userActiveBranches.Select(b => b.CompanyId.ToString()).Distinct().ToList();
+                allowedBranchIds = userActiveBranches.Where(b => b.CompanyId == model.CompanyId).Select(b => b.Id.ToString()).ToList();
             }
 
-            // 4. Validate FiscalYear
-            var fiscalYear = await _context.FiscalYears.FindAsync(model.FiscalYearId);
+            // 4. Validate FiscalYear from cache
+            var fiscalYear = activeFiscalYears.FirstOrDefault(f => f.Id == model.FiscalYearId);
             if (fiscalYear == null || !fiscalYear.IsActive)
             {
                 ModelState.AddModelError("FiscalYearId", _localizer["SelectFiscalYear"]);
@@ -303,24 +318,13 @@ namespace ERP.Web.Controllers
                 return View(model);
             }
 
-            // 6. Build Claims & Load Granted Permissions
-            var company = await _context.Companies.FindAsync(model.CompanyId);
-            var branch = await _context.Branches.FindAsync(model.BranchId);
-
-            var allowedCompanyIds = (isAdmin || user.HasAllBranches)
-                ? await _context.Companies.Where(c => c.IsActive).Select(c => c.Id.ToString()).ToListAsync()
-                : await _context.UserBranches.Where(ub => ub.UserId == user.Id && ub.Branch!.IsActive).Select(ub => ub.Branch!.CompanyId.ToString()).Distinct().ToListAsync();
-
-            var allowedBranchIds = (isAdmin || user.HasAllBranches)
-                ? await _context.Branches.Where(b => b.IsActive && b.CompanyId == model.CompanyId).Select(b => b.Id.ToString()).ToListAsync()
-                : await _context.UserBranches.Where(ub => ub.UserId == user.Id && ub.Branch!.CompanyId == model.CompanyId && ub.Branch.IsActive).Select(ub => ub.BranchId.ToString()).ToListAsync();
-
+            // 6. Build Claims & Load Granted Permissions (cached per role set)
             var claims = new List<Claim>
             {
                 new Claim("EmployeeCode", user.EmployeeCode ?? user.UserName ?? ""),
-                new Claim("CompanyId", company!.Id.ToString()),
+                new Claim("CompanyId", company.Id.ToString()),
                 new Claim("CompanyName", company.LocalizedName),
-                new Claim("BranchId", branch!.Id.ToString()),
+                new Claim("BranchId", branch.Id.ToString()),
                 new Claim("BranchName", branch.LocalizedName),
                 new Claim("FiscalYearId", fiscalYear.Id.ToString()),
                 new Claim("FiscalYearName", fiscalYear.LocalizedName),
@@ -337,8 +341,8 @@ namespace ERP.Web.Controllers
                     claims.Add(new Claim("AllowedBranchId", bid));
             }
 
-            // Load role-permission claims
-            await AddRolePermissionClaimsAsync(user, claims);
+            // Load role-permission claims (reusing already-fetched roles)
+            await AddRolePermissionClaimsAsync(user, claims, userRoleNames);
 
             await _signInManager.SignInWithClaimsAsync(user, isPersistent: false, claims);
 
@@ -677,21 +681,71 @@ namespace ERP.Web.Controllers
             return RedirectToAction("Login", "Account");
         }
 
-        private async Task AddRolePermissionClaimsAsync(ApplicationUser user, List<Claim> claims)
+        private async Task<List<Company>> GetCachedActiveCompaniesAsync()
         {
-            var userRoleNames = await _userManager.GetRolesAsync(user);
+            return (await _cache.GetOrCreateAsync("auth_active_companies", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
+                return await _context.Companies.AsNoTracking()
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.Code)
+                    .ToListAsync();
+            })) ?? new List<Company>();
+        }
+
+        private async Task<List<Branch>> GetCachedActiveBranchesAsync()
+        {
+            return (await _cache.GetOrCreateAsync("auth_active_branches", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
+                return await _context.Branches.AsNoTracking()
+                    .Where(b => b.IsActive)
+                    .OrderBy(b => b.Code)
+                    .ToListAsync();
+            })) ?? new List<Branch>();
+        }
+
+        private async Task<List<FiscalYear>> GetCachedActiveFiscalYearsAsync()
+        {
+            return (await _cache.GetOrCreateAsync("auth_active_fiscal_years", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
+                return await _context.FiscalYears.AsNoTracking()
+                    .Where(f => f.IsActive)
+                    .OrderByDescending(f => f.Year)
+                    .ToListAsync();
+            })) ?? new List<FiscalYear>();
+        }
+
+        private async Task AddRolePermissionClaimsAsync(ApplicationUser user, List<Claim> claims, IList<string>? preloadedRoles = null)
+        {
+            var userRoleNames = preloadedRoles ?? await _userManager.GetRolesAsync(user);
             if (userRoleNames.Contains("Admin") || userRoleNames.Contains("System Administrator"))
             {
                 // Admin already has full implicit access to all permissions across all screens in CurrentUserContext
                 return;
             }
 
-            var userRoleIds = await _context.Roles.Where(r => r.IsActive && userRoleNames.Contains(r.Name!)).Select(r => r.Id).ToListAsync();
-            var grantedPermissionCodes = await _context.RolePermissions
-                .Where(rp => userRoleIds.Contains(rp.RoleId) && rp.IsGranted)
-                .Select(rp => rp.Permission!.Code)
-                .Distinct()
-                .ToListAsync();
+            if (userRoleNames.Count == 0)
+                return;
+
+            var sortedRoles = userRoleNames.OrderBy(r => r, StringComparer.Ordinal).ToArray();
+            string cacheKey = $"auth_role_perms_{string.Join("|", sortedRoles)}";
+
+            var grantedPermissionCodes = await _cache.GetOrCreateAsync(cacheKey, async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
+                var userRoleIds = await _context.Roles.AsNoTracking()
+                    .Where(r => r.IsActive && sortedRoles.Contains(r.Name!))
+                    .Select(r => r.Id)
+                    .ToListAsync();
+
+                return await _context.RolePermissions.AsNoTracking()
+                    .Where(rp => userRoleIds.Contains(rp.RoleId) && rp.IsGranted)
+                    .Select(rp => rp.Permission!.Code)
+                    .Distinct()
+                    .ToListAsync();
+            }) ?? new List<string>();
 
             foreach (var permCode in grantedPermissionCodes)
             {

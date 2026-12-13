@@ -8,69 +8,77 @@
 
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" />
 <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" />
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
 
-<div class="container-fluid py-3">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div>
-            <h4 class="mb-0 text-primary">
-                <i class="fa-solid fa-money-check-dollar me-2"></i> إدارة ومتابعة الشيكات (Cheques Management)
-            </h4>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0 small">
-                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
-                    <li class="breadcrumb-item">المقبوضات والمدفوعات</li>
-                    <li class="breadcrumb-item active">إدارة الشيكات</li>
-                </ol>
-            </nav>
-        </div>
-        <div class="d-flex gap-2">
-            @if (CurrentUserContext.HasPermission("Cash.Cheque.Deposit"))
-            {
-                <a asp-action="Deposit" class="btn btn-info text-white">
-                    <i class="fa-solid fa-building-columns me-1"></i> إيداع شيكات بالبنك
-                </a>
-            }
-            @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
-            {
-                <a asp-action="Collect" class="btn btn-success">
-                    <i class="fa-solid fa-hand-holding-dollar me-1"></i> تحصيل شيكات
-                </a>
-            }
-            @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
-            {
-                <a asp-controller="CashBankVouchers" asp-action="Create" asp-route-type="Receipt" class="btn btn-outline-primary">
-                    <i class="fa-solid fa-plus me-1"></i> سند قبض جديد
-                </a>
-            }
+<div class="md-workspace">
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-money-check-dollar text-info fs-5"></i>
+                    <h4 class="md-header-title">إدارة ومتابعة الشيكات (Cheques Management)</h4>
+                </div>
+                <div class="md-header-sub">متابعة حافظة الشيكات الواردة، الإيداع البنكي، التحصيل، والمرتجعات</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                @if (CurrentUserContext.HasPermission("Cash.Cheque.Receive"))
+                {
+                    <a asp-action="Receive" class="btn btn-steel btn-sm">
+                        <i class="fa-solid fa-file-circle-plus me-1"></i> استلام شيكات واردة
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Cash.Cheque.Deposit"))
+                {
+                    <a asp-action="Deposit" class="btn btn-outline-light btn-sm">
+                        <i class="fa-solid fa-building-columns me-1"></i> إيداع شيكات بالبنك
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
+                {
+                    <a asp-action="Collect" class="btn btn-outline-light btn-sm">
+                        <i class="fa-solid fa-hand-holding-dollar me-1"></i> تحصيل شيك مفرد
+                    </a>
+                    <a asp-action="BatchCollect" class="btn btn-success btn-sm">
+                        <i class="fa-solid fa-layer-group me-1"></i> تحصيل مجمع
+                    </a>
+                }
+                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
+                {
+                    <a asp-controller="CashBankVouchers" asp-action="Create" asp-route-type="Receipt" class="btn btn-outline-light btn-sm">
+                        <i class="fa-solid fa-plus me-1"></i> سند قبض جديد
+                    </a>
+                }
+            </div>
         </div>
     </div>
 
-    <!-- Filters Card -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-body py-2">
+    <!-- Filters Panel -->
+    <div class="md-panel mb-2">
+        <div class="md-panel-body">
             <div class="row g-2 align-items-end">
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">رقم الشيك</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">رقم الشيك</label>
                     <input type="text" id="filterChequeNumber" class="form-control form-control-sm" placeholder="رقم الشيك..." />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">العميل (كود/اسم)</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">العميل (كود/اسم)</label>
                     <div class="input-group input-group-sm">
                         <input type="text" id="filterCustomer" class="form-control" placeholder="اسم أو كود العميل..." />
-                        <button type="button" id="btnFilterCustomerLookup" class="btn btn-outline-primary" title="بحث متقدم">...</button>
+                        <button type="button" id="btnFilterCustomerLookup" class="btn btn-outline-primary" title="بحث متقدم" aria-label="بحث متقدم عن العميل">...</button>
                     </div>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">البنك المسحوب عليه</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">البنك المسحوب عليه</label>
                     <input type="hidden" id="filterBankId" value="" />
                     <div class="input-group input-group-sm">
                         <input type="text" id="filterBankText" class="form-control" placeholder="اختر البنك..." readonly />
-                        <button type="button" id="btnFilterBankLookup" class="btn btn-outline-primary" title="بحث متقدم">...</button>
-                        <button type="button" id="btnClearFilterBank" class="btn btn-outline-secondary" title="مسح">×</button>
+                        <button type="button" id="btnFilterBankLookup" class="btn btn-outline-primary" title="بحث متقدم" aria-label="بحث عن البنك">...</button>
+                        <button type="button" id="btnClearFilterBank" class="btn btn-outline-secondary" title="مسح" aria-label="مسح البنك">×</button>
                     </div>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">الحالة</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الحالة</label>
                     <select id="filterStatus" class="form-select form-select-sm">
                         <option value="">-- الكل --</option>
                         <option value="1">مستلم</option>
@@ -83,36 +91,36 @@
                     </select>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">البنك المودع به</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">البنك المودع به</label>
                     <input type="hidden" id="filterDepositBankAccountId" value="" />
                     <div class="input-group input-group-sm">
                         <input type="text" id="filterDepositBankAccountText" class="form-control" placeholder="اختر الحساب..." readonly />
-                        <button type="button" id="btnFilterDepAccLookup" class="btn btn-outline-primary" title="بحث متقدم">...</button>
-                        <button type="button" id="btnClearFilterDepAcc" class="btn btn-outline-secondary" title="مسح">×</button>
+                        <button type="button" id="btnFilterDepAccLookup" class="btn btn-outline-primary" title="بحث متقدم" aria-label="بحث عن الحساب البنكي">...</button>
+                        <button type="button" id="btnClearFilterDepAcc" class="btn btn-outline-secondary" title="مسح" aria-label="مسح الحساب البنكي">×</button>
                     </div>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">رقم سند القبض</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">رقم سند القبض</label>
                     <input type="text" id="filterVoucherNumber" class="form-control form-control-sm" placeholder="RV-..." />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">تاريخ الشيك من</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">تاريخ الشيك من</label>
                     <input type="date" id="filterChequeDateFrom" class="form-control form-control-sm" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">تاريخ الشيك إلى</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">تاريخ الشيك إلى</label>
                     <input type="date" id="filterChequeDateTo" class="form-control form-control-sm" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">الاستحقاق من</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الاستحقاق من</label>
                     <input type="date" id="filterDueDateFrom" class="form-control form-control-sm" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold mb-1">الاستحقاق إلى</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الاستحقاق إلى</label>
                     <input type="date" id="filterDueDateTo" class="form-control form-control-sm" />
                 </div>
                 <div class="col-md-4 d-flex gap-2">
-                    <button type="button" id="btnSearch" class="btn btn-primary btn-sm px-3">
+                    <button type="button" id="btnSearch" class="btn btn-steel btn-sm px-3">
                         <i class="fa-solid fa-magnifying-glass me-1"></i> بحث
                     </button>
                     <button type="button" id="btnReset" class="btn btn-outline-secondary btn-sm px-3">
@@ -124,11 +132,11 @@
     </div>
 
     <!-- Grid -->
-    <div class="card shadow-sm border-0">
-        <div class="card-body">
+    <div class="md-panel">
+        <div class="md-panel-body p-2">
             <div class="table-responsive">
-                <table id="chequesTable" class="table table-hover table-bordered align-middle w-100 small">
-                    <thead class="table-light">
+                <table id="chequesTable" class="table md-table w-100 mb-0">
+                    <thead>
                         <tr>
                             <th>رقم الشيك</th>
                             <th>العميل</th>
@@ -205,7 +213,7 @@
                     { data: 'bankName' },
                     { data: 'chequeDate' },
                     { data: 'dueDate' },
-                    { data: 'voucherNumber', render: (d, t, r) => `<a href="@Url.Action("Details", "CashBankVouchers")/${r.voucherHeaderId}" target="_blank">${d}</a>` },
+                    { data: 'voucherNumber', render: (d, t, r) => r.incomingChequeReceiptId ? `<a href="@Url.Action("ReceiptDetails", "Cheques")/${r.incomingChequeReceiptId}" target="_blank">${r.receiptNumber || d}</a>` : (r.voucherHeaderId ? `<a href="@Url.Action("Details", "CashBankVouchers")/${r.voucherHeaderId}" target="_blank">${d}</a>` : (d || '-')) },
                     { data: 'depositBankAccountName' },
                     { data: 'originalAmountForeign', render: (d, t, r) => `${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${r.currencyCode}` },
                     { data: 'collectedAmountForeign', render: d => `<span class="text-success fw-bold">${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>` },
@@ -216,11 +224,18 @@
                         data: 'id',
                         render: function (id, t, r) {
                             let btns = `<a href="@Url.Action("Details", "Cheques")/${id}" class="btn btn-sm btn-outline-primary me-1" title="تفاصيل"><i class="fa-solid fa-eye"></i></a>`;
-                            if (r.remainingAmountForeign > 0 && (r.status === 2 || r.status === 3 || r.status === 4)) {
+                            if (r.status === 1 || r.status === 2) {
+                                btns += `<a href="@Url.Action("Edit", "Cheques")/${id}" class="btn btn-sm btn-outline-warning me-1" title="تعديل"><i class="fa-solid fa-pen-to-square"></i></a>`;
+                                btns += `<a href="@Url.Action("Deposit", "Cheques")" class="btn btn-sm btn-outline-info me-1" title="إيداع"><i class="fa-solid fa-building-columns"></i></a>`;
+                            }
+                            if (r.remainingAmountForeign > 0 && (r.status === 1 || r.status === 2 || r.status === 3 || r.status === 4)) {
                                 btns += `<a href="@Url.Action("Collect", "Cheques")/${id}" class="btn btn-sm btn-outline-success me-1" title="تحصيل"><i class="fa-solid fa-hand-holding-dollar"></i></a>`;
                             }
                             if (r.status !== 7 && (r.collectedAmountForeign > 0 || r.status === 2 || r.status === 3)) {
-                                btns += `<a href="@Url.Action("Return", "Cheques")/${id}" class="btn btn-sm btn-outline-danger" title="مرتجع"><i class="fa-solid fa-rotate-left"></i></a>`;
+                                btns += `<a href="@Url.Action("Return", "Cheques")/${id}" class="btn btn-sm btn-outline-danger me-1" title="مرتجع"><i class="fa-solid fa-rotate-left"></i></a>`;
+                            }
+                            if (r.incomingChequeReceiptId) {
+                                btns += `<a href="@Url.Action("PrintReceipt", "Cheques")/${r.incomingChequeReceiptId}" target="_blank" class="btn btn-sm btn-outline-dark" title="طباعة إيصال الاستلام"><i class="fa-solid fa-print"></i></a>`;
                             }
                             return btns;
                         }

@@ -188,8 +188,6 @@ namespace ERP.Web.Controllers
                 var jvQuery = _context.JournalEntryHeaders
                     .IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Include(j => j.Branch)
-                    .Include(j => j.Lines)
                     .Where(j => j.Status == JournalEntryStatus.Posted);
 
                 if (selectedFyId.HasValue && selectedFyId.Value > 0)
@@ -198,21 +196,33 @@ namespace ERP.Web.Controllers
                 if (branchId.HasValue && branchId.Value > 0)
                     jvQuery = jvQuery.Where(j => j.BranchId == branchId.Value);
 
+                // Compute line sums in SQL instead of loading all JournalEntryLines into memory
                 var jvs = await jvQuery
-                    .OrderByDescending(j => j.EntryDate)
-                    .Take(1000)
+                    .Select(j => new
+                    {
+                        j.Id,
+                        j.EntryNumber,
+                        j.ReferenceNumber,
+                        j.EntryDate,
+                        j.SourceDocumentType,
+                        j.SourceDocumentId,
+                        j.TotalDebitLocal,
+                        j.TotalCreditLocal,
+                        BranchNameAr = j.Branch != null ? j.Branch.NameAr : "",
+                        BranchNameEn = j.Branch != null ? j.Branch.NameEn : "",
+                        LinesDebit = j.Lines.Sum(l => (decimal?)l.DebitLocal) ?? 0m,
+                        LinesCredit = j.Lines.Sum(l => (decimal?)l.CreditLocal) ?? 0m
+                    })
+                    .Where(x => Math.Abs(x.TotalDebitLocal - x.TotalCreditLocal) > 0.01m ||
+                                Math.Abs(x.LinesDebit - x.LinesCredit) > 0.01m ||
+                                Math.Abs(x.TotalDebitLocal - x.LinesDebit) > 0.01m)
+                    .OrderByDescending(x => x.EntryDate)
+                    .Take(500)
                     .ToListAsync();
 
+                bool isRtl = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
                 foreach (var j in jvs)
                 {
-                    decimal linesDebit = j.Lines.Sum(l => l.DebitLocal);
-                    decimal linesCredit = j.Lines.Sum(l => l.CreditLocal);
-                    bool unbalanced = Math.Abs(j.TotalDebitLocal - j.TotalCreditLocal) > 0.01m ||
-                                      Math.Abs(linesDebit - linesCredit) > 0.01m ||
-                                      Math.Abs(j.TotalDebitLocal - linesDebit) > 0.01m;
-
-                    if (!unbalanced) continue;
-
                     bool canRebuildDoc = (j.SourceDocumentType == SourceDocumentType.SalesInvoice || j.SourceDocumentType == SourceDocumentType.PurchaseInvoice)
                                          && j.SourceDocumentId.HasValue;
 
@@ -223,12 +233,12 @@ namespace ERP.Web.Controllers
                         DocumentNumber = j.ReferenceNumber ?? j.EntryNumber,
                         DocumentDate = j.EntryDate,
                         TypeName = j.SourceDocumentType.ToString(),
-                        BranchName = j.Branch?.LocalizedName ?? "",
-                        ExpectedAmountLocal = linesDebit,
+                        BranchName = isRtl ? (!string.IsNullOrWhiteSpace(j.BranchNameAr) ? j.BranchNameAr : j.BranchNameEn) : (!string.IsNullOrWhiteSpace(j.BranchNameEn) ? j.BranchNameEn : j.BranchNameAr),
+                        ExpectedAmountLocal = j.LinesDebit,
                         JournalEntryId = j.Id,
                         JournalEntryNumber = j.EntryNumber,
-                        JournalDebit = linesDebit,
-                        JournalCredit = linesCredit,
+                        JournalDebit = j.LinesDebit,
+                        JournalCredit = j.LinesCredit,
                         StatusLabel = "غير متزن",
                         HasIssue = true,
                         CanRebuild = canRebuildDoc
@@ -253,15 +263,28 @@ namespace ERP.Web.Controllers
 
             foreach (var docId in request.DocumentIds.Distinct())
             {
-                var res = await _docService.RebuildDocumentJournalEntryAsync(docId, userId, request.AllowClosedPeriod);
-                if (res.Success)
+                try
                 {
-                    successCount++;
+                    var res = await _docService.RebuildDocumentJournalEntryAsync(docId, userId, request.AllowClosedPeriod);
+                    if (res.Success)
+                    {
+                        successCount++;
+                    }
+                    else
+                    {
+                        failCount++;
+                        messages.Add(res.Message);
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
                     failCount++;
-                    messages.Add(res.Message);
+                    messages.Add($"المستند #{docId}: {ex.InnerException?.Message ?? ex.Message}");
+                }
+                finally
+                {
+                    // Prevent EF Core ChangeTracker accumulation (O(N^2) slowdown) across batch iterations
+                    _context.ChangeTracker.Clear();
                 }
             }
 
@@ -286,7 +309,8 @@ namespace ERP.Web.Controllers
                 success = successCount > 0,
                 message = $"تم تحديث/إنشاء القيود لعدد ({successCount}) مستند، وفشل ({failCount}) مستند.{detailMsg}",
                 successCount,
-                failCount
+                failCount,
+                errors = messages.Take(10).ToList()
             });
         }
     }

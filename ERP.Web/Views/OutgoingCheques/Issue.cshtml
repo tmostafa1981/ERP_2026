@@ -1,0 +1,359 @@
+@using System.Globalization
+@using ERP.Domain.Entities
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("إصدار شيكات للموردين", "Issue Outgoing Cheques");
+
+    var bankAccounts = ViewBag.BankAccounts as List<GLAccount> ?? new List<GLAccount>();
+    var currencies = ViewBag.Currencies as List<Currency> ?? new List<Currency>();
+    int baseCurrencyId = ViewBag.BaseCurrencyId ?? 1;
+    string branchName = ViewBag.CurrentBranchName as string ?? "";
+}
+
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace">
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-money-check-dollar text-info fs-5"></i>
+                    <h4 class="md-header-title">@T("إصدار شيكات للموردين (أوراق الدفع)", "Issue Outgoing Cheques (Notes Payable)")</h4>
+                </div>
+                <div class="md-header-sub">
+                    @T("حركة مستقلة لإصدار شيك أو عدة شيكات لمورد وترحيلها آلياً إلى حساب أوراق الدفع", "Standalone issuance of one or multiple vendor cheques posted to Notes Payable")
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-list me-1"></i>@T("إدارة الشيكات الصادرة", "Outgoing Cheques")
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="issueAlert" class="alert d-none mb-2" role="alert"></div>
+
+    <div class="md-panel mb-2">
+        <div class="md-panel-header">
+            <span><i class="fa-solid fa-file-invoice text-primary me-1"></i>@T("بيانات حركة الإصدار", "Issue Header")</span>
+        </div>
+        <div class="md-panel-body">
+            @Html.AntiForgeryToken()
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("الفرع", "Branch")</label>
+                    <input type="text" class="form-control form-control-sm bg-light" value="@branchName" readonly />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("تاريخ الإصدار", "Issue Date") <span class="text-danger">*</span></label>
+                    <input type="date" id="issueDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("المورد", "Vendor") <span class="text-danger">*</span></label>
+                    <div class="erp-lookup-picker"
+                         data-type="vendor"
+                         id="vendorPicker"
+                         data-input-name="vendorId"
+                         data-input-id="vendorId"
+                         data-placeholder="@T("ابحث بالكود أو الاسم أو الهاتف...", "Search by code, name, or phone...")">
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">
+                        @T("العملة", "Currency")
+                        <span id="vendorCurrencyBadge" class="badge bg-info text-dark d-none ms-1">@T("عملة المورد", "Vendor Currency")</span>
+                    </label>
+                    <select id="currencyId" class="form-select form-select-sm">
+                        @foreach (var cur in currencies)
+                        {
+                            <option value="@cur.Id" data-code="@cur.Code" data-base="@(cur.IsBaseCurrency ? "1" : "0")" selected="@(cur.Id == baseCurrencyId)">@cur.Code - @cur.NameAr</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("سعر الصرف", "Exchange Rate")</label>
+                    <input type="number" id="exchangeRate" class="form-control form-control-sm font-monospace" step="0.000001" min="0.000001" value="1" />
+                </div>
+                <div class="col-md-7">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("ملاحظات", "Notes")</label>
+                    <input type="text" id="issueNotes" class="form-control form-control-sm" placeholder="@T("ملاحظات الحركة...", "Issue notes...")" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="md-panel">
+        <div class="md-panel-header">
+            <span><i class="fa-solid fa-table text-primary me-1"></i>@T("الشيكات الصادرة", "Cheque Lines")</span>
+            <button type="button" id="addChequeRowBtn" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-plus me-1"></i>@T("إضافة شيك", "Add Cheque")
+            </button>
+        </div>
+        <div class="table-responsive">
+            <table class="table md-table table-bordered mb-0" id="chequesTable">
+                <thead class="text-center">
+                    <tr>
+                        <th style="width:40px;">#</th>
+                        <th style="min-width:130px;">@T("رقم الشيك", "Cheque No.") <span class="text-danger">*</span></th>
+                        <th style="min-width:210px;">@T("الحساب البنكي المسحوب عليه", "Bank Account") <span class="text-danger">*</span></th>
+                        <th style="min-width:150px;">@T("المستفيد", "Payee Name")</th>
+                        <th style="min-width:130px;">@T("تاريخ الشيك", "Cheque Date")</th>
+                        <th style="min-width:130px;">@T("تاريخ الاستحقاق", "Due Date") <span class="text-danger">*</span></th>
+                        <th style="min-width:120px;">@T("القيمة", "Amount") <span class="text-danger">*</span></th>
+                        <th style="min-width:140px;">@T("ملاحظات", "Notes")</th>
+                        <th style="width:50px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="chequesTbody"></tbody>
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <td colspan="6" class="text-end">@T("الإجمالي (عملة الحركة / محلي):", "Total (Txn / Local):")</td>
+                        <td class="text-end md-num font-monospace">
+                            <div id="totalAmountCell">0.00</div>
+                            <div class="small text-muted" id="totalAmountLocalCell">0.00 EGP</div>
+                        </td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <div class="md-panel-body border-top d-flex flex-wrap justify-content-between align-items-center gap-2" style="background: #f8fafc;">
+            <span class="text-muted small">@T("يتم الترحيل المحاسبي تلقائياً عند الحفظ من حساب المورد إلى أوراق الدفع", "Automatically posts from Vendor Account to Notes Payable on save")</span>
+            <button type="button" id="saveIssueBtn" class="btn btn-steel btn-sm px-4">
+                <i class="fa-solid fa-check me-1"></i>@T("حفظ وإصدار الشيكات", "Save & Issue Cheques")
+            </button>
+        </div>
+    </div>
+</div>
+
+<template id="bankAccOptionsTemplate">
+    <option value="">@T("-- اختر الحساب البنكي --", "-- Select Bank Account --")</option>
+    @foreach (var acc in bankAccounts)
+    {
+        <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
+    }
+</template>
+
+@section Scripts {
+    <script>
+        (function () {
+            const baseCurrencyId = @baseCurrencyId;
+            const bankAccOptionsHtml = document.getElementById('bankAccOptionsTemplate').innerHTML;
+            const tbody = document.getElementById('chequesTbody');
+            const currencySelect = document.getElementById('currencyId');
+            const rateInput = document.getElementById('exchangeRate');
+            const issueDateInput = document.getElementById('issueDate');
+            const alertBox = document.getElementById('issueAlert');
+            const defaultDue = '@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")';
+            const defaultChqDate = '@DateTime.Today.ToString("yyyy-MM-dd")';
+
+            function showAlert(message, type) {
+                alertBox.className = `alert alert-${type} mb-3`;
+                alertBox.textContent = message;
+                alertBox.classList.remove('d-none');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            function hideAlert() { alertBox.classList.add('d-none'); }
+
+            async function notify(title, message, icon) {
+                if (typeof Swal !== 'undefined') return Swal.fire(title, message, icon);
+                showAlert(message, icon === 'success' ? 'success' : (icon === 'warning' ? 'warning' : 'danger'));
+                if (icon !== 'success') alert(message);
+                return Promise.resolve();
+            }
+
+            async function fetchRateForCurrency(currencyId, date) {
+                if (!currencyId) return;
+                const opt = currencySelect.querySelector(`option[value="${currencyId}"]`);
+                if (opt && opt.dataset.base === '1') {
+                    rateInput.value = '1';
+                    rateInput.readOnly = true;
+                    recalcTotal();
+                    return;
+                }
+                rateInput.readOnly = false;
+                try {
+                    const docDate = date || issueDateInput.value || defaultChqDate;
+                    const resp = await fetch(`@Url.Action("GetRate", "CurrencyRates")?currencyId=${currencyId}&documentDate=${encodeURIComponent(docDate)}`);
+                    const res = await resp.json();
+                    if (res && res.success && res.rate > 0) {
+                        rateInput.value = Number(res.rate).toFixed(6).replace(/\.?0+$/, '');
+                    } else {
+                        showAlert(res?.message || '@T("لم يتم العثور على سعر صرف للعملة المحددة.", "Exchange rate not found.")', 'warning');
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+                recalcTotal();
+            }
+
+            function applyVendorCurrency(vendorCurrencyId) {
+                const badge = document.getElementById('vendorCurrencyBadge');
+                if (vendorCurrencyId && Number(vendorCurrencyId) > 0) {
+                    currencySelect.value = String(vendorCurrencyId);
+                    currencySelect.disabled = true;
+                    badge.classList.remove('d-none');
+                    fetchRateForCurrency(vendorCurrencyId, issueDateInput.value);
+                } else {
+                    currencySelect.disabled = false;
+                    badge.classList.add('d-none');
+                    fetchRateForCurrency(currencySelect.value, issueDateInput.value);
+                }
+            }
+
+            $(document).ready(function () {
+                $('#vendorPicker').on('erp-lookup:selected', function (e, item) {
+                    hideAlert();
+                    const itemId = item?.id ?? item?.Id;
+                    const extra = item?.extraData ?? item?.ExtraData ?? {};
+                    let curId = extra.currencyId ?? extra.CurrencyId ?? item?.currencyId ?? item?.CurrencyId;
+                    if (curId !== undefined && curId !== null) {
+                        applyVendorCurrency(curId);
+                    } else if (itemId && window.ErpLookup) {
+                        window.ErpLookup.getById('vendor', itemId).done(function (full) {
+                            const fullExtra = full?.extraData ?? full?.ExtraData ?? {};
+                            applyVendorCurrency(fullExtra.currencyId ?? fullExtra.CurrencyId ?? full?.currencyId ?? full?.CurrencyId ?? null);
+                        });
+                    }
+                });
+
+                $('#vendorPicker').on('erp-lookup:cleared', function () {
+                    currencySelect.disabled = false;
+                    document.getElementById('vendorCurrencyBadge').classList.add('d-none');
+                    currencySelect.value = String(baseCurrencyId);
+                    fetchRateForCurrency(baseCurrencyId, issueDateInput.value);
+                });
+            });
+
+            function addRow() {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="text-center row-num">${tbody.children.length + 1}</td>
+                    <td><input type="text" class="form-control form-control-sm chq-num" placeholder="CHQ-OUT-..." /></td>
+                    <td><select class="form-select form-select-sm chq-bank-acc">${bankAccOptionsHtml}</select></td>
+                    <td><input type="text" class="form-control form-control-sm chq-payee" placeholder="@T("اسم المستفيد", "Payee name")" /></td>
+                    <td><input type="date" class="form-control form-control-sm chq-date" value="${defaultChqDate}" /></td>
+                    <td><input type="date" class="form-control form-control-sm chq-due" value="${defaultDue}" /></td>
+                    <td><input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-end font-monospace chq-amt" value="0" /></td>
+                    <td><input type="text" class="form-control form-control-sm chq-notes" /></td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="@T("حذف", "Remove")">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+                recalcTotal();
+            }
+
+            function recalcTotal() {
+                let sum = 0;
+                tbody.querySelectorAll('.chq-amt').forEach(inp => { sum += parseFloat(inp.value) || 0; });
+                const rate = parseFloat(rateInput.value) || 1;
+                document.getElementById('totalAmountCell').textContent = sum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                document.getElementById('totalAmountLocalCell').textContent = `${(sum * rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`;
+            }
+
+            document.getElementById('addChequeRowBtn').addEventListener('click', addRow);
+            tbody.addEventListener('input', e => { if (e.target.classList.contains('chq-amt')) recalcTotal(); });
+            rateInput.addEventListener('input', recalcTotal);
+
+            tbody.addEventListener('click', function (e) {
+                const btn = e.target.closest('.remove-row-btn');
+                if (btn) {
+                    if (tbody.children.length <= 1) {
+                        notify('@T("تنبيه", "Warning")', '@T("يجب وجود سطر شيك واحد على الأقل.", "At least one cheque row is required.")', 'warning');
+                        return;
+                    }
+                    btn.closest('tr').remove();
+                    Array.from(tbody.children).forEach((tr, idx) => tr.querySelector('.row-num').textContent = idx + 1);
+                    recalcTotal();
+                }
+            });
+
+            currencySelect.addEventListener('change', function () { fetchRateForCurrency(this.value, issueDateInput.value); });
+            issueDateInput.addEventListener('change', function () { fetchRateForCurrency(currencySelect.value, this.value); });
+
+            document.getElementById('saveIssueBtn').addEventListener('click', async function () {
+                hideAlert();
+                const idInput = document.querySelector('#vendorPicker .erp-lookup-id');
+                const vendorId = parseInt(idInput ? idInput.value : '0') || 0;
+                if (vendorId <= 0) {
+                    await notify('@T("تنبيه", "Validation")', '@T("يرجى اختيار المورد.", "Please select a vendor.")', 'warning');
+                    return;
+                }
+
+                const cheques = [];
+                let errorMsg = '';
+                Array.from(tbody.children).forEach((tr, idx) => {
+                    const num = tr.querySelector('.chq-num').value.trim();
+                    const bankAccId = parseInt(tr.querySelector('.chq-bank-acc').value) || 0;
+                    const payee = tr.querySelector('.chq-payee').value.trim();
+                    const chqDate = tr.querySelector('.chq-date').value;
+                    const dueDate = tr.querySelector('.chq-due').value;
+                    const amt = parseFloat(tr.querySelector('.chq-amt').value) || 0;
+                    const notes = tr.querySelector('.chq-notes').value.trim();
+
+                    if (!num && !errorMsg) errorMsg = `@T("السطر", "Row") ${idx + 1}: @T("يرجى إدخال رقم الشيك.", "Cheque number is required.")`;
+                    if (bankAccId <= 0 && !errorMsg) errorMsg = `@T("السطر", "Row") ${idx + 1}: @T("يرجى اختيار الحساب البنكي.", "Bank account is required.")`;
+                    if (!dueDate && !errorMsg) errorMsg = `@T("السطر", "Row") ${idx + 1}: @T("يرجى تحديد تاريخ الاستحقاق.", "Due date is required.")`;
+                    if (amt <= 0 && !errorMsg) errorMsg = `@T("السطر", "Row") ${idx + 1}: @T("القيمة يجب أن تكون أكبر من صفر.", "Amount must be greater than zero.")`;
+
+                    cheques.push({
+                        chequeNumber: num,
+                        bankAccountId: bankAccId,
+                        payeeName: payee || null,
+                        chequeDate: chqDate || null,
+                        dueDate: dueDate,
+                        amountForeign: amt,
+                        notes: notes || null
+                    });
+                });
+
+                if (errorMsg) {
+                    await notify('@T("تنبيه", "Validation")', errorMsg, 'warning');
+                    return;
+                }
+
+                const payload = {
+                    issueDate: issueDateInput.value,
+                    vendorId: vendorId,
+                    currencyId: parseInt(currencySelect.value) || null,
+                    exchangeRate: parseFloat(rateInput.value) || 1,
+                    notes: document.getElementById('issueNotes').value.trim() || null,
+                    cheques: cheques
+                };
+
+                const btn = this;
+                btn.disabled = true;
+                try {
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+                    const resp = await fetch('@Url.Action("Issue", "OutgoingCheques")', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                        body: JSON.stringify(payload)
+                    });
+                    const res = await resp.json();
+                    if (res.success) {
+                        await notify('@T("تم الحفظ", "Saved")', res.message, 'success');
+                        window.location.href = '@Url.Action("IssueDetails", "OutgoingCheques")/' + res.operationId;
+                    } else {
+                        await notify('@T("خطأ", "Error")', res.message || '@T("فشل الحفظ", "Save failed")', 'error');
+                    }
+                } catch (err) {
+                    await notify('@T("خطأ", "Error")', err.message, 'error');
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            fetchRateForCurrency(currencySelect.value, issueDateInput.value);
+            addRow();
+        })();
+    </script>
+}

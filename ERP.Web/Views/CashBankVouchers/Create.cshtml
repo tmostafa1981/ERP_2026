@@ -52,7 +52,9 @@
                     </span>
                 </div>
                 <div class="cbv-header-sub">
-                    @T("إدخال سريع لقيود القبض والصرف النقدي والبنكي والشيكات مع الترحيل الفوري", "Fast entry for cash, bank transfer, and cheque vouchers with instant GL posting")
+                    @(isReceipt
+                        ? T("إدخال سريع لقيود القبض النقدي والتحويل والإيداع البنكي مع الترحيل الفوري", "Fast entry for cash, bank transfer, and bank deposit receipts with instant GL posting")
+                        : T("إدخال سريع لقيود الصرف النقدي والبنكي والشيكات مع الترحيل الفوري", "Fast entry for cash, bank transfer, and cheque vouchers with instant GL posting"))
                 </div>
             </div>
 
@@ -377,13 +379,12 @@
                             <!-- Payment Method Dropdown (5th column preserved) -->
                             <td>
                                 <select class="form-select grid-input-sm fw-bold"
-                                        :class="line.paymentMethod === 2 ? 'border-warning bg-warning-subtle text-dark' : ''"
                                         v-model.number="line.paymentMethod"
                                         @@change="onPaymentMethodChange(line)">
                                     <option :value="1" :disabled="!isMethodAllowed(1, 'create')">@T("💵 نقداً", "💵 Cash")</option>
-                                    <option :value="2" :disabled="!isMethodAllowed(2, 'create')">@T("📝 شيك", "📝 Cheque")</option>
                                     <option :value="3" :disabled="!isMethodAllowed(3, 'create')">@T("🏦 تحويل بنكي", "🏦 Bank Transfer")</option>
-                                    <option :value="4" :disabled="!isMethodAllowed(4, 'create')">@T("🔄 أخرى", "🔄 Other")</option>
+                                    <option :value="5" :disabled="!isMethodAllowed(5, 'create')">@T("🏧 إيداع بنكي", "🏧 Bank Deposit")</option>
+                                    <option v-if="!isReceipt" :value="4" :disabled="!isMethodAllowed(4, 'create')">@T("🔄 أخرى", "🔄 Other")</option>
                                 </select>
                             </td>
 
@@ -465,7 +466,7 @@
                         </tr>
 
                         <!-- Line Cheque Details Sub-Row -->
-                        <tr v-if="line.paymentMethod === 2" class="cbv-cheque-row" :key="'chq_' + line.id">
+                        <tr v-if="!isReceipt && line.paymentMethod === 2" class="cbv-cheque-row" :key="'chq_' + line.id">
                             <td :colspan="features.enableCostCenter ? 10 : 9">
                                 <div class="row g-2 align-items-center">
                                     <div class="col-auto">
@@ -630,7 +631,7 @@
                 function isMethodAllowed(methodNum, action = 'create') {
                     if (!pmPerms || Object.keys(pmPerms).length === 0) return true;
 
-                    const map = { 1: 'Cash', 2: 'Cheque', 3: 'BankTransfer', 4: 'Other' };
+                    const map = { 1: 'Cash', 2: 'Cheque', 3: 'BankTransfer', 4: 'Other', 5: 'BankDeposit' };
                     const key = map[methodNum];
                     const keyLower = key ? (key.charAt(0).toLowerCase() + key.slice(1)) : '';
 
@@ -652,7 +653,8 @@
                 }
 
                 function getFirstAllowedMethod() {
-                    for (let m = 1; m <= 4; m++) {
+                    const candidates = isReceipt.value ? [1, 3, 5] : [1, 3, 5, 4];
+                    for (const m of candidates) {
                         if (isMethodAllowed(m, 'create')) return m;
                     }
                     return 1;
@@ -771,6 +773,9 @@
                             const mappedRows = parsedRows.map(r => {
                                 const line = createDefaultLine();
                                 line.paymentMethod = r.paymentMethod || getFirstAllowedMethod();
+                                if (line.paymentMethod === 2 || (isReceipt.value && ![1, 3, 5].includes(line.paymentMethod))) {
+                                    line.paymentMethod = getFirstAllowedMethod();
+                                }
                                 line.amountForeign = r.amountForeign || 0;
                                 line.amountLocal = Math.round((line.amountForeign * (header.exchangeRate || 1)) * 10000) / 10000;
                                 line.description = r.description || '';

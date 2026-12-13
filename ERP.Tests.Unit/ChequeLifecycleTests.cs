@@ -19,6 +19,7 @@ namespace ERP.Tests.Unit
     {
         private readonly ErpDbContext _db;
         private readonly Mock<ICurrentUserContext> _userMock;
+        private readonly Mock<ICurrentUserService> _dbUserMock;
         private readonly Mock<IAuditService> _auditMock;
         private readonly Mock<ICodeSequenceService> _codeSeqMock;
         private readonly IFiscalPeriodService _fiscalPeriodService;
@@ -53,11 +54,11 @@ namespace ERP.Tests.Unit
             _userMock.Setup(u => u.BranchId).Returns(1);
             _userMock.Setup(u => u.HasAllBranches).Returns(false);
 
-            var dbUserMock = new Mock<ICurrentUserService>();
-            dbUserMock.Setup(u => u.BranchId).Returns(1);
-            dbUserMock.Setup(u => u.IsSuperAdmin).Returns(false);
+            _dbUserMock = new Mock<ICurrentUserService>();
+            _dbUserMock.Setup(u => u.BranchId).Returns(1);
+            _dbUserMock.Setup(u => u.IsSuperAdmin).Returns(false);
 
-            _db = new ErpDbContext(options, dbUserMock.Object);
+            _db = new ErpDbContext(options, _dbUserMock.Object);
             _auditMock = new Mock<IAuditService>();
             _codeSeqMock = new Mock<ICodeSequenceService>();
             _codeSeqMock.Setup(c => c.GetNextCodeAsync(It.IsAny<string>(), It.IsAny<int?>()))
@@ -89,6 +90,7 @@ namespace ERP.Tests.Unit
             _db.FiscalPeriods.AddRange(_periodOpen, _periodClosed);
             _db.Currencies.Add(_egp);
             _db.GLAccounts.AddRange(_portfolioAcc, _underCollectionAcc, _bankAcc, _cashboxAcc, _custControlAcc);
+            _db.CustomerCategories.Add(new CustomerCategory { Id = 1, BranchId = 1, Code = "CAT-01", NameAr = "عام", NameEn = "General", ControlAccountId = _custControlAcc.Id, IsActive = true });
             _db.Customers.Add(_customer);
             _db.SystemSettings.AddRange(
                 new SystemSetting { SettingKey = "Cheques.PortfolioAccountCode", SettingValue = "11010301" },
@@ -207,6 +209,12 @@ namespace ERP.Tests.Unit
         public async Task PartialCollection_MultiplePaymentsOnBankAndCashbox_ShouldTrackRemainingAndCreateThreeJVs()
         {
             var cheque = SeedCheque(100000m);
+            await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 11),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { cheque.Id }
+            });
 
             var c1 = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
             {
@@ -279,7 +287,21 @@ namespace ERP.Tests.Unit
             });
             Assert.False(overRes.Success);
 
-            var fullRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            // Cancel a second cheque and verify cancelled status cannot be collected
+            var cancelledCheque = SeedCheque(15000m);
+            await _chequeService.CancelChequeAsync(cancelledCheque.Id, "إلغاء اختباري");
+            var cancelledRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = cancelledCheque.Id,
+                CollectionDate = new DateTime(2026, 11, 15),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = _bankAcc.Id,
+                AmountForeign = 15000m
+            });
+            Assert.False(cancelledRes.Success);
+
+            // Direct collection from InPortfolio (without prior deposit) should credit Portfolio (_portfolioAcc)
+            var directColRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
             {
                 ChequeId = cheque.Id,
                 CollectionDate = new DateTime(2026, 11, 15),
@@ -287,7 +309,7 @@ namespace ERP.Tests.Unit
                 TargetAccountId = _bankAcc.Id,
                 AmountForeign = 50000m
             });
-            Assert.True(fullRes.Success);
+            Assert.True(directColRes.Success, directColRes.Message);
 
             var secondRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
             {
@@ -304,6 +326,12 @@ namespace ERP.Tests.Unit
         public async Task ReturnCheque_AfterPartialCollection_ShouldReverseAndReopenBalance()
         {
             var cheque = SeedCheque(100000m);
+            await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 11),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { cheque.Id }
+            });
             var col = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
             {
                 ChequeId = cheque.Id,
@@ -339,7 +367,7 @@ namespace ERP.Tests.Unit
             Assert.True(ret.Success, ret.Message);
 
             var details = await _chequeService.GetChequeDetailsAsync(cheque.Id);
-            Assert.Equal(ChequeStatus.Returned, details!.Status);
+            Assert.Equal(ChequeStatus.Deposited, details!.Status);
             Assert.Equal(40000m, details.ReturnedAmountForeign);
             Assert.Equal(100000m, details.RemainingAmountForeign);
         }
@@ -362,7 +390,11 @@ namespace ERP.Tests.Unit
         [Fact]
         public async Task BranchIsolation_ShouldPreventOperatingOnOtherBranchCheque()
         {
+            _dbUserMock.Setup(u => u.IsSuperAdmin).Returns(true);
             var chequeBranch2 = SeedCheque(30000m, branchId: 2);
+            _dbUserMock.Setup(u => u.IsSuperAdmin).Returns(false);
+            Assert.Equal(2, chequeBranch2.BranchId);
+
             var res = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
             {
                 ChequeId = chequeBranch2.Id,
@@ -372,6 +404,314 @@ namespace ERP.Tests.Unit
                 AmountForeign = 30000m
             });
             Assert.False(res.Success);
+        }
+
+        [Fact]
+        public async Task ReceiveIncomingCheques_MultiCheque_ShouldCreateReceiptAndPostToPortfolioWithoutVoucher()
+        {
+            var res = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                CurrencyId = _egp.Id,
+                ExchangeRate = 1m,
+                Notes = "استلام شيكين",
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "INC-1001", BankName = "البنك الأهلي", BankBranchName = "المعادي", DueDate = new DateTime(2026, 12, 1), AmountForeign = 25000m },
+                    new() { ChequeNumber = "INC-1002", BankName = "بنك مصر", DueDate = new DateTime(2026, 12, 15), AmountForeign = 15000m }
+                }
+            });
+
+            Assert.True(res.Success, res.Message);
+            Assert.NotNull(res.OperationId);
+            Assert.NotNull(res.JournalEntryHeaderId);
+
+            var details = await _chequeService.GetIncomingReceiptDetailsAsync(res.OperationId!.Value);
+            Assert.NotNull(details);
+            Assert.Equal(2, details!.Cheques.Count);
+            Assert.Equal(40000m, details.TotalAmountForeign);
+            Assert.All(details.Cheques, c =>
+            {
+                Assert.Null(c.VoucherHeaderId);
+                Assert.Equal(ChequeStatus.Received, c.Status);
+            });
+
+            var jv = await _db.JournalEntryHeaders.Include(j => j.Lines).FirstOrDefaultAsync(j => j.Id == res.JournalEntryHeaderId);
+            Assert.NotNull(jv);
+            Assert.Equal(SourceDocumentType.IncomingChequeReceipt, jv!.SourceDocumentType);
+            Assert.Equal(40000m, jv.TotalDebitLocal);
+            Assert.Equal(40000m, jv.TotalCreditLocal);
+            Assert.Contains(jv.Lines, l => l.AccountId == _portfolioAcc.Id && l.DebitLocal == 40000m);
+            Assert.Contains(jv.Lines, l => l.AccountId == _custControlAcc.Id && l.CreditLocal == 40000m && l.SubLedgerType == SubLedgerType.Customer && l.SubLedgerId == _customer.Id);
+
+            var dupRes = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 11),
+                CustomerId = _customer.Id,
+                CurrencyId = _egp.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "INC-1001", BankName = "البنك الأهلي", DueDate = new DateTime(2026, 12, 1), AmountForeign = 1000m }
+                }
+            });
+            Assert.False(dupRes.Success);
+        }
+
+        [Fact]
+        public async Task ReceiveIncomingCheques_OtherBranchCustomer_ShouldBeRejected()
+        {
+            _dbUserMock.Setup(u => u.IsSuperAdmin).Returns(true);
+            var otherCust = new Customer { Id = 99, BranchId = 2, Code = "CUS-BR2", NameAr = "عميل فرع 2", NameEn = "Br2 Cust", CustomerCategoryId = 1, IsActive = true };
+            _db.Customers.Add(otherCust);
+            await _db.SaveChangesAsync();
+            _dbUserMock.Setup(u => u.IsSuperAdmin).Returns(false);
+
+            var res = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = otherCust.Id,
+                CurrencyId = _egp.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "INC-BR2-01", BankName = "CIB", DueDate = new DateTime(2026, 12, 1), AmountForeign = 5000m }
+                }
+            });
+
+            Assert.False(res.Success);
+        }
+
+        [Fact]
+        public async Task ReturnCheque_FullCollectionReturnWithReopen_ShouldRestoreDepositedStatus()
+        {
+            var cheque = SeedCheque(100000m);
+            await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 11),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { cheque.Id }
+            });
+
+            var colRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = cheque.Id,
+                CollectionDate = new DateTime(2026, 11, 12),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = _bankAcc.Id,
+                AmountForeign = 40000m
+            });
+            Assert.True(colRes.Success);
+
+            var retRes = await _chequeService.ReturnChequeAsync(new CreateChequeReturnDto
+            {
+                ChequeId = cheque.Id,
+                ChequeCollectionId = colRes.OperationId,
+                ReturnDate = new DateTime(2026, 11, 15),
+                ReturnReason = "عدم كفاية الرصيد",
+                AmountForeign = 40000m,
+                ReopenChequeBalance = true
+            });
+            Assert.True(retRes.Success, retRes.Message);
+
+            var details = await _chequeService.GetChequeDetailsAsync(cheque.Id);
+            Assert.Equal(ChequeStatus.Deposited, details!.Status);
+            Assert.Equal(100000m, details.RemainingAmountForeign);
+        }
+
+        [Fact]
+        public async Task ReturnCheque_UncollectedDepositedCheque_ShouldReverseDepositAndRejectOverReturn()
+        {
+            var cheque = SeedCheque(60000m);
+            await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 11),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { cheque.Id }
+            });
+
+            var overRet = await _chequeService.ReturnChequeAsync(new CreateChequeReturnDto
+            {
+                ChequeId = cheque.Id,
+                ReturnDate = new DateTime(2026, 11, 15),
+                ReturnReason = "توقيع غير مطابق",
+                AmountForeign = 70000m
+            });
+            Assert.False(overRet.Success);
+
+            var retRes = await _chequeService.ReturnChequeAsync(new CreateChequeReturnDto
+            {
+                ChequeId = cheque.Id,
+                ReturnDate = new DateTime(2026, 11, 15),
+                ReturnReason = "توقيع غير مطابق",
+                AmountForeign = 60000m,
+                ReopenChequeBalance = false
+            });
+            Assert.True(retRes.Success, retRes.Message);
+
+            var details = await _chequeService.GetChequeDetailsAsync(cheque.Id);
+            Assert.Equal(ChequeStatus.Returned, details!.Status);
+            Assert.Equal(0m, details.RemainingAmountForeign);
+            Assert.Equal(60000m, details.ReturnedAmountForeign);
+        }
+
+        [Fact]
+        public async Task CollectCheque_BlockedAccountPermission_ShouldBeRejectedServerSide()
+        {
+            var cheque = SeedCheque(30000m);
+            await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 11),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { cheque.Id }
+            });
+
+            _db.AccountPermissions.Add(new AccountPermission
+            {
+                UserId = "USR-TEST",
+                AccountId = _cashboxAcc.Id,
+                CanView = true,
+                CanPost = false
+            });
+            await _db.SaveChangesAsync();
+
+            var colRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = cheque.Id,
+                CollectionDate = new DateTime(2026, 11, 12),
+                CollectionMethod = ChequeCollectionMethod.Cashbox,
+                TargetAccountId = _cashboxAcc.Id,
+                AmountForeign = 10000m
+            });
+            Assert.False(colRes.Success);
+        }
+
+        [Fact]
+        public async Task BatchCollectCheques_ShouldCollectMultipleChequesWithIndependentJVs()
+        {
+            var chq1 = SeedCheque(25000m);
+            var chq2 = SeedCheque(35000m);
+
+            await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 11),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { chq1.Id }
+            });
+
+            var batchRes = await _chequeService.BatchCollectChequesAsync(new BatchCollectChequesDto
+            {
+                CollectionDate = new DateTime(2026, 11, 15),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = _bankAcc.Id,
+                Notes = "تحصيل مجمع اختباري",
+                Items = new List<BatchCollectChequeLineDto>
+                {
+                    new() { ChequeId = chq1.Id, AmountForeign = 25000m },
+                    new() { ChequeId = chq2.Id, AmountForeign = 15000m }
+                }
+            });
+
+            Assert.True(batchRes.Success, batchRes.Message);
+            Assert.Equal(2, batchRes.CollectedCount);
+            Assert.Equal(40000m, batchRes.TotalCollectedForeign);
+            Assert.Equal(2, batchRes.JournalEntryIds.Count);
+            Assert.Equal(2, batchRes.JournalEntryIds.Distinct().Count());
+
+            var d1 = await _chequeService.GetChequeDetailsAsync(chq1.Id);
+            var d2 = await _chequeService.GetChequeDetailsAsync(chq2.Id);
+            Assert.Equal(ChequeStatus.FullyCollected, d1!.Status);
+            Assert.Equal(0m, d1.RemainingAmountForeign);
+            Assert.Equal(ChequeStatus.PartiallyCollected, d2!.Status);
+            Assert.Equal(20000m, d2.RemainingAmountForeign);
+        }
+
+        [Fact]
+        public async Task EditIncomingCheque_ShouldUpdateChequeAndSyncReceiptJV_AndRejectAfterDeposit()
+        {
+            var recRes = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                CurrencyId = _egp.Id,
+                Notes = "استلام للتعديل",
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new()
+                    {
+                        ChequeNumber = "EDIT-IN-001",
+                        DueDate = new DateTime(2026, 12, 1),
+                        BankName = "بنك مصر",
+                        DrawerName = "الساحب الأصلي",
+                        AmountForeign = 10000m
+                    }
+                }
+            });
+            Assert.True(recRes.Success, recRes.Message);
+
+            var altRecAcc = new GLAccount
+            {
+                Code = "11010399",
+                NameAr = "أوراق قبض بديل",
+                NameEn = "Alt Notes Receivable",
+                AccountCategory = AccountCategory.Assets,
+                AccountNature = AccountNature.Debit,
+                IsActive = true,
+                IsGroup = false,
+                CurrencyId = _egp.Id
+            };
+            _db.GLAccounts.Add(altRecAcc);
+            await _db.SaveChangesAsync();
+
+            var cheque = await _db.Cheques.FirstAsync(c => c.ChequeNumber == "EDIT-IN-001");
+            var editRes = await _chequeService.EditChequeAsync(new EditChequeDto
+            {
+                ChequeId = cheque.Id,
+                ChequeNumber = "EDIT-IN-001-MOD",
+                ChequeDate = new DateTime(2026, 11, 9),
+                DueDate = new DateTime(2026, 12, 15),
+                BankName = "البنك التجاري الدولي",
+                DrawerName = "الساحب المعدل",
+                ReceivedAccountId = altRecAcc.Id,
+                OriginalAmountForeign = 12500m,
+                Notes = "تم التعديل"
+            });
+            Assert.True(editRes.Success, editRes.Message);
+
+            var updated = await _db.Cheques.AsNoTracking().FirstAsync(c => c.Id == cheque.Id);
+            Assert.Equal("EDIT-IN-001-MOD", updated.ChequeNumber);
+            Assert.Equal(12500m, updated.OriginalAmountForeign);
+            Assert.Equal(12500m, updated.RemainingAmountForeign);
+            Assert.Equal("الساحب المعدل", updated.DrawerName);
+            Assert.Equal(altRecAcc.Id, updated.ReceivedAccountId);
+
+            var receipt = await _db.IncomingChequeReceipts.AsNoTracking().FirstAsync(r => r.Id == updated.IncomingChequeReceiptId!.Value);
+            Assert.Equal(12500m, receipt.TotalAmountLocal);
+            Assert.Equal(altRecAcc.Id, receipt.ReceivedAccountId);
+            var jv = await _db.JournalEntryHeaders.Include(j => j.Lines).AsNoTracking().FirstAsync(j => j.Id == receipt.JournalEntryHeaderId!.Value);
+            Assert.Equal(12500m, jv.TotalDebitLocal);
+            Assert.Contains(jv.Lines, l => l.DebitLocal == 12500m && l.AccountId == altRecAcc.Id);
+            Assert.Contains(jv.Lines, l => l.CreditLocal == 12500m);
+
+            // Collect cheque, then edit must be rejected
+            var colRes = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = cheque.Id,
+                CollectionDate = new DateTime(2026, 11, 12),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = _bankAcc.Id,
+                AmountForeign = 5000m
+            });
+            Assert.True(colRes.Success, colRes.Message);
+
+            var postColEdit = await _chequeService.EditChequeAsync(new EditChequeDto
+            {
+                ChequeId = cheque.Id,
+                ChequeNumber = "EDIT-FAIL",
+                DueDate = new DateTime(2026, 12, 20),
+                BankName = "بنك مصر",
+                OriginalAmountForeign = 13000m
+            });
+            Assert.False(postColEdit.Success);
         }
 
         public void Dispose()

@@ -22,7 +22,9 @@ namespace ERP.Domain.Entities
         public decimal TotalAmountForeign { get; set; }
         public decimal TotalAmountLocal { get; set; }
 
+        public string? DepositSlipNumber { get; set; }
         public string? Notes { get; set; }
+        public string? AttachmentPath { get; set; }
         public int? JournalEntryHeaderId { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -263,6 +263,7 @@ namespace ERP.Infrastructure.Services
                 VoucherPaymentMethod.Cash => "نقداً (Cash)",
                 VoucherPaymentMethod.Cheque => "شيك (Cheque)",
                 VoucherPaymentMethod.BankTransfer => "تحويل بنكي (Bank Transfer)",
+                VoucherPaymentMethod.BankDeposit => "إيداع بنكي (Bank Deposit)",
                 VoucherPaymentMethod.Other => "أخرى (Other)",
                 _ => method.ToString()
             };

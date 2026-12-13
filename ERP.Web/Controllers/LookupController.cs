@@ -59,9 +59,11 @@ namespace ERP.Web.Controllers
                     (c.Mobile != null && c.Mobile.Contains(q)));
             }
 
+            bool isRtl = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
             int total = await query.CountAsync();
             var items = await query
                 .Include(c => c.Currency)
+                .Include(c => c.TaxRate)
                 .Include(c => c.FinancialAccount)
                 .Include(c => c.CustomerCategory)
                     .ThenInclude(cc => cc!.ControlAccount)
@@ -75,9 +77,12 @@ namespace ERP.Web.Controllers
                     code = c.Code,
                     name = c.NameAr,
                     nameEn = c.NameEn,
+                    localizedName = isRtl ? c.NameAr : (!string.IsNullOrEmpty(c.NameEn) ? c.NameEn : c.NameAr),
                     currencyId = c.CurrencyId,
                     currencyCode = c.Currency != null ? c.Currency.Code : null,
                     currencyName = c.Currency != null ? c.Currency.NameAr : null,
+                    taxRateId = c.TaxRateId,
+                    taxRate = c.TaxRate != null ? c.TaxRate.Rate : 0m,
                     phone = c.Phone ?? c.Mobile,
                     taxNumber = c.TaxNumber,
                     controlAccountId = c.FinancialAccountId ?? (c.CustomerCategory != null ? c.CustomerCategory.ControlAccountId : null),
@@ -117,9 +122,11 @@ namespace ERP.Web.Controllers
                     (v.Mobile != null && v.Mobile.Contains(q)));
             }
 
+            bool isRtl = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
             int total = await query.CountAsync();
             var items = await query
                 .Include(v => v.Currency)
+                .Include(v => v.TaxRate)
                 .Include(v => v.FinancialAccount)
                 .Include(v => v.VendorCategory)
                     .ThenInclude(vc => vc!.ControlAccount)
@@ -133,9 +140,12 @@ namespace ERP.Web.Controllers
                     code = v.Code,
                     name = v.NameAr,
                     nameEn = v.NameEn,
+                    localizedName = isRtl ? v.NameAr : (!string.IsNullOrEmpty(v.NameEn) ? v.NameEn : v.NameAr),
                     currencyId = v.CurrencyId,
                     currencyCode = v.Currency != null ? v.Currency.Code : null,
                     currencyName = v.Currency != null ? v.Currency.NameAr : null,
+                    taxRateId = v.TaxRateId,
+                    taxRate = v.TaxRate != null ? v.TaxRate.Rate : 0m,
                     phone = v.Phone ?? v.Mobile,
                     taxNumber = v.TaxNumber,
                     controlAccountId = v.FinancialAccountId ?? (v.VendorCategory != null ? v.VendorCategory.ControlAccountId : null),

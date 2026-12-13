@@ -1,87 +1,32 @@
+@model ERP.Web.Models.DashboardViewModel
 @using System.Globalization
-@using Microsoft.EntityFrameworkCore
 @using Microsoft.Extensions.Localization
 @using ERP.Domain.Enums
 @inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
 @inject ERP.Application.Interfaces.ISystemFormatService SystemFormat
-@inject ERP.Infrastructure.Data.ErpDbContext DbContext
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
 
 @{
     ViewData["Title"] = Localizer["Dashboard"];
     var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
     string T(string ar, string en) => isRtl ? ar : en;
+    var vm = Model ?? new ERP.Web.Models.DashboardViewModel();
 }
 
 <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
 
 @if (CurrentUserContext.IsAuthenticated)
 {
-    int branchId = CurrentUserContext.BranchId;
-    int fyId = CurrentUserContext.FiscalYearId;
-
-    var salesDocsQuery = DbContext.DocumentHeaders.AsNoTracking()
-        .Where(d => d.BranchId == branchId && d.FiscalYearId == fyId &&
-                    d.Status == DocumentStatus.Posted &&
-                    d.TransactionType != null &&
-                    d.TransactionType.Module == TransactionModule.Sales &&
-                    d.TransactionType.BaseNature == DocumentBaseNature.Invoice);
-
-    var purchaseDocsQuery = DbContext.DocumentHeaders.AsNoTracking()
-        .Where(d => d.BranchId == branchId && d.FiscalYearId == fyId &&
-                    d.Status == DocumentStatus.Posted &&
-                    d.TransactionType != null &&
-                    d.TransactionType.Module == TransactionModule.Purchase &&
-                    d.TransactionType.BaseNature == DocumentBaseNature.Invoice);
-
-    var vouchersQuery = DbContext.VoucherHeaders.AsNoTracking()
-        .Where(v => v.BranchId == branchId && v.FiscalYearId == fyId && v.Status == VoucherStatus.Posted);
-
-    int salesCount = await salesDocsQuery.CountAsync();
-    decimal salesTotal = await salesDocsQuery.SumAsync(d => (decimal?)d.TotalAmountNet) ?? 0m;
-
-    int purchaseCount = await purchaseDocsQuery.CountAsync();
-    decimal purchaseTotal = await purchaseDocsQuery.SumAsync(d => (decimal?)d.TotalAmountNet) ?? 0m;
-
-    int vouchersCount = await vouchersQuery.CountAsync();
-    decimal vouchersTotal = await vouchersQuery.SumAsync(v => (decimal?)v.TotalAmountLocal) ?? 0m;
-
-    int activeItemsCount = await DbContext.Items.AsNoTracking().CountAsync(i => i.IsActive);
-    int shipmentsCount = await DbContext.ImportShipments.AsNoTracking().CountAsync(s => s.BranchId == branchId);
-
-    var recentDocs = await DbContext.DocumentHeaders.AsNoTracking()
-        .Include(d => d.TransactionType)
-        .Where(d => d.BranchId == branchId && d.FiscalYearId == fyId)
-        .OrderByDescending(d => d.DocumentDate)
-        .ThenByDescending(d => d.Id)
-        .Take(6)
-        .Select(d => new
-        {
-            d.Id,
-            d.DocumentNumber,
-            d.DocumentDate,
-            d.TotalAmountNet,
-            d.Status,
-            Module = d.TransactionType != null ? (int)d.TransactionType.Module : 1,
-            TypeName = d.TransactionType != null ? (isRtl ? d.TransactionType.NameAr : (d.TransactionType.NameEn ?? d.TransactionType.NameAr)) : "-"
-        })
-        .ToListAsync();
-
-    var recentVouchers = await DbContext.VoucherHeaders.AsNoTracking()
-        .Where(v => v.BranchId == branchId && v.FiscalYearId == fyId)
-        .OrderByDescending(v => v.VoucherDate)
-        .ThenByDescending(v => v.Id)
-        .Take(6)
-        .Select(v => new
-        {
-            v.Id,
-            v.VoucherNumber,
-            v.VoucherDate,
-            v.VoucherType,
-            v.TotalAmountLocal,
-            v.Status
-        })
-        .ToListAsync();
+    int salesCount = vm.SalesCount;
+    decimal salesTotal = vm.SalesTotal;
+    int purchaseCount = vm.PurchaseCount;
+    decimal purchaseTotal = vm.PurchaseTotal;
+    int vouchersCount = vm.VouchersCount;
+    decimal vouchersTotal = vm.VouchersTotal;
+    int activeItemsCount = vm.ActiveItemsCount;
+    int shipmentsCount = vm.ShipmentsCount;
+    var recentDocs = vm.RecentDocs;
+    var recentVouchers = vm.RecentVouchers;
 
     <div class="dash-workspace">
         <!-- Executive Hero Bar -->

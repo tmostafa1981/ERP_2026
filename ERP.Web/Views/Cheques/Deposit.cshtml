@@ -3,97 +3,116 @@
     ViewData["Title"] = "إيداع الشيكات بالبنك (Cheque Bank Deposit)";
 }
 
-<div class="container-fluid py-3">
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace">
     @Html.AntiForgeryToken()
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="mb-0 text-primary">
-                <i class="fa-solid fa-building-columns me-2"></i> إيداع شيكات بالبنك (Cheque Bank Deposit)
-            </h4>
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-building-columns text-info fs-5"></i>
+                    <h4 class="md-header-title">إيداع شيكات بالبنك (Cheque Bank Deposit)</h4>
+                </div>
+                <div class="md-header-sub">تحديد الحساب البنكي وإيداع الشيكات المتاحة بالحافظة للتحصيل (@Model.Count متاح)</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-arrow-right me-1"></i> رجوع لإدارة الشيكات
+                </a>
+            </div>
         </div>
-        <a asp-action="Index" class="btn btn-outline-secondary">
-            <i class="fa-solid fa-arrow-right me-1"></i> رجوع لإدارة الشيكات
-        </a>
     </div>
 
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-body">
-            <div class="row g-3">
+    <div class="md-panel mb-2">
+        <div class="md-panel-header">
+            <span><i class="fa-solid fa-file-invoice text-primary me-1"></i> بيانات حافظة الإيداع البنكي</span>
+        </div>
+        <div class="md-panel-body">
+            <div class="row g-2">
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">تاريخ الإيداع <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">تاريخ الإيداع <span class="text-danger">*</span></label>
                     <input type="date" id="depositDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">البنك</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">البنك</label>
                     <input type="hidden" id="bankId" value="" />
                     <div class="input-group input-group-sm">
                         <input type="text" id="bankSearchInput" class="form-control" autocomplete="off" placeholder="ابحث عن البنك..." />
-                        <button type="button" id="btnBankLookup" class="btn btn-outline-primary"><i class="fa-solid fa-magnifying-glass"></i> ...</button>
-                        <button type="button" id="btnClearBank" class="btn btn-outline-secondary"><i class="fa-solid fa-xmark"></i></button>
+                        <button type="button" id="btnBankLookup" class="btn btn-outline-primary" aria-label="بحث عن البنك"><i class="fa-solid fa-magnifying-glass"></i></button>
+                        <button type="button" id="btnClearBank" class="btn btn-outline-secondary" aria-label="مسح البنك"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">الحساب البنكي المودع به <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الحساب البنكي المودع به <span class="text-danger">*</span></label>
                     <input type="hidden" id="bankAccountId" value="0" />
                     <div class="input-group input-group-sm">
                         <input type="text" id="bankAccountSearchInput" class="form-control" autocomplete="off" placeholder="ابحث عن الحساب البنكي..." />
-                        <button type="button" id="btnBankAccountLookup" class="btn btn-outline-primary"><i class="fa-solid fa-magnifying-glass"></i> ...</button>
-                        <button type="button" id="btnClearBankAccount" class="btn btn-outline-secondary"><i class="fa-solid fa-xmark"></i></button>
+                        <button type="button" id="btnBankAccountLookup" class="btn btn-outline-primary" aria-label="بحث عن الحساب البنكي"><i class="fa-solid fa-magnifying-glass"></i></button>
+                        <button type="button" id="btnClearBankAccount" class="btn btn-outline-secondary" aria-label="مسح الحساب البنكي"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label fw-bold small">ملاحظات</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">رقم إيصال الإيداع</label>
+                    <input type="text" id="depositSlipNumber" class="form-control form-control-sm" placeholder="رقم إيصال الإيداع البنكي..." />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">مرفق الإيداع</label>
+                    <input type="file" id="depositAttachmentFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.pdf,.webp" />
+                    <input type="hidden" id="depositAttachmentPath" />
+                </div>
+                <div class="col-md-9">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">ملاحظات</label>
                     <input type="text" id="notes" class="form-control form-control-sm" placeholder="ملاحظات الإيداع..." />
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card shadow-sm border-0">
-        <div class="card-header bg-light d-flex justify-content-between align-items-center">
-            <span class="fw-bold">الشيكات المتاحة للإيداع بالحافظة (@Model.Count)</span>
-            <button type="button" id="btnSubmitDeposit" class="btn btn-primary btn-sm px-4">
+    <div class="md-panel">
+        <div class="md-panel-header">
+            <span><i class="fa-solid fa-list-check text-primary me-1"></i> الشيكات المتاحة للإيداع بالحافظة (@Model.Count)</span>
+            <button type="button" id="btnSubmitDeposit" class="btn btn-steel btn-sm px-3">
                 <i class="fa-solid fa-check me-1"></i> حفظ وتنفيذ الإيداع
             </button>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover table-bordered mb-0 small">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width:40px;"><input type="checkbox" id="chkAll" /></th>
-                            <th>رقم الشيك</th>
-                            <th>العميل</th>
-                            <th>البنك المسحوب عليه</th>
-                            <th>تاريخ الاستحقاق</th>
-                            <th>سند القبض</th>
-                            <th>المبلغ</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @if (!Model.Any())
+        <div class="table-responsive">
+            <table class="table md-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="width:40px;"><input type="checkbox" id="chkAll" aria-label="تحديد الكل" /></th>
+                        <th>رقم الشيك</th>
+                        <th>العميل</th>
+                        <th>البنك المسحوب عليه</th>
+                        <th>تاريخ الاستحقاق</th>
+                        <th>سند القبض</th>
+                        <th>المبلغ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="7" class="text-center text-muted py-3">لا توجد شيكات متاحة للإيداع في الحافظة حالياً.</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var chq in Model)
                         {
-                            <tr><td colspan="7" class="text-center text-muted py-3">لا توجد شيكات متاحة للإيداع في الحافظة حالياً.</td></tr>
+                            <tr>
+                                <td><input type="checkbox" class="chk-cheque" value="@chq.Id" /></td>
+                                <td class="fw-bold md-num">@chq.ChequeNumber</td>
+                                <td>@chq.CustomerCode - @chq.CustomerName</td>
+                                <td>@chq.BankName</td>
+                                <td class="md-num">@chq.DueDate.ToString("yyyy-MM-dd")</td>
+                                <td class="md-num">@chq.VoucherNumber</td>
+                                <td class="fw-bold text-primary md-num">@chq.RemainingAmountForeign.ToString("N2") @chq.CurrencyCode</td>
+                            </tr>
                         }
-                        else
-                        {
-                            foreach (var chq in Model)
-                            {
-                                <tr>
-                                    <td><input type="checkbox" class="chk-cheque" value="@chq.Id" /></td>
-                                    <td class="fw-bold">@chq.ChequeNumber</td>
-                                    <td>@chq.CustomerCode - @chq.CustomerName</td>
-                                    <td>@chq.BankName</td>
-                                    <td>@chq.DueDate.ToString("yyyy-MM-dd")</td>
-                                    <td>@chq.VoucherNumber</td>
-                                    <td class="fw-bold text-primary">@chq.RemainingAmountForeign.ToString("N2") @chq.CurrencyCode</td>
-                                </tr>
-                            }
-                        }
-                    </tbody>
-                </table>
-            </div>
+                    }
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
@@ -143,6 +162,26 @@
                 return;
             }
 
+            $('#depositAttachmentFile').on('change', async function () {
+                const file = this.files[0];
+                if (!file) return;
+                const fd = new FormData();
+                fd.append('file', file);
+                const token = $('input[name="__RequestVerificationToken"]').val();
+                const resp = await fetch('@Url.Action("UploadAttachment", "Cheques")', {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token },
+                    body: fd
+                });
+                const res = await resp.json();
+                if (res.success) {
+                    $('#depositAttachmentPath').val(res.path);
+                } else {
+                    alert(res.message || 'فشل رفع المرفق');
+                    this.value = '';
+                }
+            });
+
             btn.prop('disabled', true);
             const token = $('input[name="__RequestVerificationToken"]').val();
             fetch('@Url.Action("Deposit", "Cheques")', {
@@ -155,6 +194,8 @@
                     depositDate: $('#depositDate').val(),
                     bankId: $('#bankId').val() ? parseInt($('#bankId').val()) : null,
                     bankAccountId: bankAccountId,
+                    depositSlipNumber: $('#depositSlipNumber').val(),
+                    attachmentPath: $('#depositAttachmentPath').val() || null,
                     notes: $('#notes').val(),
                     chequeIds: chequeIds
                 })

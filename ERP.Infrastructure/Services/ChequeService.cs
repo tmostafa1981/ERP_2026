@@ -49,6 +49,7 @@ namespace ERP.Infrastructure.Services
                 .Include(c => c.Currency)
                 .Include(c => c.Branch)
                 .Include(c => c.VoucherHeader)
+                .Include(c => c.IncomingChequeReceipt)
                 .Include(c => c.DepositBankAccount)
                 .AsNoTracking();
 
@@ -68,6 +69,7 @@ namespace ERP.Infrastructure.Services
                     (c.BankName != null && c.BankName.Contains(s)) ||
                     (c.DrawerName != null && c.DrawerName.Contains(s)) ||
                     (c.VoucherHeader != null && c.VoucherHeader.VoucherNumber.Contains(s)) ||
+                    (c.IncomingChequeReceipt != null && c.IncomingChequeReceipt.ReceiptNumber.Contains(s)) ||
                     (c.Customer != null && (c.Customer.Code.Contains(s) || c.Customer.NameAr.Contains(s) || c.Customer.NameEn.Contains(s))));
             }
 
@@ -108,7 +110,9 @@ namespace ERP.Infrastructure.Services
             if (!string.IsNullOrWhiteSpace(filter.VoucherNumber))
             {
                 var vn = filter.VoucherNumber.Trim();
-                query = query.Where(c => c.VoucherHeader != null && c.VoucherHeader.VoucherNumber.Contains(vn));
+                query = query.Where(c =>
+                    (c.VoucherHeader != null && c.VoucherHeader.VoucherNumber.Contains(vn)) ||
+                    (c.IncomingChequeReceipt != null && c.IncomingChequeReceipt.ReceiptNumber.Contains(vn)));
             }
 
             int filteredRecords = await query.CountAsync();
@@ -126,6 +130,7 @@ namespace ERP.Infrastructure.Services
                     CustomerCode = c.Customer != null ? c.Customer.Code : null,
                     CustomerName = c.Customer != null ? c.Customer.LocalizedName : null,
                     BankName = c.Bank != null ? c.Bank.LocalizedName : c.BankName,
+                    BankBranchName = c.BankBranchName,
                     DrawerName = c.DrawerName,
                     ChequeDate = c.ChequeDate,
                     DueDate = c.DueDate,
@@ -141,7 +146,9 @@ namespace ERP.Infrastructure.Services
                     BranchId = c.BranchId,
                     BranchName = c.Branch != null ? c.Branch.LocalizedName : "",
                     VoucherHeaderId = c.VoucherHeaderId,
-                    VoucherNumber = c.VoucherHeader != null ? c.VoucherHeader.VoucherNumber : "",
+                    VoucherNumber = c.VoucherHeader != null ? c.VoucherHeader.VoucherNumber : (c.IncomingChequeReceipt != null ? c.IncomingChequeReceipt.ReceiptNumber : ""),
+                    IncomingChequeReceiptId = c.IncomingChequeReceiptId,
+                    ReceiptNumber = c.IncomingChequeReceipt != null ? c.IncomingChequeReceipt.ReceiptNumber : null,
                     DepositBankAccountName = c.DepositBankAccount != null ? $"{c.DepositBankAccount.Code} - {c.DepositBankAccount.LocalizedName}" : null
                 })
                 .ToListAsync();
@@ -162,6 +169,7 @@ namespace ERP.Infrastructure.Services
                 .Include(c => c.Bank)
                 .Include(c => c.Currency)
                 .Include(c => c.VoucherHeader)
+                .Include(c => c.IncomingChequeReceipt)
                 .Include(c => c.ReceivedAccount)
                 .Include(c => c.DepositBankAccount)
                 .Include(c => c.Collections)
@@ -192,6 +200,7 @@ namespace ERP.Infrastructure.Services
                 CustomerName = cheque.Customer?.LocalizedName,
                 BankId = cheque.BankId,
                 BankName = cheque.Bank?.LocalizedName ?? cheque.BankName,
+                BankBranchName = cheque.BankBranchName,
                 DrawerName = cheque.DrawerName,
                 ChequeDate = cheque.ChequeDate,
                 DueDate = cheque.DueDate,
@@ -211,7 +220,10 @@ namespace ERP.Infrastructure.Services
                 BranchId = cheque.BranchId,
                 BranchName = cheque.Branch?.LocalizedName ?? "",
                 VoucherHeaderId = cheque.VoucherHeaderId,
-                VoucherNumber = cheque.VoucherHeader?.VoucherNumber ?? "",
+                VoucherNumber = cheque.VoucherHeader?.VoucherNumber ?? cheque.IncomingChequeReceipt?.ReceiptNumber ?? "",
+                IncomingChequeReceiptId = cheque.IncomingChequeReceiptId,
+                ReceiptNumber = cheque.IncomingChequeReceipt?.ReceiptNumber,
+                AttachmentPath = cheque.AttachmentPath,
                 ReceivedAccountId = cheque.ReceivedAccountId,
                 ReceivedAccountName = cheque.ReceivedAccount != null ? $"{cheque.ReceivedAccount.Code} - {cheque.ReceivedAccount.LocalizedName}" : "",
                 DepositBankAccountId = cheque.DepositBankAccountId,
@@ -226,6 +238,7 @@ namespace ERP.Infrastructure.Services
                     {
                         Id = col.Id,
                         CollectionNumber = col.CollectionNumber,
+                        BankReferenceNumber = col.BankReferenceNumber,
                         CollectionDate = col.CollectionDate,
                         CollectionMethod = col.CollectionMethod,
                         CollectionMethodText = col.CollectionMethod == ChequeCollectionMethod.Bank ? "بنك" : "خزينة",
@@ -253,6 +266,8 @@ namespace ERP.Infrastructure.Services
                         ReturnReason = r.ReturnReason,
                         AmountForeign = r.AmountForeign,
                         AmountLocal = r.AmountLocal,
+                        BankFeeAmountForeign = r.BankFeeAmountForeign,
+                        BankFeeAmountLocal = r.BankFeeAmountLocal,
                         ReopenChequeBalance = r.ReopenChequeBalance,
                         JournalEntryHeaderId = r.JournalEntryHeaderId,
                         JournalEntryNumber = r.JournalEntryHeader?.EntryNumber,
@@ -294,7 +309,7 @@ namespace ERP.Infrastructure.Services
             return result.Data.Where(c => c.RemainingAmountForeign > 0 && c.CollectedAmountForeign == 0).ToList();
         }
 
-        public async Task<List<ChequeListItemDto>> GetCollectibleChequesAsync()
+        public async Task<List<ChequeListItemDto>> GetCollectibleChequesAsync(ChequeListFilterDto? filter = null)
         {
             int branchId = _currentUser.BranchId;
             var query = _context.Cheques
@@ -303,19 +318,52 @@ namespace ERP.Infrastructure.Services
                 .Include(c => c.Currency)
                 .Include(c => c.Branch)
                 .Include(c => c.VoucherHeader)
+                .Include(c => c.IncomingChequeReceipt)
                 .Include(c => c.DepositBankAccount)
                 .AsNoTracking()
                 .Where(c => c.RemainingAmountForeign > 0 &&
-                            (c.Status == ChequeStatus.InPortfolio ||
+                            (c.Status == ChequeStatus.Received ||
+                             c.Status == ChequeStatus.InPortfolio ||
                              c.Status == ChequeStatus.Deposited ||
                              c.Status == ChequeStatus.PartiallyCollected));
 
             if (branchId > 0)
                 query = query.Where(c => c.BranchId == branchId);
 
+            if (filter != null)
+            {
+                if (!string.IsNullOrWhiteSpace(filter.ChequeNumber))
+                {
+                    var cn = filter.ChequeNumber.Trim();
+                    query = query.Where(c => c.ChequeNumber.Contains(cn));
+                }
+                if (!string.IsNullOrWhiteSpace(filter.CustomerSearch))
+                {
+                    var cs = filter.CustomerSearch.Trim();
+                    query = query.Where(c =>
+                        (c.Customer != null && (c.Customer.NameAr.Contains(cs) || c.Customer.NameEn.Contains(cs) || c.Customer.Code.Contains(cs))) ||
+                        (c.DrawerName != null && c.DrawerName.Contains(cs)));
+                }
+                if (filter.BankId.HasValue && filter.BankId.Value > 0)
+                    query = query.Where(c => c.BankId == filter.BankId.Value);
+                if (filter.DepositBankAccountId.HasValue && filter.DepositBankAccountId.Value > 0)
+                    query = query.Where(c => c.DepositBankAccountId == filter.DepositBankAccountId.Value);
+                if (filter.Status.HasValue && filter.Status.Value > 0)
+                    query = query.Where(c => c.Status == filter.Status.Value);
+                if (filter.DueDateFrom.HasValue)
+                    query = query.Where(c => c.DueDate >= filter.DueDateFrom.Value.Date);
+                if (filter.DueDateTo.HasValue)
+                    query = query.Where(c => c.DueDate <= filter.DueDateTo.Value.Date);
+                if (filter.ChequeDateFrom.HasValue)
+                    query = query.Where(c => c.ChequeDate >= filter.ChequeDateFrom.Value.Date);
+                if (filter.ChequeDateTo.HasValue)
+                    query = query.Where(c => c.ChequeDate <= filter.ChequeDateTo.Value.Date);
+            }
+
             return await query
                 .OrderBy(c => c.DueDate)
-                .Take(200)
+                .ThenBy(c => c.Id)
+                .Take(filter?.Length > 0 ? filter.Length : 200)
                 .Select(c => new ChequeListItemDto
                 {
                     Id = c.Id,
@@ -324,6 +372,7 @@ namespace ERP.Infrastructure.Services
                     CustomerCode = c.Customer != null ? c.Customer.Code : null,
                     CustomerName = c.Customer != null ? c.Customer.LocalizedName : null,
                     BankName = c.Bank != null ? c.Bank.LocalizedName : c.BankName,
+                    BankBranchName = c.BankBranchName,
                     DrawerName = c.DrawerName,
                     ChequeDate = c.ChequeDate,
                     DueDate = c.DueDate,
@@ -339,7 +388,9 @@ namespace ERP.Infrastructure.Services
                     BranchId = c.BranchId,
                     BranchName = c.Branch != null ? c.Branch.LocalizedName : "",
                     VoucherHeaderId = c.VoucherHeaderId,
-                    VoucherNumber = c.VoucherHeader != null ? c.VoucherHeader.VoucherNumber : "",
+                    VoucherNumber = c.VoucherHeader != null ? c.VoucherHeader.VoucherNumber : (c.IncomingChequeReceipt != null ? c.IncomingChequeReceipt.ReceiptNumber : ""),
+                    IncomingChequeReceiptId = c.IncomingChequeReceiptId,
+                    ReceiptNumber = c.IncomingChequeReceipt != null ? c.IncomingChequeReceipt.ReceiptNumber : null,
                     DepositBankAccountName = c.DepositBankAccount != null ? $"{c.DepositBankAccount.Code} - {c.DepositBankAccount.LocalizedName}" : null
                 })
                 .ToListAsync();
@@ -369,6 +420,11 @@ namespace ERP.Infrastructure.Services
 
             if (bankAccount.BranchId.HasValue && currentBranchId > 0 && bankAccount.BranchId.Value != currentBranchId)
                 return Fail("الحساب البنكي المحدد مخصص لفرع آخر.");
+
+            bool isDepositAccountBlocked = await _context.AccountPermissions.AsNoTracking()
+                .AnyAsync(p => p.UserId == _currentUser.UserId && p.AccountId == dto.BankAccountId && !p.CanPost);
+            if (isDepositAccountBlocked)
+                return Fail("غير مصرح لك باستخدام الحساب البنكي المحدد.");
 
             var underCollectionAccount = await ResolveSystemChequeAccountAsync("Cheques.UnderCollectionAccountCode", "11010302");
             if (underCollectionAccount == null)
@@ -406,6 +462,8 @@ namespace ERP.Infrastructure.Services
                         BankId = dto.BankId,
                         BankAccountId = dto.BankAccountId,
                         UnderCollectionAccountId = underCollectionAccount.Id,
+                        DepositSlipNumber = dto.DepositSlipNumber?.Trim(),
+                        AttachmentPath = dto.AttachmentPath?.Trim(),
                         TotalAmountForeign = cheques.Sum(c => c.RemainingAmountForeign),
                         TotalAmountLocal = cheques.Sum(c => c.RemainingAmountLocal),
                         Notes = dto.Notes?.Trim(),
@@ -495,8 +553,10 @@ namespace ERP.Infrastructure.Services
                         deposit.JournalEntryHeaderId = jvId;
                     }
 
-                    var lineIds = cheques.Select(c => c.VoucherLineId).ToList();
-                    var voucherLines = await _context.VoucherLines.Where(vl => lineIds.Contains(vl.Id)).ToDictionaryAsync(vl => vl.Id);
+                    var lineIds = cheques.Where(c => c.VoucherLineId.HasValue).Select(c => c.VoucherLineId!.Value).ToList();
+                    var voucherLines = lineIds.Any()
+                        ? await _context.VoucherLines.Where(vl => lineIds.Contains(vl.Id)).ToDictionaryAsync(vl => vl.Id)
+                        : new Dictionary<int, VoucherLine>();
 
                     foreach (var chq in cheques)
                     {
@@ -509,7 +569,7 @@ namespace ERP.Infrastructure.Services
                         chq.UpdatedAt = DateTime.UtcNow;
                         chq.UpdatedByUserId = _currentUser.UserId;
 
-                        if (voucherLines.TryGetValue(chq.VoucherLineId, out var vl))
+                        if (chq.VoucherLineId.HasValue && voucherLines.TryGetValue(chq.VoucherLineId.Value, out var vl))
                         {
                             vl.ChequeStatus = ChequeStatus.Deposited;
                             vl.UpdatedAt = DateTime.UtcNow;
@@ -595,7 +655,19 @@ namespace ERP.Infrastructure.Services
             if (targetAccount.BranchId.HasValue && currentBranchId > 0 && targetAccount.BranchId.Value != currentBranchId)
                 return Fail("حساب البنك أو الخزينة المحدد مخصص لفرع آخر.");
 
+            bool isTargetAccountBlocked = await _context.AccountPermissions.AsNoTracking()
+                .AnyAsync(p => p.UserId == _currentUser.UserId && p.AccountId == dto.TargetAccountId && !p.CanPost);
+            if (isTargetAccountBlocked)
+                return Fail("غير مصرح لك باستخدام الحساب البنكي أو الخزينة المحددة.");
+
             var underCollectionAccount = await ResolveSystemChequeAccountAsync("Cheques.UnderCollectionAccountCode", "11010302");
+            bool targetUsesBase = false;
+            int? targetCurrencyId = targetAccount.CurrencyId;
+            if (targetCurrencyId.HasValue)
+            {
+                var tCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == targetCurrencyId.Value);
+                targetUsesBase = tCurr != null && tCurr.IsBaseCurrency;
+            }
 
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
@@ -603,177 +675,20 @@ namespace ERP.Infrastructure.Services
                 using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
                 try
                 {
-                    var cheque = await LockChequeAsync(dto.ChequeId);
-                    if (cheque == null)
-                        return Fail("الشيك غير موجود.");
+                    var coreResult = await CollectSingleChequeCoreAsync(
+                        dto.ChequeId, dto.AmountForeign, dto.CollectionDate, dto.CollectionMethod,
+                        dto.TargetAccountId, dto.BankReferenceNumber, dto.Notes,
+                        currentBranchId, activeFy.Id, targetAccount, underCollectionAccount,
+                        targetUsesBase && targetCurrencyId.HasValue, targetCurrencyId ?? 0, 1.0m);
 
-                    if (currentBranchId > 0 && cheque.BranchId != currentBranchId)
-                        return Fail("غير مصرح لك بتحصيل شيك تابع لفرع آخر.");
-
-                    if (cheque.Status == ChequeStatus.Cancelled || cheque.Status == ChequeStatus.Returned || cheque.Status == ChequeStatus.FullyCollected)
-                        return Fail($"لا يمكن تحصيل شيك حالته الحالية ({GetStatusTextAr(cheque.Status)}).");
-
-                    if (dto.AmountForeign > cheque.RemainingAmountForeign)
-                        return Fail($"مبلغ التحصيل ({dto.AmountForeign:N2}) يتجاوز المبلغ المتبقي للشيك ({cheque.RemainingAmountForeign:N2}).");
-
-                    bool isFullRemaining = dto.AmountForeign == cheque.RemainingAmountForeign;
-                    decimal amountLocal = isFullRemaining
-                        ? cheque.RemainingAmountLocal
-                        : Math.Round(dto.AmountForeign * cheque.ExchangeRate, 4);
-
-                    int sourceAccountId = cheque.CurrentDepositId.HasValue && underCollectionAccount != null
-                        ? underCollectionAccount.Id
-                        : cheque.ReceivedAccountId;
-
-                    string collectionNumber = await _codeSequence.GetNextCodeAsync("ChequeCollection", cheque.BranchId);
-
-                    var collection = new ChequeCollection
+                    if (!coreResult.Success)
                     {
-                        BranchId = cheque.BranchId,
-                        FiscalYearId = activeFy.Id,
-                        CollectionNumber = collectionNumber,
-                        CollectionDate = dto.CollectionDate.Date,
-                        ChequeId = cheque.Id,
-                        CollectionMethod = dto.CollectionMethod,
-                        TargetAccountId = dto.TargetAccountId,
-                        SourceAccountId = sourceAccountId,
-                        CurrencyId = cheque.CurrencyId,
-                        ExchangeRate = cheque.ExchangeRate,
-                        AmountForeign = dto.AmountForeign,
-                        AmountLocal = amountLocal,
-                        ReturnedAmountForeign = 0m,
-                        ReturnedAmountLocal = 0m,
-                        Notes = dto.Notes?.Trim(),
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedByUserId = _currentUser.UserId
-                    };
-
-                    _context.ChequeCollections.Add(collection);
-                    await _context.SaveChangesAsync();
-
-                    // Handle base-currency restricted TargetAccount for foreign currency cheques
-                    bool targetUsesBase = false;
-                    if (targetAccount.CurrencyId.HasValue && targetAccount.CurrencyId.Value != cheque.CurrencyId)
-                    {
-                        var tCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == targetAccount.CurrencyId.Value);
-                        targetUsesBase = tCurr != null && tCurr.IsBaseCurrency;
+                        await transaction.RollbackAsync();
+                        return coreResult;
                     }
-                    int debitCurrencyId = targetUsesBase ? targetAccount.CurrencyId!.Value : cheque.CurrencyId;
-                    decimal debitRate = targetUsesBase ? 1.0m : cheque.ExchangeRate;
-                    decimal debitForeign = targetUsesBase ? amountLocal : dto.AmountForeign;
-
-                    var jvHeader = new JournalEntryHeader
-                    {
-                        BranchId = cheque.BranchId,
-                        FiscalYearId = activeFy.Id,
-                        EntryDate = dto.CollectionDate.Date,
-                        EntryNumber = $"JV-{collectionNumber}",
-                        Description = $"تحصيل شيك رقم {cheque.ChequeNumber} ({collectionNumber}) إلى {targetAccount.LocalizedName}",
-                        ReferenceNumber = collectionNumber,
-                        Notes = dto.Notes?.Trim(),
-                        Status = JournalEntryStatus.Posted,
-                        SourceDocumentType = SourceDocumentType.ChequeCollection,
-                        SourceDocumentId = collection.Id,
-                        TotalDebitLocal = amountLocal,
-                        TotalCreditLocal = amountLocal,
-                        PostedAt = DateTime.UtcNow,
-                        PostedByUserId = _currentUser.UserId,
-                        CreatedAt = DateTime.UtcNow,
-                        Lines = new List<JournalEntryLine>
-                        {
-                            new JournalEntryLine
-                            {
-                                LineNumber = 1,
-                                AccountId = dto.TargetAccountId,
-                                SubLedgerType = SubLedgerType.None,
-                                CurrencyId = debitCurrencyId,
-                                ExchangeRate = debitRate,
-                                DebitForeign = debitForeign,
-                                DebitLocal = amountLocal,
-                                CreditForeign = 0,
-                                CreditLocal = 0,
-                                Description = $"تحصيل شيك رقم {cheque.ChequeNumber} إلى {targetAccount.LocalizedName}",
-                                CreatedAt = DateTime.UtcNow
-                            },
-                            new JournalEntryLine
-                            {
-                                LineNumber = 2,
-                                AccountId = sourceAccountId,
-                                SubLedgerType = SubLedgerType.None,
-                                CurrencyId = cheque.CurrencyId,
-                                ExchangeRate = cheque.ExchangeRate,
-                                DebitForeign = 0,
-                                DebitLocal = 0,
-                                CreditForeign = dto.AmountForeign,
-                                CreditLocal = amountLocal,
-                                Description = $"إقفال شيك رقم {cheque.ChequeNumber} عند التحصيل",
-                                CreatedAt = DateTime.UtcNow
-                            }
-                        }
-                    };
-
-                    await _validationService.ValidateAsync(jvHeader, _currentUser.UserId, isManualAction: false);
-                    _context.JournalEntryHeaders.Add(jvHeader);
-                    await _context.SaveChangesAsync();
-
-                    collection.JournalEntryHeaderId = jvHeader.Id;
-
-                    var oldStatus = cheque.Status;
-                    cheque.CollectedAmountForeign += dto.AmountForeign;
-                    cheque.CollectedAmountLocal += amountLocal;
-                    cheque.RemainingAmountForeign = cheque.OriginalAmountForeign - (cheque.CollectedAmountForeign - cheque.ReturnedAmountForeign);
-                    cheque.RemainingAmountLocal = cheque.OriginalAmountLocal - (cheque.CollectedAmountLocal - cheque.ReturnedAmountLocal);
-                    cheque.Status = cheque.RemainingAmountForeign <= 0 ? ChequeStatus.FullyCollected : ChequeStatus.PartiallyCollected;
-                    cheque.UpdatedAt = DateTime.UtcNow;
-                    cheque.UpdatedByUserId = _currentUser.UserId;
-
-                    var vl = await _context.VoucherLines.FirstOrDefaultAsync(l => l.Id == cheque.VoucherLineId);
-                    if (vl != null)
-                    {
-                        vl.ChequeStatus = cheque.Status;
-                        vl.UpdatedAt = DateTime.UtcNow;
-                    }
-
-                    _context.ChequeHistories.Add(new ChequeHistory
-                    {
-                        ChequeId = cheque.Id,
-                        BranchId = cheque.BranchId,
-                        OperationDate = dto.CollectionDate.Date,
-                        OperationType = cheque.Status == ChequeStatus.FullyCollected ? ChequeOperationType.FullCollection : ChequeOperationType.PartialCollection,
-                        OldStatus = oldStatus,
-                        NewStatus = cheque.Status,
-                        AmountForeign = dto.AmountForeign,
-                        AmountLocal = amountLocal,
-                        ReferenceType = "ChequeCollection",
-                        ReferenceId = collection.Id,
-                        ReferenceNumber = collectionNumber,
-                        JournalEntryHeaderId = jvHeader.Id,
-                        AccountId = dto.TargetAccountId,
-                        Notes = $"تحصيل {(cheque.Status == ChequeStatus.FullyCollected ? "كامل" : "جزئي")} إلى ({targetAccount.Code} - {targetAccount.LocalizedName}) {dto.Notes}".Trim(),
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedByUserId = _currentUser.UserId
-                    });
-
-                    await _context.SaveChangesAsync();
-                    await _audit.LogCreateAsync(SC_Code, SC_Name, SC_Module, "ChequeCollection", collection.Id.ToString(), new
-                    {
-                        collection.Id,
-                        collection.CollectionNumber,
-                        collection.ChequeId,
-                        collection.AmountForeign,
-                        collection.AmountLocal,
-                        NewChequeStatus = cheque.Status
-                    });
 
                     await transaction.CommitAsync();
-                    return new ChequeOperationResultDto
-                    {
-                        Success = true,
-                        Message = $"تم تسجيل عملية التحصيل ({collectionNumber}) بمبلغ {dto.AmountForeign:N2} بنجاح.",
-                        OperationId = collection.Id,
-                        OperationNumber = collectionNumber,
-                        JournalEntryHeaderId = jvHeader.Id
-                    };
+                    return coreResult;
                 }
                 catch (DbUpdateConcurrencyException)
                 {
@@ -786,6 +701,301 @@ namespace ERP.Infrastructure.Services
                     return Fail($"فشلت عملية التحصيل: {ex.Message}");
                 }
             });
+        }
+
+        public async Task<BatchChequeCollectionResultDto> BatchCollectChequesAsync(BatchCollectChequesDto dto)
+        {
+            static BatchChequeCollectionResultDto BatchFail(string msg) => new() { Success = false, Message = msg };
+
+            if (dto.Items == null || !dto.Items.Any())
+                return BatchFail("يرجى اختيار شيك واحد على الأقل للتحصيل.");
+
+            if (dto.Items.Any(i => i.AmountForeign <= 0))
+                return BatchFail("مبلغ التحصيل لكل شيك محدد يجب أن يكون أكبر من الصفر.");
+
+            var distinctItems = dto.Items
+                .GroupBy(i => i.ChequeId)
+                .Select(g => new BatchCollectChequeLineDto { ChequeId = g.Key, AmountForeign = g.Sum(x => x.AmountForeign) })
+                .ToList();
+
+            if (dto.TargetAccountId <= 0)
+                return BatchFail("يرجى اختيار الحساب البنكي أو الخزينة المستلمة.");
+
+            var (isPeriodAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(dto.CollectionDate);
+            if (!isPeriodAllowed)
+                return BatchFail(periodError ?? "الفترة المالية مغلقة.");
+
+            int currentBranchId = _currentUser.BranchId;
+            var activeFy = await _context.FiscalYears.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.IsActive && !f.IsClosed && dto.CollectionDate >= f.StartDate && dto.CollectionDate <= f.EndDate);
+            if (activeFy == null)
+                return BatchFail("لا توجد سنة مالية نشطة ومفتوحة تغطي تاريخ التحصيل.");
+
+            var targetAccount = await _context.GLAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.TargetAccountId && a.IsActive && !a.IsGroup);
+            if (targetAccount == null)
+                return BatchFail("حساب البنك أو الخزينة المحدد غير موجود أو غير نشط.");
+
+            if (targetAccount.BranchId.HasValue && currentBranchId > 0 && targetAccount.BranchId.Value != currentBranchId)
+                return BatchFail("حساب البنك أو الخزينة المحدد مخصص لفرع آخر.");
+
+            bool isTargetAccountBlocked = await _context.AccountPermissions.AsNoTracking()
+                .AnyAsync(p => p.UserId == _currentUser.UserId && p.AccountId == dto.TargetAccountId && !p.CanPost);
+            if (isTargetAccountBlocked)
+                return BatchFail("غير مصرح لك باستخدام الحساب البنكي أو الخزينة المحددة.");
+
+            var underCollectionAccount = await ResolveSystemChequeAccountAsync("Cheques.UnderCollectionAccountCode", "11010302");
+            bool targetUsesBase = false;
+            int? targetCurrencyId = targetAccount.CurrencyId;
+            if (targetCurrencyId.HasValue)
+            {
+                var tCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == targetCurrencyId.Value);
+                targetUsesBase = tCurr != null && tCurr.IsBaseCurrency;
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                try
+                {
+                    var collectionNumbers = new List<string>();
+                    var jvIds = new List<int>();
+                    decimal totalCollected = 0m;
+
+                    foreach (var item in distinctItems)
+                    {
+                        var res = await CollectSingleChequeCoreAsync(
+                            item.ChequeId, item.AmountForeign, dto.CollectionDate, dto.CollectionMethod,
+                            dto.TargetAccountId, dto.BankReferenceNumber, dto.Notes,
+                            currentBranchId, activeFy.Id, targetAccount, underCollectionAccount,
+                            targetUsesBase && targetCurrencyId.HasValue,
+                            targetCurrencyId ?? 0, 1.0m);
+
+                        if (!res.Success)
+                        {
+                            await transaction.RollbackAsync();
+                            return BatchFail(res.Message);
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(res.OperationNumber))
+                            collectionNumbers.Add(res.OperationNumber);
+                        if (res.JournalEntryHeaderId.HasValue)
+                            jvIds.Add(res.JournalEntryHeaderId.Value);
+                        totalCollected += item.AmountForeign;
+                    }
+
+                    await transaction.CommitAsync();
+                    return new BatchChequeCollectionResultDto
+                    {
+                        Success = true,
+                        Message = $"تم تحصيل ({distinctItems.Count}) شيك بنجاح بإجمالي ({totalCollected:N2}) وإنشاء ({jvIds.Count}) قيد محاسبي مستقل.",
+                        CollectedCount = distinctItems.Count,
+                        TotalCollectedForeign = totalCollected,
+                        CollectionNumbers = collectionNumbers,
+                        JournalEntryIds = jvIds
+                    };
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    await transaction.RollbackAsync();
+                    return BatchFail("حدث تعارض تزامن أثناء التحصيل المجمع بواسطة مستخدم آخر. يرجى تحديث البيانات والمحاولة.");
+                }
+                catch (Exception ex)
+                {
+                    await transaction.RollbackAsync();
+                    return BatchFail($"فشلت عملية التحصيل المجمع: {ex.Message}");
+                }
+            });
+        }
+
+        private async Task<ChequeOperationResultDto> CollectSingleChequeCoreAsync(
+            int chequeId,
+            decimal amountForeign,
+            DateTime collectionDate,
+            ChequeCollectionMethod collectionMethod,
+            int targetAccountId,
+            string? bankReferenceNumber,
+            string? notes,
+            int currentBranchId,
+            int fiscalYearId,
+            GLAccount targetAccount,
+            GLAccount? underCollectionAccount,
+            bool targetUsesBaseCurrencyIfDiff,
+            int targetCurrencyIdIfDiff,
+            decimal targetBaseRate)
+        {
+            var cheque = await LockChequeAsync(chequeId);
+            if (cheque == null)
+                return Fail($"الشيك رقم {chequeId} غير موجود.");
+
+            if (currentBranchId > 0 && cheque.BranchId != currentBranchId)
+                return Fail($"غير مصرح لك بتحصيل الشيك ({cheque.ChequeNumber}) لأنه تابع لفرع آخر.");
+
+            if (cheque.Status != ChequeStatus.Received &&
+                cheque.Status != ChequeStatus.InPortfolio &&
+                cheque.Status != ChequeStatus.Deposited &&
+                cheque.Status != ChequeStatus.PartiallyCollected)
+            {
+                return Fail($"لا يمكن تحصيل الشيك ({cheque.ChequeNumber}) في حالته الحالية ({GetStatusTextAr(cheque.Status)}).");
+            }
+
+            if (amountForeign > cheque.RemainingAmountForeign)
+                return Fail($"مبلغ التحصيل ({amountForeign:N2}) للشيك ({cheque.ChequeNumber}) يتجاوز المبلغ المتبقي ({cheque.RemainingAmountForeign:N2}).");
+
+            bool isFullRemaining = amountForeign == cheque.RemainingAmountForeign;
+            decimal amountLocal = isFullRemaining
+                ? cheque.RemainingAmountLocal
+                : Math.Round(amountForeign * cheque.ExchangeRate, 4);
+
+            int sourceAccountId = cheque.CurrentDepositId.HasValue && underCollectionAccount != null
+                ? underCollectionAccount.Id
+                : cheque.ReceivedAccountId;
+
+            string collectionNumber = await _codeSequence.GetNextCodeAsync("ChequeCollection", cheque.BranchId);
+
+            var collection = new ChequeCollection
+            {
+                BranchId = cheque.BranchId,
+                FiscalYearId = fiscalYearId,
+                CollectionNumber = collectionNumber,
+                BankReferenceNumber = bankReferenceNumber?.Trim(),
+                CollectionDate = collectionDate.Date,
+                ChequeId = cheque.Id,
+                CollectionMethod = collectionMethod,
+                TargetAccountId = targetAccountId,
+                SourceAccountId = sourceAccountId,
+                CurrencyId = cheque.CurrencyId,
+                ExchangeRate = cheque.ExchangeRate,
+                AmountForeign = amountForeign,
+                AmountLocal = amountLocal,
+                ReturnedAmountForeign = 0m,
+                ReturnedAmountLocal = 0m,
+                Notes = notes?.Trim(),
+                CreatedAt = DateTime.UtcNow,
+                CreatedByUserId = _currentUser.UserId
+            };
+
+            _context.ChequeCollections.Add(collection);
+            await _context.SaveChangesAsync();
+
+            bool useBaseForTarget = targetUsesBaseCurrencyIfDiff && targetCurrencyIdIfDiff > 0 && targetCurrencyIdIfDiff != cheque.CurrencyId;
+            int debitCurrencyId = useBaseForTarget ? targetCurrencyIdIfDiff : cheque.CurrencyId;
+            decimal debitRate = useBaseForTarget ? targetBaseRate : cheque.ExchangeRate;
+            decimal debitForeign = useBaseForTarget ? amountLocal : amountForeign;
+
+            var jvHeader = new JournalEntryHeader
+            {
+                BranchId = cheque.BranchId,
+                FiscalYearId = fiscalYearId,
+                EntryDate = collectionDate.Date,
+                EntryNumber = $"JV-{collectionNumber}",
+                Description = $"تحصيل شيك رقم {cheque.ChequeNumber} ({collectionNumber}) إلى {targetAccount.LocalizedName}",
+                ReferenceNumber = collectionNumber,
+                Notes = notes?.Trim(),
+                Status = JournalEntryStatus.Posted,
+                SourceDocumentType = SourceDocumentType.ChequeCollection,
+                SourceDocumentId = collection.Id,
+                TotalDebitLocal = amountLocal,
+                TotalCreditLocal = amountLocal,
+                PostedAt = DateTime.UtcNow,
+                PostedByUserId = _currentUser.UserId,
+                CreatedAt = DateTime.UtcNow,
+                Lines = new List<JournalEntryLine>
+                {
+                    new JournalEntryLine
+                    {
+                        LineNumber = 1,
+                        AccountId = targetAccountId,
+                        SubLedgerType = SubLedgerType.None,
+                        CurrencyId = debitCurrencyId,
+                        ExchangeRate = debitRate,
+                        DebitForeign = debitForeign,
+                        DebitLocal = amountLocal,
+                        CreditForeign = 0,
+                        CreditLocal = 0,
+                        Description = $"تحصيل شيك رقم {cheque.ChequeNumber} إلى {targetAccount.LocalizedName}",
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    new JournalEntryLine
+                    {
+                        LineNumber = 2,
+                        AccountId = sourceAccountId,
+                        SubLedgerType = SubLedgerType.None,
+                        CurrencyId = cheque.CurrencyId,
+                        ExchangeRate = cheque.ExchangeRate,
+                        DebitForeign = 0,
+                        DebitLocal = 0,
+                        CreditForeign = amountForeign,
+                        CreditLocal = amountLocal,
+                        Description = $"إقفال شيك رقم {cheque.ChequeNumber} عند التحصيل",
+                        CreatedAt = DateTime.UtcNow
+                    }
+                }
+            };
+
+            await _validationService.ValidateAsync(jvHeader, _currentUser.UserId, isManualAction: false);
+            _context.JournalEntryHeaders.Add(jvHeader);
+            await _context.SaveChangesAsync();
+
+            collection.JournalEntryHeaderId = jvHeader.Id;
+
+            var oldStatus = cheque.Status;
+            cheque.CollectedAmountForeign += amountForeign;
+            cheque.CollectedAmountLocal += amountLocal;
+            cheque.RemainingAmountForeign = cheque.OriginalAmountForeign - (cheque.CollectedAmountForeign - cheque.ReturnedAmountForeign);
+            cheque.RemainingAmountLocal = cheque.OriginalAmountLocal - (cheque.CollectedAmountLocal - cheque.ReturnedAmountLocal);
+            cheque.Status = cheque.RemainingAmountForeign <= 0 ? ChequeStatus.FullyCollected : ChequeStatus.PartiallyCollected;
+            cheque.UpdatedAt = DateTime.UtcNow;
+            cheque.UpdatedByUserId = _currentUser.UserId;
+
+            var vl = cheque.VoucherLineId.HasValue
+                ? await _context.VoucherLines.FirstOrDefaultAsync(l => l.Id == cheque.VoucherLineId.Value)
+                : null;
+            if (vl != null)
+            {
+                vl.ChequeStatus = cheque.Status;
+                vl.UpdatedAt = DateTime.UtcNow;
+            }
+
+            _context.ChequeHistories.Add(new ChequeHistory
+            {
+                ChequeId = cheque.Id,
+                BranchId = cheque.BranchId,
+                OperationDate = collectionDate.Date,
+                OperationType = cheque.Status == ChequeStatus.FullyCollected ? ChequeOperationType.FullCollection : ChequeOperationType.PartialCollection,
+                OldStatus = oldStatus,
+                NewStatus = cheque.Status,
+                AmountForeign = amountForeign,
+                AmountLocal = amountLocal,
+                ReferenceType = "ChequeCollection",
+                ReferenceId = collection.Id,
+                ReferenceNumber = collectionNumber,
+                JournalEntryHeaderId = jvHeader.Id,
+                AccountId = targetAccountId,
+                Notes = $"تحصيل {(cheque.Status == ChequeStatus.FullyCollected ? "كامل" : "جزئي")} إلى ({targetAccount.Code} - {targetAccount.LocalizedName}) {notes}".Trim(),
+                CreatedAt = DateTime.UtcNow,
+                CreatedByUserId = _currentUser.UserId
+            });
+
+            await _context.SaveChangesAsync();
+            await _audit.LogCreateAsync(SC_Code, SC_Name, SC_Module, "ChequeCollection", collection.Id.ToString(), new
+            {
+                collection.Id,
+                collection.CollectionNumber,
+                collection.ChequeId,
+                collection.AmountForeign,
+                collection.AmountLocal,
+                NewChequeStatus = cheque.Status
+            });
+
+            return new ChequeOperationResultDto
+            {
+                Success = true,
+                Message = $"تم تسجيل عملية التحصيل ({collectionNumber}) بمبلغ {amountForeign:N2} بنجاح.",
+                OperationId = collection.Id,
+                OperationNumber = collectionNumber,
+                JournalEntryHeaderId = jvHeader.Id
+            };
         }
 
         public async Task<ChequeOperationResultDto> ReturnChequeAsync(CreateChequeReturnDto dto)
@@ -921,9 +1131,20 @@ namespace ERP.Infrastructure.Services
                             return Fail("يرجى تحديد عملية التحصيل المراد إرجاعها، أو أن يكون الشيك غير محصل.");
 
                         returnForeign = returnForeign > 0 ? returnForeign : cheque.RemainingAmountForeign;
+                        if (returnForeign <= 0 || returnForeign > cheque.RemainingAmountForeign)
+                            return Fail($"قيمة المرتجع ({returnForeign:N2}) يجب أن تكون أكبر من صفر ولا تتجاوز المبلغ المتبقي ({cheque.RemainingAmountForeign:N2}).");
+
                         returnLocal = returnForeign == cheque.RemainingAmountForeign
                             ? cheque.RemainingAmountLocal
                             : Math.Round(returnForeign * cheque.ExchangeRate, 4);
+
+                        cheque.ReturnedAmountForeign += returnForeign;
+                        cheque.ReturnedAmountLocal += returnLocal;
+                        if (!dto.ReopenChequeBalance)
+                        {
+                            cheque.RemainingAmountForeign = 0m;
+                            cheque.RemainingAmountLocal = 0m;
+                        }
 
                         if (cheque.CurrentDepositId.HasValue && underCollectionAccount != null && cheque.ReceivedAccountId != underCollectionAccount.Id)
                         {
@@ -979,6 +1200,9 @@ namespace ERP.Infrastructure.Services
                         cheque.CurrentDepositId = null;
                     }
 
+                    decimal bankFeeForeign = dto.BankFeeAmountForeign > 0 ? dto.BankFeeAmountForeign : 0m;
+                    decimal bankFeeLocal = bankFeeForeign > 0 ? Math.Round(bankFeeForeign * cheque.ExchangeRate, 4) : 0m;
+
                     var chequeReturn = new ChequeReturn
                     {
                         BranchId = cheque.BranchId,
@@ -993,14 +1217,90 @@ namespace ERP.Infrastructure.Services
                         ExchangeRate = cheque.ExchangeRate,
                         AmountForeign = returnForeign,
                         AmountLocal = returnLocal,
+                        BankFeeAmountForeign = bankFeeForeign,
+                        BankFeeAmountLocal = bankFeeLocal,
+                        BankFeeAccountId = dto.BankFeeAccountId,
                         ReopenChequeBalance = dto.ReopenChequeBalance,
                         Notes = dto.Notes?.Trim(),
+                        AttachmentPath = dto.AttachmentPath?.Trim(),
                         CreatedAt = DateTime.UtcNow,
                         CreatedByUserId = _currentUser.UserId
                     };
 
                     _context.ChequeReturns.Add(chequeReturn);
                     await _context.SaveChangesAsync();
+
+                    if (bankFeeForeign > 0)
+                    {
+                        var feeExpenseAcc = dto.BankFeeAccountId.HasValue && dto.BankFeeAccountId.Value > 0
+                            ? await _context.GLAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.BankFeeAccountId.Value && a.IsActive && !a.IsGroup)
+                            : await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
+                                .FirstOrDefaultAsync(a => a.IsActive && !a.IsGroup && (a.Code == "520301" || a.Code == "5203" || a.NameAr.Contains("مصاريف بنكية") || a.NameAr.Contains("عمولات بنكية")));
+
+                        int? feeBankAccId = dto.FeeBankAccountId ?? cheque.DepositBankAccountId;
+                        if (!feeBankAccId.HasValue && dto.ChequeCollectionId.HasValue)
+                        {
+                            var colForFee = await _context.ChequeCollections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == dto.ChequeCollectionId.Value);
+                            feeBankAccId = colForFee?.TargetAccountId;
+                        }
+
+                        if (feeExpenseAcc == null || !feeBankAccId.HasValue || feeBankAccId.Value <= 0)
+                            return Fail("لتسجيل رسوم الارتداد البنكية يرجى تحديد حساب مصاريف البنوك والحساب البنكي المخصوم منه الرسوم.");
+
+                        if (jvHeader == null)
+                        {
+                            jvHeader = new JournalEntryHeader
+                            {
+                                BranchId = cheque.BranchId,
+                                FiscalYearId = activeFy.Id,
+                                EntryDate = dto.ReturnDate.Date,
+                                EntryNumber = $"JV-{returnNumber}",
+                                Description = $"رسوم ارتداد شيك رقم {cheque.ChequeNumber} ({returnNumber})",
+                                ReferenceNumber = returnNumber,
+                                Notes = dto.Notes?.Trim(),
+                                Status = JournalEntryStatus.Posted,
+                                SourceDocumentType = SourceDocumentType.ChequeReturn,
+                                TotalDebitLocal = 0m,
+                                TotalCreditLocal = 0m,
+                                PostedAt = DateTime.UtcNow,
+                                PostedByUserId = _currentUser.UserId,
+                                CreatedAt = DateTime.UtcNow,
+                                Lines = new List<JournalEntryLine>()
+                            };
+                        }
+
+                        int nextLineNum = jvHeader.Lines.Count + 1;
+                        jvHeader.Lines.Add(new JournalEntryLine
+                        {
+                            LineNumber = nextLineNum++,
+                            AccountId = feeExpenseAcc.Id,
+                            SubLedgerType = SubLedgerType.None,
+                            CurrencyId = cheque.CurrencyId,
+                            ExchangeRate = cheque.ExchangeRate,
+                            DebitForeign = bankFeeForeign,
+                            DebitLocal = bankFeeLocal,
+                            CreditForeign = 0,
+                            CreditLocal = 0,
+                            Description = $"رسوم ارتداد بنكية - شيك رقم {cheque.ChequeNumber}",
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        jvHeader.Lines.Add(new JournalEntryLine
+                        {
+                            LineNumber = nextLineNum++,
+                            AccountId = feeBankAccId.Value,
+                            SubLedgerType = SubLedgerType.None,
+                            CurrencyId = cheque.CurrencyId,
+                            ExchangeRate = cheque.ExchangeRate,
+                            DebitForeign = 0,
+                            DebitLocal = 0,
+                            CreditForeign = bankFeeForeign,
+                            CreditLocal = bankFeeLocal,
+                            Description = $"خصم رسوم ارتداد شيك رقم {cheque.ChequeNumber}",
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        jvHeader.TotalDebitLocal += bankFeeLocal;
+                        jvHeader.TotalCreditLocal += bankFeeLocal;
+                    }
 
                     if (jvHeader != null)
                     {
@@ -1013,13 +1313,22 @@ namespace ERP.Infrastructure.Services
 
                     var oldStatus = cheque.Status;
                     decimal netCollected = cheque.CollectedAmountForeign - cheque.ReturnedAmountForeign;
-                    cheque.Status = (dto.ReopenChequeBalance && netCollected > 0)
-                        ? ChequeStatus.PartiallyCollected
-                        : ChequeStatus.Returned;
+                    if (dto.ChequeCollectionId.HasValue && dto.ChequeCollectionId.Value > 0 && dto.ReopenChequeBalance)
+                    {
+                        cheque.Status = netCollected > 0
+                            ? ChequeStatus.PartiallyCollected
+                            : (cheque.CurrentDepositId.HasValue ? ChequeStatus.Deposited : ChequeStatus.InPortfolio);
+                    }
+                    else
+                    {
+                        cheque.Status = ChequeStatus.Returned;
+                    }
                     cheque.UpdatedAt = DateTime.UtcNow;
                     cheque.UpdatedByUserId = _currentUser.UserId;
 
-                    var vl = await _context.VoucherLines.FirstOrDefaultAsync(l => l.Id == cheque.VoucherLineId);
+                    var vl = cheque.VoucherLineId.HasValue
+                        ? await _context.VoucherLines.FirstOrDefaultAsync(l => l.Id == cheque.VoucherLineId.Value)
+                        : null;
                     if (vl != null)
                     {
                         vl.ChequeStatus = cheque.Status;
@@ -1140,6 +1449,693 @@ namespace ERP.Infrastructure.Services
                 new { Status = ChequeStatus.Cancelled, cheque.CancellationReason });
 
             return new ChequeOperationResultDto { Success = true, Message = "تم إلغاء الشيك بنجاح." };
+        }
+
+        public async Task<ChequeOperationResultDto> ReceiveIncomingChequesAsync(CreateIncomingChequeReceiptDto dto)
+        {
+            if (dto.CustomerId <= 0)
+                return Fail("يرجى اختيار العميل.");
+
+            if (dto.Cheques == null || dto.Cheques.Count == 0)
+                return Fail("يرجى إضافة شيك واحد على الأقل.");
+
+            var (isPeriodAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(dto.ReceiptDate);
+            if (!isPeriodAllowed)
+                return Fail(periodError ?? "الفترة المالية مغلقة.");
+
+            int currentBranchId = _currentUser.BranchId;
+            if (currentBranchId <= 0)
+                return Fail("يرجى تحديد الفرع النشط أولاً.");
+
+            var activeFy = await _context.FiscalYears.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.IsActive && !f.IsClosed && dto.ReceiptDate >= f.StartDate && dto.ReceiptDate <= f.EndDate);
+            if (activeFy == null)
+                return Fail("لا توجد سنة مالية نشطة ومفتوحة تغطي تاريخ الاستلام.");
+
+            var customer = await _context.Customers
+                .Include(c => c.CustomerCategory)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == dto.CustomerId && c.IsActive);
+            if (customer == null)
+                return Fail("العميل المحدد غير موجود أو غير نشط.");
+
+            if (customer.BranchId != currentBranchId)
+                return Fail("غير مصرح لك باستلام شيكات لعميل تابع لفرع آخر.");
+
+            int? customerAccountId = customer.FinancialAccountId ?? customer.CustomerCategory?.ControlAccountId;
+            if (!customerAccountId.HasValue || customerAccountId.Value <= 0)
+            {
+                var defaultCustAcc = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.Code == "110201" && a.IsActive && !a.IsGroup);
+                customerAccountId = defaultCustAcc?.Id;
+            }
+            if (!customerAccountId.HasValue || customerAccountId.Value <= 0)
+                return Fail("لا يوجد حساب مالي مرتبط بالعميل أو بتصنيف العميل.");
+
+            GLAccount? receivedAccount = null;
+            if (dto.ReceivedAccountId.HasValue && dto.ReceivedAccountId.Value > 0)
+            {
+                receivedAccount = await _context.GLAccounts.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.Id == dto.ReceivedAccountId.Value && a.IsActive && !a.IsGroup);
+                if (receivedAccount == null)
+                    return Fail("حساب استلام الشيكات المحدد غير موجود أو غير نشط.");
+                if (receivedAccount.BranchId.HasValue && currentBranchId > 0 && receivedAccount.BranchId.Value != currentBranchId)
+                    return Fail("حساب استلام الشيكات المحدد مخصص لفرع آخر.");
+                bool isBlocked = await _context.AccountPermissions.AsNoTracking()
+                    .AnyAsync(p => p.UserId == _currentUser.UserId && p.AccountId == receivedAccount.Id && !p.CanPost);
+                if (isBlocked)
+                    return Fail("غير مصرح لك بالترحيل على حساب استلام الشيكات المحدد.");
+            }
+            else
+            {
+                receivedAccount = await ResolveSystemChequeAccountAsync("Cheques.ReceivedAccountCode", "11010301");
+            }
+
+            if (receivedAccount == null)
+                return Fail("حساب حافظة الشيكات المستلمة غير موجود في شجرة الحسابات.");
+
+            int currencyId = dto.CurrencyId ?? customer.CurrencyId ?? 0;
+            Currency? currency = null;
+            if (currencyId > 0)
+                currency = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == currencyId && c.IsActive);
+            if (currency == null)
+                currency = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.IsBaseCurrency && c.IsActive);
+            if (currency == null)
+                return Fail("يرجى تحديد عملة صالحة.");
+
+            if (customer.CurrencyId.HasValue && customer.CurrencyId.Value != currency.Id)
+                return Fail("عملة الحركة لا تطابق عملة العميل المعتمدة.");
+
+            decimal exchangeRate = currency.IsBaseCurrency ? 1.000000m : (dto.ExchangeRate ?? 1.000000m);
+            if (exchangeRate <= 0)
+                return Fail("سعر الصرف يجب أن يكون أكبر من صفر.");
+
+            var seenBatchKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < dto.Cheques.Count; i++)
+            {
+                var line = dto.Cheques[i];
+                int rowNum = i + 1;
+                if (string.IsNullOrWhiteSpace(line.ChequeNumber))
+                    return Fail($"الشيك رقم {rowNum}: يرجى إدخال رقم الشيك.");
+                if (line.AmountForeign <= 0)
+                    return Fail($"الشيك رقم {rowNum}: مبلغ الشيك يجب أن يكون أكبر من الصفر.");
+                if (line.DueDate == default)
+                    return Fail($"الشيك رقم {rowNum}: يرجى تحديد تاريخ الاستحقاق.");
+                if (!line.BankId.HasValue && string.IsNullOrWhiteSpace(line.BankName))
+                    return Fail($"الشيك رقم {rowNum}: يرجى تحديد البنك المسحوب عليه.");
+
+                string chqNum = line.ChequeNumber.Trim();
+                string bankKey = line.BankId.HasValue ? $"B:{line.BankId.Value}" : $"N:{line.BankName!.Trim().ToLowerInvariant()}";
+                string batchKey = $"{chqNum.ToLowerInvariant()}|{bankKey}";
+                if (!seenBatchKeys.Add(batchKey))
+                    return Fail($"رقم الشيك ({chqNum}) مكرر في نفس الحركة لنفس البنك.");
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                try
+                {
+                    var bankIds = dto.Cheques.Where(c => c.BankId.HasValue).Select(c => c.BankId!.Value).Distinct().ToList();
+                    var banksMap = bankIds.Any()
+                        ? await _context.Banks.AsNoTracking().Where(b => bankIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id)
+                        : new Dictionary<int, Bank>();
+
+                    foreach (var line in dto.Cheques)
+                    {
+                        string chqNum = line.ChequeNumber.Trim();
+                        string? resolvedBankName = line.BankId.HasValue && banksMap.TryGetValue(line.BankId.Value, out var bk)
+                            ? bk.NameAr
+                            : line.BankName?.Trim();
+
+                        bool duplicateExists = await _context.Cheques.AsNoTracking()
+                            .AnyAsync(c => c.BranchId == currentBranchId
+                                && c.Status != ChequeStatus.Cancelled
+                                && c.ChequeNumber == chqNum
+                                && ((line.BankId.HasValue && c.BankId == line.BankId.Value)
+                                    || (!line.BankId.HasValue && c.BankName == resolvedBankName)));
+
+                        if (duplicateExists)
+                            return Fail($"الشيك رقم ({chqNum}) مسجل مسبقاً لنفس البنك في هذا الفرع.");
+                    }
+
+                    string receiptNumber = await _codeSequence.GetNextCodeAsync("IncomingChequeReceipt", currentBranchId);
+
+                    decimal totalForeign = dto.Cheques.Sum(c => Math.Round(c.AmountForeign, 4));
+                    decimal totalLocal = Math.Round(totalForeign * exchangeRate, 4);
+
+                    var receipt = new IncomingChequeReceipt
+                    {
+                        BranchId = currentBranchId,
+                        FiscalYearId = activeFy.Id,
+                        ReceiptNumber = receiptNumber,
+                        ReceiptDate = dto.ReceiptDate.Date,
+                        CustomerId = customer.Id,
+                        CustomerAccountId = customerAccountId.Value,
+                        ReceivedAccountId = receivedAccount.Id,
+                        CurrencyId = currency.Id,
+                        ExchangeRate = exchangeRate,
+                        TotalAmountForeign = totalForeign,
+                        TotalAmountLocal = totalLocal,
+                        Notes = dto.Notes?.Trim(),
+                        AttachmentPath = dto.AttachmentPath?.Trim(),
+                        CreatedAt = DateTime.UtcNow,
+                        CreatedByUserId = _currentUser.UserId
+                    };
+
+                    _context.IncomingChequeReceipts.Add(receipt);
+                    await _context.SaveChangesAsync();
+
+                    var createdCheques = new List<Cheque>();
+                    foreach (var line in dto.Cheques)
+                    {
+                        string? resolvedBankName = line.BankId.HasValue && banksMap.TryGetValue(line.BankId.Value, out var bk)
+                            ? bk.NameAr
+                            : line.BankName?.Trim();
+
+                        decimal amtForeign = Math.Round(line.AmountForeign, 4);
+                        decimal amtLocal = Math.Round(amtForeign * exchangeRate, 4);
+
+                        var cheque = new Cheque
+                        {
+                            BranchId = currentBranchId,
+                            FiscalYearId = activeFy.Id,
+                            VoucherHeaderId = null,
+                            VoucherLineId = null,
+                            IncomingChequeReceiptId = receipt.Id,
+                            CustomerId = customer.Id,
+                            CustomerAccountId = customerAccountId.Value,
+                            ReceivedAccountId = receivedAccount.Id,
+                            ChequeNumber = line.ChequeNumber.Trim(),
+                            ChequeDate = line.ChequeDate?.Date ?? dto.ReceiptDate.Date,
+                            DueDate = line.DueDate.Date,
+                            BankId = line.BankId,
+                            BankName = resolvedBankName,
+                            BankBranchName = line.BankBranchName?.Trim(),
+                            DrawerName = string.IsNullOrWhiteSpace(line.DrawerName) ? customer.LocalizedName : line.DrawerName.Trim(),
+                            CurrencyId = currency.Id,
+                            ExchangeRate = exchangeRate,
+                            OriginalAmountForeign = amtForeign,
+                            OriginalAmountLocal = amtLocal,
+                            CollectedAmountForeign = 0m,
+                            CollectedAmountLocal = 0m,
+                            ReturnedAmountForeign = 0m,
+                            ReturnedAmountLocal = 0m,
+                            RemainingAmountForeign = amtForeign,
+                            RemainingAmountLocal = amtLocal,
+                            Status = ChequeStatus.Received,
+                            Notes = line.Notes?.Trim() ?? dto.Notes?.Trim(),
+                            AttachmentPath = line.AttachmentPath?.Trim() ?? dto.AttachmentPath?.Trim(),
+                            CreatedAt = DateTime.UtcNow,
+                            CreatedByUserId = _currentUser.UserId
+                        };
+
+                        cheque.Histories.Add(new ChequeHistory
+                        {
+                            BranchId = currentBranchId,
+                            OperationDate = dto.ReceiptDate.Date,
+                            OperationType = ChequeOperationType.Received,
+                            OldStatus = ChequeStatus.None,
+                            NewStatus = ChequeStatus.Received,
+                            AmountForeign = amtForeign,
+                            AmountLocal = amtLocal,
+                            ReferenceType = "IncomingChequeReceipt",
+                            ReferenceId = receipt.Id,
+                            ReferenceNumber = receiptNumber,
+                            AccountId = receivedAccount.Id,
+                            Notes = $"استلام شيك وارد رقم {cheque.ChequeNumber} بموجب حركة {receiptNumber}",
+                            CreatedAt = DateTime.UtcNow,
+                            CreatedByUserId = _currentUser.UserId
+                        });
+
+                        _context.Cheques.Add(cheque);
+                        createdCheques.Add(cheque);
+                    }
+
+                    await _context.SaveChangesAsync();
+
+                    bool recUsesBase = false;
+                    if (receivedAccount.CurrencyId.HasValue && receivedAccount.CurrencyId.Value != currency.Id)
+                    {
+                        var rCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == receivedAccount.CurrencyId.Value);
+                        recUsesBase = rCurr != null && rCurr.IsBaseCurrency;
+                    }
+                    int debitCurrencyId = recUsesBase ? receivedAccount.CurrencyId!.Value : currency.Id;
+                    decimal debitRate = recUsesBase ? 1.000000m : exchangeRate;
+                    decimal debitForeign = recUsesBase ? totalLocal : totalForeign;
+
+                    var jvLines = new List<JournalEntryLine>
+                    {
+                        new JournalEntryLine
+                        {
+                            LineNumber = 1,
+                            AccountId = receivedAccount.Id,
+                            SubLedgerType = SubLedgerType.None,
+                            CurrencyId = debitCurrencyId,
+                            ExchangeRate = debitRate,
+                            DebitForeign = debitForeign,
+                            DebitLocal = totalLocal,
+                            CreditForeign = 0,
+                            CreditLocal = 0,
+                            Description = $"استلام ({createdCheques.Count}) شيك وارد بموجب حركة {receiptNumber}",
+                            CreatedAt = DateTime.UtcNow
+                        },
+                        new JournalEntryLine
+                        {
+                            LineNumber = 2,
+                            AccountId = customerAccountId.Value,
+                            SubLedgerType = SubLedgerType.Customer,
+                            SubLedgerId = customer.Id,
+                            CurrencyId = currency.Id,
+                            ExchangeRate = exchangeRate,
+                            DebitForeign = 0,
+                            DebitLocal = 0,
+                            CreditForeign = totalForeign,
+                            CreditLocal = totalLocal,
+                            Description = $"سداد عميل ({customer.Code} - {customer.LocalizedName}) بشيكات واردة حركة {receiptNumber}",
+                            CreatedAt = DateTime.UtcNow
+                        }
+                    };
+
+                    var jvHeader = new JournalEntryHeader
+                    {
+                        BranchId = currentBranchId,
+                        FiscalYearId = activeFy.Id,
+                        EntryDate = dto.ReceiptDate.Date,
+                        EntryNumber = $"JV-{receiptNumber}",
+                        Description = $"حركة استلام شيكات واردة رقم {receiptNumber} - {customer.LocalizedName}",
+                        ReferenceNumber = receiptNumber,
+                        Notes = dto.Notes?.Trim(),
+                        Status = JournalEntryStatus.Posted,
+                        SourceDocumentType = SourceDocumentType.IncomingChequeReceipt,
+                        SourceDocumentId = receipt.Id,
+                        TotalDebitLocal = totalLocal,
+                        TotalCreditLocal = totalLocal,
+                        PostedAt = DateTime.UtcNow,
+                        PostedByUserId = _currentUser.UserId,
+                        CreatedAt = DateTime.UtcNow,
+                        Lines = jvLines
+                    };
+
+                    await _validationService.ValidateAsync(jvHeader, _currentUser.UserId, isManualAction: false);
+                    _context.JournalEntryHeaders.Add(jvHeader);
+                    await _context.SaveChangesAsync();
+
+                    receipt.JournalEntryHeaderId = jvHeader.Id;
+                    foreach (var chq in createdCheques)
+                    {
+                        foreach (var hist in chq.Histories)
+                        {
+                            hist.JournalEntryHeaderId = jvHeader.Id;
+                        }
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await _audit.LogCreateAsync(SC_Code, "IncomingChequeReceipts", SC_Module, "IncomingChequeReceipt", receipt.Id.ToString(), new
+                    {
+                        receipt.Id,
+                        receipt.ReceiptNumber,
+                        receipt.ReceiptDate,
+                        receipt.CustomerId,
+                        ChequeCount = createdCheques.Count,
+                        receipt.TotalAmountLocal,
+                        JournalEntryHeaderId = jvHeader.Id
+                    });
+
+                    await transaction.CommitAsync();
+                    return new ChequeOperationResultDto
+                    {
+                        Success = true,
+                        Message = $"تم استلام ({createdCheques.Count}) شيك بنجاح برقم حركة ({receiptNumber}).",
+                        OperationId = receipt.Id,
+                        OperationNumber = receiptNumber,
+                        JournalEntryHeaderId = jvHeader.Id
+                    };
+                }
+                catch (Exception ex)
+                {
+                    await transaction.RollbackAsync();
+                    return Fail($"حدث خطأ أثناء حفظ حركة استلام الشيكات: {ex.Message}");
+                }
+            });
+        }
+
+        public async Task<IncomingChequeReceiptDetailsDto?> GetIncomingReceiptDetailsAsync(int receiptId)
+        {
+            var receipt = await _context.IncomingChequeReceipts
+                .Include(r => r.Branch)
+                .Include(r => r.Customer)
+                .Include(r => r.CustomerAccount)
+                .Include(r => r.ReceivedAccount)
+                .Include(r => r.Currency)
+                .Include(r => r.JournalEntryHeader)
+                .Include(r => r.Cheques)
+                    .ThenInclude(c => c.Bank)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == receiptId);
+
+            if (receipt == null) return null;
+            if (_currentUser.BranchId > 0 && receipt.BranchId != _currentUser.BranchId) return null;
+
+            return new IncomingChequeReceiptDetailsDto
+            {
+                Id = receipt.Id,
+                ReceiptNumber = receipt.ReceiptNumber,
+                ReceiptDate = receipt.ReceiptDate,
+                BranchId = receipt.BranchId,
+                BranchName = receipt.Branch?.LocalizedName ?? "",
+                CustomerId = receipt.CustomerId,
+                CustomerCode = receipt.Customer?.Code ?? "",
+                CustomerName = receipt.Customer?.LocalizedName ?? "",
+                CustomerAccountName = receipt.CustomerAccount != null ? $"{receipt.CustomerAccount.Code} - {receipt.CustomerAccount.LocalizedName}" : "",
+                ReceivedAccountName = receipt.ReceivedAccount != null ? $"{receipt.ReceivedAccount.Code} - {receipt.ReceivedAccount.LocalizedName}" : "",
+                CurrencyCode = receipt.Currency?.Code ?? "EGP",
+                ExchangeRate = receipt.ExchangeRate,
+                TotalAmountForeign = receipt.TotalAmountForeign,
+                TotalAmountLocal = receipt.TotalAmountLocal,
+                Notes = receipt.Notes,
+                AttachmentPath = receipt.AttachmentPath,
+                JournalEntryHeaderId = receipt.JournalEntryHeaderId,
+                JournalEntryNumber = receipt.JournalEntryHeader?.EntryNumber,
+                CreatedAt = receipt.CreatedAt,
+                CreatedByUserId = receipt.CreatedByUserId,
+                Cheques = receipt.Cheques.OrderBy(c => c.Id).Select(c => new ChequeListItemDto
+                {
+                    Id = c.Id,
+                    ChequeNumber = c.ChequeNumber,
+                    CustomerId = c.CustomerId,
+                    CustomerCode = receipt.Customer?.Code,
+                    CustomerName = receipt.Customer?.LocalizedName,
+                    BankName = c.Bank?.LocalizedName ?? c.BankName,
+                    BankBranchName = c.BankBranchName,
+                    DrawerName = c.DrawerName,
+                    ChequeDate = c.ChequeDate,
+                    DueDate = c.DueDate,
+                    CurrencyCode = receipt.Currency?.Code ?? "EGP",
+                    ExchangeRate = c.ExchangeRate,
+                    OriginalAmountForeign = c.OriginalAmountForeign,
+                    OriginalAmountLocal = c.OriginalAmountLocal,
+                    CollectedAmountForeign = c.CollectedAmountForeign,
+                    ReturnedAmountForeign = c.ReturnedAmountForeign,
+                    RemainingAmountForeign = c.RemainingAmountForeign,
+                    Status = c.Status,
+                    StatusText = GetStatusTextAr(c.Status),
+                    BranchId = c.BranchId,
+                    BranchName = receipt.Branch?.LocalizedName ?? "",
+                    IncomingChequeReceiptId = receipt.Id,
+                    ReceiptNumber = receipt.ReceiptNumber
+                }).ToList()
+            };
+        }
+
+        public async Task<ChequeOperationResultDto> EditChequeAsync(EditChequeDto dto)
+        {
+            if (dto == null || dto.ChequeId <= 0)
+                return Fail("بيانات الشيك غير صالحة.");
+            if (string.IsNullOrWhiteSpace(dto.ChequeNumber))
+                return Fail("يرجى إدخال رقم الشيك.");
+            if (dto.DueDate == default)
+                return Fail("يرجى تحديد تاريخ الاستحقاق.");
+            if ((!dto.BankId.HasValue || dto.BankId.Value <= 0) && string.IsNullOrWhiteSpace(dto.BankName))
+                return Fail("يرجى تحديد البنك المسحوب عليه.");
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                try
+                {
+                    var cheque = await LockChequeAsync(dto.ChequeId);
+                    if (cheque == null)
+                        return Fail("الشيك غير موجود.");
+
+                    if (_currentUser.BranchId > 0 && cheque.BranchId != _currentUser.BranchId)
+                        return Fail("غير مصرح لك بتعديل شيك تابع لفرع آخر.");
+
+                    if (cheque.Status != ChequeStatus.Received && cheque.Status != ChequeStatus.InPortfolio)
+                        return Fail($"لا يمكن تعديل الشيك في حالته الحالية ({GetStatusTextAr(cheque.Status)}).");
+
+                    if (cheque.CollectedAmountForeign > 0 || cheque.ReturnedAmountForeign > 0 || cheque.CurrentDepositId.HasValue)
+                        return Fail("لا يمكن تعديل شيك تمت عليه عمليات إيداع أو تحصيل أو ارتجاع.");
+
+                    bool hasOps = await _context.ChequeDepositLines.AnyAsync(d => d.ChequeId == cheque.Id)
+                        || await _context.ChequeCollections.AnyAsync(c => c.ChequeId == cheque.Id)
+                        || await _context.ChequeReturns.AnyAsync(r => r.ChequeId == cheque.Id);
+                    if (hasOps)
+                        return Fail("لا يمكن تعديل شيك مسجل عليه عمليات إيداع أو تحصيل أو ارتجاع.");
+
+                    var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == cheque.FiscalYearId);
+                    if (fy == null || fy.IsClosed)
+                        return Fail("لا يمكن تعديل شيك في سنة مالية مغلقة.");
+
+                    string chqNum = dto.ChequeNumber.Trim();
+                    int? newBankId = dto.BankId.HasValue && dto.BankId.Value > 0 ? dto.BankId.Value : null;
+                    string? resolvedBankName = dto.BankName?.Trim();
+                    if (newBankId.HasValue)
+                    {
+                        var bank = await _context.Banks.AsNoTracking().FirstOrDefaultAsync(b => b.Id == newBankId.Value);
+                        if (bank == null)
+                            return Fail("البنك المحدد غير موجود.");
+                        resolvedBankName = bank.NameAr;
+                    }
+
+                    bool duplicateExists = await _context.Cheques.AsNoTracking()
+                        .AnyAsync(c => c.Id != cheque.Id
+                            && c.BranchId == cheque.BranchId
+                            && c.Status != ChequeStatus.Cancelled
+                            && c.ChequeNumber == chqNum
+                            && ((newBankId.HasValue && c.BankId == newBankId.Value)
+                                || (!newBankId.HasValue && c.BankName == resolvedBankName)));
+                    if (duplicateExists)
+                        return Fail($"الشيك رقم ({chqNum}) مسجل مسبقاً لنفس البنك في هذا الفرع.");
+
+                    var oldValues = new
+                    {
+                        cheque.ChequeNumber,
+                        cheque.ChequeDate,
+                        cheque.DueDate,
+                        cheque.BankId,
+                        cheque.BankName,
+                        cheque.BankBranchName,
+                        cheque.DrawerName,
+                        cheque.ReceivedAccountId,
+                        cheque.OriginalAmountForeign,
+                        cheque.Notes
+                    };
+
+                    bool changeAmount = dto.OriginalAmountForeign.HasValue
+                        && Math.Round(dto.OriginalAmountForeign.Value, 4) != cheque.OriginalAmountForeign;
+                    bool changeReceivedAccount = dto.ReceivedAccountId.HasValue
+                        && dto.ReceivedAccountId.Value > 0
+                        && dto.ReceivedAccountId.Value != cheque.ReceivedAccountId;
+
+                    if (dto.OriginalAmountForeign.HasValue && Math.Round(dto.OriginalAmountForeign.Value, 4) <= 0)
+                        return Fail("قيمة الشيك يجب أن تكون أكبر من الصفر.");
+
+                    if (changeAmount && cheque.VoucherHeaderId.HasValue)
+                        return Fail("لتعديل قيمة الشيك المرتبط بسند قبض يرجى تعديل سند القبض الأصلي.");
+                    if (changeReceivedAccount && !cheque.IncomingChequeReceiptId.HasValue)
+                        return Fail("لا يمكن تعديل حساب الاستلام لهذا الشيك.");
+
+                    IncomingChequeReceipt? receipt = null;
+                    if ((changeAmount || changeReceivedAccount) && cheque.IncomingChequeReceiptId.HasValue)
+                    {
+                        receipt = await _context.IncomingChequeReceipts
+                            .FirstOrDefaultAsync(r => r.Id == cheque.IncomingChequeReceiptId.Value);
+                        if (receipt == null)
+                            return Fail("حركة استلام الشيكات المرتبطة غير موجودة.");
+
+                        var (isPeriodAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(receipt.ReceiptDate);
+                        if (!isPeriodAllowed)
+                            return Fail(periodError ?? "الفترة المالية لحركة الاستلام مغلقة.");
+                    }
+
+                    GLAccount? newReceivedAccount = null;
+                    if (changeReceivedAccount && receipt != null)
+                    {
+                        newReceivedAccount = await _context.GLAccounts.AsNoTracking()
+                            .FirstOrDefaultAsync(a => a.Id == dto.ReceivedAccountId!.Value && a.IsActive && !a.IsGroup);
+                        if (newReceivedAccount == null)
+                            return Fail("حساب استلام الشيكات المحدد غير موجود أو غير نشط.");
+                        if (newReceivedAccount.BranchId.HasValue && cheque.BranchId > 0 && newReceivedAccount.BranchId.Value != cheque.BranchId)
+                            return Fail("حساب استلام الشيكات المحدد مخصص لفرع آخر.");
+                        bool isBlocked = await _context.AccountPermissions.AsNoTracking()
+                            .AnyAsync(p => p.UserId == _currentUser.UserId && p.AccountId == newReceivedAccount.Id && !p.CanPost);
+                        if (isBlocked)
+                            return Fail("غير مصرح لك بالترحيل على حساب استلام الشيكات المحدد.");
+
+                        bool anySiblingOperated = await _context.Cheques.AsNoTracking()
+                            .AnyAsync(c => c.IncomingChequeReceiptId == receipt.Id
+                                && c.Id != cheque.Id
+                                && c.Status != ChequeStatus.Cancelled
+                                && (c.Status != ChequeStatus.Received && c.Status != ChequeStatus.InPortfolio
+                                    || c.CollectedAmountForeign > 0
+                                    || c.ReturnedAmountForeign > 0
+                                    || c.CurrentDepositId.HasValue));
+                        if (anySiblingOperated)
+                            return Fail("لا يمكن تغيير حساب أوراق القبض لأن حركة الاستلام تحتوي على شيكات تم إيداعها أو تحصيلها بالفعل.");
+
+                        receipt.ReceivedAccountId = newReceivedAccount.Id;
+                        receipt.UpdatedAt = DateTime.UtcNow;
+                        receipt.UpdatedByUserId = _currentUser.UserId;
+
+                        var siblings = await _context.Cheques
+                            .Where(c => c.IncomingChequeReceiptId == receipt.Id && c.Id != cheque.Id && c.Status != ChequeStatus.Cancelled)
+                            .ToListAsync();
+                        foreach (var sib in siblings)
+                        {
+                            sib.ReceivedAccountId = newReceivedAccount.Id;
+                            sib.UpdatedAt = DateTime.UtcNow;
+                            sib.UpdatedByUserId = _currentUser.UserId;
+                        }
+                        cheque.ReceivedAccountId = newReceivedAccount.Id;
+                    }
+
+                    if (changeAmount && receipt != null)
+                    {
+                        decimal newAmountForeign = Math.Round(dto.OriginalAmountForeign!.Value, 4);
+                        decimal newAmountLocal = Math.Round(newAmountForeign * cheque.ExchangeRate, 4);
+                        cheque.OriginalAmountForeign = newAmountForeign;
+                        cheque.OriginalAmountLocal = newAmountLocal;
+                        cheque.RemainingAmountForeign = newAmountForeign;
+                        cheque.RemainingAmountLocal = newAmountLocal;
+
+                        var otherChequesSumForeign = await _context.Cheques
+                            .Where(c => c.IncomingChequeReceiptId == receipt.Id && c.Id != cheque.Id && c.Status != ChequeStatus.Cancelled)
+                            .SumAsync(c => c.OriginalAmountForeign);
+                        var otherChequesSumLocal = await _context.Cheques
+                            .Where(c => c.IncomingChequeReceiptId == receipt.Id && c.Id != cheque.Id && c.Status != ChequeStatus.Cancelled)
+                            .SumAsync(c => c.OriginalAmountLocal);
+
+                        receipt.TotalAmountForeign = Math.Round(otherChequesSumForeign + newAmountForeign, 4);
+                        receipt.TotalAmountLocal = Math.Round(otherChequesSumLocal + newAmountLocal, 4);
+                        receipt.UpdatedAt = DateTime.UtcNow;
+                        receipt.UpdatedByUserId = _currentUser.UserId;
+                    }
+
+                    if ((changeAmount || changeReceivedAccount) && receipt != null && receipt.JournalEntryHeaderId.HasValue)
+                    {
+                        var jv = await _context.JournalEntryHeaders
+                            .Include(j => j.Lines)
+                            .FirstOrDefaultAsync(j => j.Id == receipt.JournalEntryHeaderId.Value);
+                        if (jv != null)
+                        {
+                            jv.TotalDebitLocal = receipt.TotalAmountLocal;
+                            jv.TotalCreditLocal = receipt.TotalAmountLocal;
+
+                            int effectiveRecAccountId = newReceivedAccount?.Id ?? receipt.ReceivedAccountId;
+                            bool recUsesBase = false;
+                            int? recCurrencyId = null;
+                            if (newReceivedAccount != null)
+                            {
+                                recCurrencyId = newReceivedAccount.CurrencyId;
+                            }
+                            else
+                            {
+                                var recAcc = await _context.GLAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == effectiveRecAccountId);
+                                recCurrencyId = recAcc?.CurrencyId;
+                            }
+                            if (recCurrencyId.HasValue && recCurrencyId.Value != receipt.CurrencyId)
+                            {
+                                var rCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == recCurrencyId.Value);
+                                recUsesBase = rCurr != null && rCurr.IsBaseCurrency;
+                            }
+
+                            foreach (var line in jv.Lines)
+                            {
+                                if (line.DebitLocal > 0)
+                                {
+                                    line.AccountId = effectiveRecAccountId;
+                                    line.CurrencyId = recUsesBase ? recCurrencyId!.Value : receipt.CurrencyId;
+                                    line.ExchangeRate = recUsesBase ? 1.000000m : receipt.ExchangeRate;
+                                    line.DebitForeign = recUsesBase ? receipt.TotalAmountLocal : receipt.TotalAmountForeign;
+                                    line.DebitLocal = receipt.TotalAmountLocal;
+                                }
+                                else if (line.CreditLocal > 0)
+                                {
+                                    line.CreditForeign = receipt.TotalAmountForeign;
+                                    line.CreditLocal = receipt.TotalAmountLocal;
+                                }
+                            }
+                            await _validationService.ValidateAsync(jv, _currentUser.UserId, isManualAction: false);
+                        }
+                    }
+
+                    cheque.ChequeNumber = chqNum;
+                    cheque.ChequeDate = dto.ChequeDate?.Date;
+                    cheque.DueDate = dto.DueDate.Date;
+                    cheque.BankId = newBankId;
+                    cheque.BankName = resolvedBankName;
+                    cheque.BankBranchName = dto.BankBranchName?.Trim();
+                    cheque.DrawerName = dto.DrawerName?.Trim();
+                    cheque.Notes = dto.Notes?.Trim();
+                    cheque.UpdatedAt = DateTime.UtcNow;
+                    cheque.UpdatedByUserId = _currentUser.UserId;
+
+                    if (cheque.VoucherLineId.HasValue)
+                    {
+                        var vl = await _context.VoucherLines.FirstOrDefaultAsync(l => l.Id == cheque.VoucherLineId.Value);
+                        if (vl != null)
+                        {
+                            vl.ChequeNumber = cheque.ChequeNumber;
+                            vl.ChequeDate = cheque.ChequeDate;
+                            vl.DueDate = cheque.DueDate;
+                            vl.BankId = cheque.BankId;
+                            vl.BankName = cheque.BankName;
+                            vl.UpdatedAt = DateTime.UtcNow;
+                        }
+                    }
+
+                    _context.ChequeHistories.Add(new ChequeHistory
+                    {
+                        ChequeId = cheque.Id,
+                        BranchId = cheque.BranchId,
+                        OperationDate = DateTime.UtcNow,
+                        OperationType = ChequeOperationType.Received,
+                        OldStatus = cheque.Status,
+                        NewStatus = cheque.Status,
+                        AmountForeign = cheque.OriginalAmountForeign,
+                        AmountLocal = cheque.OriginalAmountLocal,
+                        ReferenceType = "ChequeEdit",
+                        ReferenceId = cheque.Id,
+                        ReferenceNumber = cheque.ChequeNumber,
+                        Notes = $"تعديل بيانات الشيك الوارد (رقم الشيك: {oldValues.ChequeNumber} -> {cheque.ChequeNumber}، الاستحقاق: {oldValues.DueDate:yyyy-MM-dd} -> {cheque.DueDate:yyyy-MM-dd}، القيمة: {oldValues.OriginalAmountForeign:N2} -> {cheque.OriginalAmountForeign:N2})",
+                        CreatedAt = DateTime.UtcNow,
+                        CreatedByUserId = _currentUser.UserId
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    await _audit.LogUpdateAsync(SC_Code, SC_Name, SC_Module, "Cheque", cheque.Id.ToString(), oldValues, new
+                    {
+                        cheque.ChequeNumber,
+                        cheque.ChequeDate,
+                        cheque.DueDate,
+                        cheque.BankId,
+                        cheque.BankName,
+                        cheque.BankBranchName,
+                        cheque.DrawerName,
+                        cheque.ReceivedAccountId,
+                        cheque.OriginalAmountForeign,
+                        cheque.Notes
+                    });
+
+                    await transaction.CommitAsync();
+                    return new ChequeOperationResultDto
+                    {
+                        Success = true,
+                        Message = $"تم تعديل بيانات الشيك رقم ({cheque.ChequeNumber}) بنجاح.",
+                        OperationId = cheque.Id,
+                        OperationNumber = cheque.ChequeNumber
+                    };
+                }
+                catch (Exception ex)
+                {
+                    await transaction.RollbackAsync();
+                    return Fail($"حدث خطأ أثناء تعديل الشيك: {ex.Message}");
+                }
+            });
         }
 
         private async Task<Cheque?> LockChequeAsync(int chequeId)

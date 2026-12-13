@@ -45,57 +45,47 @@ namespace ERP.Tests.E2E
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         }
 
-        private async Task<string> CreateReceiptVoucherWithChequeAsync(IPage page, string chequeNo, decimal amount)
+        private async Task<string> ReceiveIncomingChequeAsync(IPage page, string chequeNo, decimal amount)
         {
-            await page.GotoAsync($"{BaseUrl}/CashBankVouchers/Create?type=Receipt");
+            await page.GotoAsync($"{BaseUrl}/Cheques/Receive");
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
-            // Select Portfolio / CashBankAccount (prefer 11010301 if available, otherwise first non-zero)
-            var cashSelect = page.Locator("select").First;
-            var options = await cashSelect.Locator("option").AllAsync();
-            string targetVal = "";
-            foreach (var opt in options)
-            {
-                var txt = await opt.InnerTextAsync();
-                var val = await opt.GetAttributeAsync("value");
-                if (!string.IsNullOrEmpty(val) && val != "0" && txt.Contains("11010301"))
-                {
-                    targetVal = val;
-                    break;
-                }
-                if (string.IsNullOrEmpty(targetVal) && !string.IsNullOrEmpty(val) && val != "0")
-                    targetVal = val;
-            }
-            if (!string.IsNullOrEmpty(targetVal))
-                await cashSelect.SelectOptionAsync(targetVal);
+            // Select Customer via standard erp-lookup-picker
+            var custInput = page.Locator("#customerPicker .erp-lookup-input").First;
+            await custInput.ClickAsync();
+            await custInput.FillAsync("CUS");
+            await page.WaitForTimeoutAsync(500);
+            var firstCust = page.Locator("#customerPicker .erp-lookup-items a").First;
+            if (await firstCust.CountAsync() > 0)
+                await firstCust.ClickAsync();
 
-            // Select Customer in first line
-            var subLedgerInput = page.Locator("input[placeholder*='بحث']").First;
-            if (await subLedgerInput.CountAsync() > 0)
-            {
-                await subLedgerInput.ClickAsync();
-                await subLedgerInput.FillAsync("CUS");
-                await page.WaitForTimeoutAsync(500);
-                var firstItem = page.Locator(".dropdown-menu .dropdown-item, .autocomplete-item").First;
-                if (await firstItem.CountAsync() > 0)
-                    await firstItem.ClickAsync();
-            }
+            // Fill first cheque row
+            await page.Locator("#chequesTbody tr").First.Locator(".chq-num").FillAsync(chequeNo);
+            var bankSelect = page.Locator("#chequesTbody tr").First.Locator(".chq-bank");
+            var bankOpt = await bankSelect.Locator("option").Nth(1).GetAttributeAsync("value");
+            if (!string.IsNullOrEmpty(bankOpt))
+                await bankSelect.SelectOptionAsync(bankOpt);
 
-            // Select Payment Method = Cheque (2)
-            var pmSelect = page.Locator("select").Filter(new LocatorFilterOptions { HasText = "شيك" }).First;
-            if (await pmSelect.CountAsync() > 0)
-                await pmSelect.SelectOptionAsync("2");
+            await page.Locator("#chequesTbody tr").First.Locator(".chq-amt").FillAsync(amount.ToString("0.00"));
 
-            await page.Locator("input[placeholder*='12345']").First.FillAsync(chequeNo);
-            var amountInput = page.Locator("input[type='number']").First;
-            await amountInput.FillAsync(amount.ToString("0.00"));
-
-            // Save
-            page.Dialog += async (_, d) => await d.AcceptAsync();
-            var saveBtn = page.Locator("button:has-text('حفظ'), button:has-text('ترحيل')").First;
-            await saveBtn.ClickAsync();
+            await page.Locator("#saveReceiptBtn").ClickAsync();
+            await page.WaitForTimeoutAsync(1000);
+            var swalOk = page.Locator(".swal2-confirm");
+            if (await swalOk.CountAsync() > 0)
+                await swalOk.ClickAsync();
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             return chequeNo;
+        }
+
+        [Test, Order(0)]
+        public async Task Scenario_00_ReceiptVoucher_MustNotAllow_Cheques()
+        {
+            await LoginAsync(Page);
+            await Page.GotoAsync($"{BaseUrl}/CashBankVouchers/Create?type=Receipt");
+            await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+
+            var chequeOption = Page.Locator("select option[value='2']");
+            Assert.That(await chequeOption.CountAsync(), Is.EqualTo(0), "Receipt Voucher must not offer Cheque payment method.");
         }
 
         [Test, Order(1)]
@@ -103,7 +93,7 @@ namespace ERP.Tests.E2E
         {
             await LoginAsync(Page);
             string chqNo = $"E2E-FULL-{DateTime.Now:HHmmss}";
-            await CreateReceiptVoucherWithChequeAsync(Page, chqNo, 100000m);
+            await ReceiveIncomingChequeAsync(Page, chqNo, 100000m);
 
             await Page.GotoAsync($"{BaseUrl}/Cheques");
             await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);

@@ -853,6 +853,7 @@ namespace ERP.Infrastructure.Data
 
                 // Cheques Lifecycle (إدارة ومتابعة الشيكات)
                 ("Cash.Cheque.View", "Cash", "Cheque", "View", "عرض الشيكات", "View Cheques", 88),
+                ("Cash.Cheque.Receive", "Cash", "Cheque", "Receive", "استلام شيكات واردة", "Receive Incoming Cheques", 88),
                 ("Cash.Cheque.Deposit", "Cash", "Cheque", "Deposit", "إيداع شيك بالبنك", "Deposit Cheque", 89),
                 ("Cash.Cheque.Collect", "Cash", "Cheque", "Collect", "تحصيل شيك", "Collect Cheque", 90),
                 ("Cash.Cheque.PartialCollect", "Cash", "Cheque", "PartialCollect", "تحصيل جزئي للشيك", "Partial Collect Cheque", 91),
@@ -861,6 +862,14 @@ namespace ERP.Infrastructure.Data
                 ("Cash.Cheque.ViewHistory", "Cash", "Cheque", "ViewHistory", "عرض سجل الشيك", "View Cheque History", 94),
                 ("Cash.Cheque.Print", "Cash", "Cheque", "Print", "طباعة عمليات الشيكات", "Print Cheques", 95),
                 ("Cash.Cheque.Export", "Cash", "Cheque", "Export", "تصدير تقارير الشيكات", "Export Cheques", 96),
+
+                // Outgoing Vendor Cheques (صرف الشيكات للموردين - أوراق الدفع)
+                ("Cash.OutgoingCheque.View", "Cash", "OutgoingCheque", "View", "عرض الشيكات الصادرة", "View Outgoing Cheques", 97),
+                ("Cash.OutgoingCheque.Issue", "Cash", "OutgoingCheque", "Issue", "إصدار شيكات للموردين", "Issue Outgoing Cheques", 98),
+                ("Cash.OutgoingCheque.Clear", "Cash", "OutgoingCheque", "Clear", "صرف شيك صادر من البنك", "Clear Outgoing Cheque", 99),
+                ("Cash.OutgoingCheque.Return", "Cash", "OutgoingCheque", "Return", "ارتداد شيك صادر", "Return Outgoing Cheque", 100),
+                ("Cash.OutgoingCheque.Cancel", "Cash", "OutgoingCheque", "Cancel", "إلغاء شيك صادر", "Cancel Outgoing Cheque", 101),
+                ("Cash.OutgoingCheque.Print", "Cash", "OutgoingCheque", "Print", "طباعة الشيكات الصادرة", "Print Outgoing Cheques", 102),
 
                 // Reports (التقارير المحاسبية)
                 ("Reports.GeneralReports.View", "Reports", "GeneralReports", "View", "عرض فهرس التقارير", "View Reports Catalog", 90),
@@ -2066,6 +2075,7 @@ namespace ERP.Infrastructure.Data
                 ("2101", "الموردون والدائنون", "Accounts Payable", "21", true, 3, AccountCategory.Liabilities, AccountNature.Credit, false, SubLedgerType.None, false, false, null),
                 ("210101", "حساب مراقبة الموردين المحليين", "AP - Local Vendors Control", "2101", false, 4, AccountCategory.Liabilities, AccountNature.Credit, true, SubLedgerType.Vendor, false, false, null),
                 ("210102", "حساب مراقبة الموردين الخارجيين", "AP - Foreign Vendors Control", "2101", false, 4, AccountCategory.Liabilities, AccountNature.Credit, true, SubLedgerType.Vendor, false, false, usdId),
+                ("210103", "أوراق الدفع (شيكات صادرة)", "Notes Payable (Outgoing Cheques)", "2101", false, 4, AccountCategory.Liabilities, AccountNature.Credit, false, SubLedgerType.None, false, false, null),
                 ("2102", "الضرائب المستحقة", "Taxes Payable", "21", true, 3, AccountCategory.Liabilities, AccountNature.Credit, false, SubLedgerType.None, false, false, null),
                 ("210201", "مصلحة الضرائب - ضريبة القيمة المضافة", "VAT Payable", "2102", false, 4, AccountCategory.Liabilities, AccountNature.Credit, false, SubLedgerType.None, true, false, egpId),
                 ("210202", "مصلحة الضرائب - ضريبة كسب العمل", "Payroll Tax Payable", "2102", false, 4, AccountCategory.Liabilities, AccountNature.Credit, false, SubLedgerType.None, true, false, egpId),
@@ -2510,6 +2520,39 @@ namespace ERP.Infrastructure.Data
                 {
                     SettingKey = "Cheques.UnderCollectionAccountCode",
                     SettingValue = "11010302",
+                    ValueType = "string",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            if (!await context.GLAccounts.IgnoreQueryFilters().AnyAsync(a => a.Code == "210103"))
+            {
+                var parent2101 = await context.GLAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Code == "2101");
+                context.GLAccounts.Add(new GLAccount
+                {
+                    Code = "210103",
+                    NameAr = "أوراق الدفع (شيكات صادرة)",
+                    NameEn = "Notes Payable (Outgoing Cheques)",
+                    ParentId = parent2101?.Id,
+                    Level = parent2101 != null ? parent2101.Level + 1 : 4,
+                    IsGroup = false,
+                    AccountCategory = AccountCategory.Liabilities,
+                    AccountNature = AccountNature.Credit,
+                    IsControlAccount = false,
+                    SubLedgerType = SubLedgerType.None,
+                    IsReconciliationAccount = false,
+                    AccountUsage = AccountUsage.All,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            if (!await context.SystemSettings.AnyAsync(s => s.SettingKey == "Cheques.NotesPayableAccountCode"))
+            {
+                context.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = "Cheques.NotesPayableAccountCode",
+                    SettingValue = "210103",
                     ValueType = "string",
                     CreatedAt = DateTime.UtcNow
                 });

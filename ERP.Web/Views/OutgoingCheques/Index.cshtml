@@ -1,0 +1,292 @@
+@inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
+@using ERP.Domain.Entities
+@{
+    ViewData["Title"] = "إدارة الشيكات الصادرة للموردين (أوراق الدفع)";
+    var bankAccounts = ViewBag.BankAccounts as List<GLAccount> ?? new List<GLAccount>();
+}
+
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" />
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace">
+    @Html.AntiForgeryToken()
+
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-money-check-dollar text-info fs-5"></i>
+                    <h4 class="md-header-title">إدارة الشيكات الصادرة للموردين (أوراق الدفع)</h4>
+                </div>
+                <div class="md-header-sub">متابعة الشيكات الصادرة للموردين، الصرف من البنك، والارتدادات</div>
+            </div>
+            <div class="d-flex gap-2">
+                @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.Issue"))
+                {
+                    <a asp-action="Issue" class="btn btn-steel btn-sm">
+                        <i class="fa-solid fa-plus me-1"></i> إصدار شيكات للموردين
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters Panel -->
+    <div class="md-panel mb-2">
+        <div class="md-panel-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">رقم الشيك</label>
+                    <input type="text" id="filterChequeNumber" class="form-control form-control-sm" placeholder="رقم الشيك..." />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">المورد</label>
+                    <div class="erp-lookup-picker" data-type="vendor" id="filterVendorPicker" data-input-id="filterVendorId" data-placeholder="اختر المورد..."></div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الحساب البنكي</label>
+                    <select id="filterBankAccountId" class="form-select form-select-sm">
+                        <option value="">الكل</option>
+                        @foreach (var b in bankAccounts)
+                        {
+                            <option value="@b.Id">@b.Code - @b.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">الحالة</label>
+                    <select id="filterStatus" class="form-select form-select-sm">
+                        <option value="">الكل</option>
+                        <option value="1">صادر للمورد</option>
+                        <option value="2">مصروف من البنك</option>
+                        <option value="3">مرتجع</option>
+                        <option value="4">ملغي</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="button" id="btnSearch" class="btn btn-steel btn-sm flex-grow-1"><i class="fa-solid fa-search me-1"></i> بحث</button>
+                    <button type="button" id="btnReset" class="btn btn-outline-secondary btn-sm">إعادة</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Grid -->
+    <div class="md-panel">
+        <div class="md-panel-body p-2">
+            <div class="table-responsive">
+                <table id="outgoingChequesTable" class="table md-table w-100 mb-0">
+                    <thead>
+                        <tr>
+                            <th>رقم الشيك</th>
+                            <th>المورد</th>
+                            <th>الحساب البنكي</th>
+                            <th>تاريخ الاستحقاق</th>
+                            <th>رقم الحركة</th>
+                            <th class="text-end">القيمة</th>
+                            <th>الحالة</th>
+                            <th>تاريخ الصرف</th>
+                            <th class="text-center">إجراءات</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Clear Modal -->
+<div class="modal fade" id="clearModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header py-2" style="background: var(--md-ink); color: #fff; border-bottom: 3px solid var(--md-green);">
+                <h6 class="modal-title fw-bold">صرف شيك صادر من البنك</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="clearChequeId" />
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">تاريخ الصرف من البنك</label>
+                    <input type="date" id="clearDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">الحساب البنكي</label>
+                    <select id="clearBankAccountId" class="form-select form-select-sm">
+                        <option value="">نفس الحساب البنكي المسحوب عليه</option>
+                        @foreach (var b in bankAccounts)
+                        {
+                            <option value="@b.Id">@b.Code - @b.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">رقم مرجع العملية البنكية</label>
+                    <input type="text" id="clearRef" class="form-control form-control-sm" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">ملاحظات</label>
+                    <input type="text" id="clearNotes" class="form-control form-control-sm" />
+                </div>
+            </div>
+            <div class="modal-footer py-1 bg-light">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" id="btnConfirmClear" class="btn btn-success btn-sm px-3">تأكيد الصرف</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Return Modal -->
+<div class="modal fade" id="returnModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header py-2" style="background: var(--md-ink); color: #fff; border-bottom: 3px solid #dc2626;">
+                <h6 class="modal-title fw-bold">تسجيل ارتداد شيك صادر</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="returnChequeId" />
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">تاريخ الارتداد</label>
+                    <input type="date" id="returnDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">سبب الارتداد <span class="text-danger">*</span></label>
+                    <input type="text" id="returnReason" class="form-control form-control-sm" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">رسوم البنك (إن وجدت)</label>
+                    <input type="number" step="0.01" min="0" id="returnFee" class="form-control form-control-sm" value="0" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700;">ملاحظات</label>
+                    <input type="text" id="returnNotes" class="form-control form-control-sm" />
+                </div>
+            </div>
+            <div class="modal-footer py-1 bg-light">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" id="btnConfirmReturn" class="btn btn-danger btn-sm px-3">تسجيل الارتداد</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script>
+        $(document).ready(function () {
+            const statusMap = { 1: 'bg-warning text-dark', 2: 'bg-success', 3: 'bg-danger', 4: 'bg-dark' };
+            const table = $('#outgoingChequesTable').DataTable({
+                processing: true,
+                serverSide: true,
+                ordering: false,
+                pageLength: 25,
+                ajax: {
+                    url: '@Url.Action("LoadTableData", "OutgoingCheques")',
+                    type: 'POST',
+                    data: function (d) {
+                        d.chequeNumber = $('#filterChequeNumber').val();
+                        d.vendorId = $('#filterVendorId').val();
+                        d.bankAccountId = $('#filterBankAccountId').val();
+                        d.status = $('#filterStatus').val();
+                    }
+                },
+                columns: [
+                    { data: 'chequeNumber', render: (d, t, r) => `<a href="@Url.Action("IssueDetails", "OutgoingCheques")/${r.outgoingChequeIssueId}" class="fw-bold text-primary">${d}</a>` },
+                    { data: 'vendorDisplay' },
+                    { data: 'bankAccountName' },
+                    { data: 'dueDate' },
+                    { data: 'issueNumber', render: (d, t, r) => `<a href="@Url.Action("IssueDetails", "OutgoingCheques")/${r.outgoingChequeIssueId}">${d}</a>` },
+                    { data: 'amountForeign', className: 'text-end font-monospace', render: (d, t, r) => `${Number(d).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${r.currencyCode}` },
+                    { data: 'status', render: (d, t, r) => `<span class="badge ${statusMap[d] || 'bg-secondary'}">${r.statusText}</span>` },
+                    { data: 'clearedAt' },
+                    {
+                        data: 'id',
+                        className: 'text-center',
+                        render: function (id, t, r) {
+                            let btns = '';
+                            if (r.status === 1) {
+                                btns += `<a href="@Url.Action("Edit", "OutgoingCheques")/${id}" class="btn btn-sm btn-outline-warning me-1" title="تعديل"><i class="fa-solid fa-pen-to-square"></i></a>`;
+                                btns += `<button type="button" class="btn btn-sm btn-outline-success me-1 btn-clear" data-id="${id}" title="صرف من البنك"><i class="fa-solid fa-check"></i></button>`;
+                                btns += `<button type="button" class="btn btn-sm btn-outline-danger me-1 btn-return" data-id="${id}" title="ارتداد"><i class="fa-solid fa-rotate-left"></i></button>`;
+                                btns += `<button type="button" class="btn btn-sm btn-outline-dark me-1 btn-cancel" data-id="${id}" title="إلغاء"><i class="fa-solid fa-ban"></i></button>`;
+                            } else if (r.status === 2) {
+                                btns += `<button type="button" class="btn btn-sm btn-outline-danger me-1 btn-return" data-id="${id}" title="ارتداد"><i class="fa-solid fa-rotate-left"></i></button>`;
+                            }
+                            btns += `<a href="@Url.Action("PrintIssue", "OutgoingCheques")/${r.outgoingChequeIssueId}" target="_blank" class="btn btn-sm btn-outline-secondary" title="طباعة"><i class="fa-solid fa-print"></i></a>`;
+                            return btns;
+                        }
+                    }
+                ]
+            });
+
+            $('#btnSearch').click(() => table.ajax.reload());
+            $('#btnReset').click(() => {
+                $('#filterChequeNumber, #filterVendorId, #filterBankAccountId, #filterStatus').val('');
+                $('#filterVendorPicker .erp-lookup-input').val('');
+                table.ajax.reload();
+            });
+
+            const token = $('input[name="__RequestVerificationToken"]').val();
+
+            $(document).on('click', '.btn-clear', function () {
+                $('#clearChequeId').val($(this).data('id'));
+                $('#clearModal').modal('show');
+            });
+
+            $('#btnConfirmClear').click(async function () {
+                const resp = await fetch('@Url.Action("Clear", "OutgoingCheques")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                    body: JSON.stringify({
+                        outgoingChequeId: parseInt($('#clearChequeId').val()),
+                        clearDate: $('#clearDate').val(),
+                        bankAccountId: $('#clearBankAccountId').val() ? parseInt($('#clearBankAccountId').val()) : null,
+                        clearanceReference: $('#clearRef').val(),
+                        notes: $('#clearNotes').val()
+                    })
+                });
+                const res = await resp.json();
+                alert(res.message);
+                if (res.success) { $('#clearModal').modal('hide'); table.ajax.reload(); }
+            });
+
+            $(document).on('click', '.btn-return', function () {
+                $('#returnChequeId').val($(this).data('id'));
+                $('#returnModal').modal('show');
+            });
+
+            $('#btnConfirmReturn').click(async function () {
+                const resp = await fetch('@Url.Action("Return", "OutgoingCheques")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                    body: JSON.stringify({
+                        outgoingChequeId: parseInt($('#returnChequeId').val()),
+                        returnDate: $('#returnDate').val(),
+                        returnReason: $('#returnReason').val(),
+                        bankFeeAmountForeign: parseFloat($('#returnFee').val() || '0') || 0,
+                        notes: $('#returnNotes').val()
+                    })
+                });
+                const res = await resp.json();
+                alert(res.message);
+                if (res.success) { $('#returnModal').modal('hide'); table.ajax.reload(); }
+            });
+
+            $(document).on('click', '.btn-cancel', async function () {
+                const id = $(this).data('id');
+                const reason = prompt('يرجى إدخال سبب إلغاء الشيك الصادر:');
+                if (!reason) return;
+                const resp = await fetch(`@Url.Action("Cancel", "OutgoingCheques")?id=${id}&reason=${encodeURIComponent(reason)}`, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                });
+                const res = await resp.json();
+                alert(res.message);
+                if (res.success) table.ajax.reload();
+            });
+        });
+    </script>
+}

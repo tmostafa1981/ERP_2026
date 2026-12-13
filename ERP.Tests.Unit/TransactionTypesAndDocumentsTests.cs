@@ -475,5 +475,139 @@ namespace ERP.Tests.Unit
             Assert.NotEmpty(targets);
             Assert.Contains(targets, t => t.Id == 2);
         }
+
+        [Fact]
+        public async Task SalesInvoice_ConvertedFromDeliveryNote_GeneratesCogsAndClearsGdniAccount()
+        {
+            var dbName = Guid.NewGuid().ToString();
+            using var context = CreateDbContext(dbName);
+            await SeedBaseDataAsync(context);
+
+            var invAcc = new GLAccount { Id = 1203, Code = "120301", NameAr = "مخزون", NameEn = "Inventory", AccountCategory = AccountCategory.Assets, BranchId = 1, IsActive = true };
+            var gdniAcc = new GLAccount { Id = 1211, Code = "121101", NameAr = "بضائع مسلمة بدون فاتورة", NameEn = "Goods Delivered Not Invoiced", AccountCategory = AccountCategory.Assets, BranchId = 1, IsActive = true };
+            var cogsAcc = new GLAccount { Id = 5101, Code = "510101", NameAr = "تكلفة البضاعة المباعة", NameEn = "COGS", AccountCategory = AccountCategory.Expenses, BranchId = 1, IsActive = true };
+            context.GLAccounts.AddRange(invAcc, gdniAcc, cogsAcc);
+
+            var dnType = new TransactionType
+            {
+                Id = 10,
+                Code = "DN_MAIN",
+                NameAr = "إذن تسليم مخزن",
+                NameEn = "Delivery Note",
+                Module = TransactionModule.Sales,
+                BaseNature = DocumentBaseNature.IssueVoucher,
+                InventoryEffect = InventoryEffect.IssueStock,
+                AccountingEffect = AccountingEffect.COGSAndInventoryOnly,
+                IsCashAllowed = false,
+                IsCreditAllowed = true,
+                CodeSequencePrefix = "DN-",
+                DefaultWarehouseId = 1,
+                DefaultCogsAccountId = gdniAcc.Id,
+                DefaultCreditAccountId = invAcc.Id,
+                DefaultInventoryAccountId = invAcc.Id,
+                IsActive = true
+            };
+            var siType = new TransactionType
+            {
+                Id = 11,
+                Code = "SI_MAIN",
+                NameAr = "فاتورة مبيعات",
+                NameEn = "Sales Invoice",
+                Module = TransactionModule.Sales,
+                BaseNature = DocumentBaseNature.Invoice,
+                InventoryEffect = InventoryEffect.None,
+                AccountingEffect = AccountingEffect.FullInvoiceAndCOGS,
+                IsCashAllowed = true,
+                IsCreditAllowed = true,
+                CodeSequencePrefix = "SIM-",
+                DefaultDebitAccountId = 101,
+                DefaultCreditAccountId = 401,
+                DefaultCogsAccountId = cogsAcc.Id,
+                IsActive = true
+            };
+            context.TransactionTypes.AddRange(dnType, siType);
+            context.TransactionTypeConversions.Add(new TransactionTypeConversion
+            {
+                SourceTransactionTypeId = dnType.Id,
+                TargetTransactionTypeId = siType.Id,
+                IsActive = true
+            });
+
+            context.ItemWarehouseCosts.Add(new ItemWarehouseCost
+            {
+                ItemId = 1,
+                WarehouseId = 1,
+                BranchId = 1,
+                CurrentQuantity = 10m,
+                MovingAverageCost = 300m,
+                TotalCost = 3000m,
+                LastUpdatedDate = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+
+            var (docService, _, convService, _) = CreateServices(context);
+
+            // 1. Create and post Delivery Note (2 units @ cost 300 = 600)
+            var dnDto = new DocumentHeaderDto
+            {
+                BranchId = 1,
+                FiscalYearId = 1,
+                TransactionTypeId = dnType.Id,
+                DocumentDate = DateTime.Today,
+                PaymentMethod = VoucherPaymentMethod.Other,
+                PartyType = DocumentPartyType.Customer,
+                PartyId = 1,
+                WarehouseId = 1,
+                Lines = new List<DocumentLineDto>
+                {
+                    new DocumentLineDto
+                    {
+                        LineNumber = 1,
+                        ItemId = 1,
+                        UnitId = 1,
+                        Quantity = 2m,
+                        UnitPrice = 500m,
+                        WarehouseId = 1
+                    }
+                }
+            };
+            var dnCreate = await docService.CreateDocumentAsync(dnDto, "test-user", postImmediately: true);
+            Assert.True(dnCreate.Success, dnCreate.Message);
+
+            var dnEntity = await context.DocumentHeaders
+                .Include(d => d.Lines)
+                .FirstAsync(d => d.Id == dnCreate.DocumentId!.Value);
+            Assert.Equal(600m, dnEntity.Lines.First().TotalCost);
+
+            // 2. Convert Delivery Note -> Sales Invoice (FullInvoiceAndCOGS + InventoryEffect.None) and post
+            var convRes = await convService.ConvertDocumentsAsync(new ConvertDocumentRequestDto
+            {
+                SourceDocumentIds = new List<int> { dnEntity.Id },
+                TargetTransactionTypeId = siType.Id,
+                SelectedLines = new List<ConvertDocumentLineSelectionDto>
+                {
+                    new ConvertDocumentLineSelectionDto
+                    {
+                        SourceDocumentLineId = dnEntity.Lines.First().Id,
+                        QuantityToConvert = 2m
+                    }
+                }
+            }, "test-user", 1);
+            Assert.True(convRes.Success, convRes.Message);
+
+            var siDoc = await context.DocumentHeaders
+                .FirstAsync(d => d.Id == convRes.NewDocumentId!.Value);
+            Assert.Equal(DocumentStatus.Posted, siDoc.Status);
+            Assert.NotNull(siDoc.JournalEntryHeaderId);
+
+            var siJeLines = await context.JournalEntryLines
+                .Where(l => l.JournalEntryHeaderId == siDoc.JournalEntryHeaderId!.Value)
+                .ToListAsync();
+
+            // Verify COGS is debited (600) and GDNI clearing account is credited (600)
+            Assert.Contains(siJeLines, l => l.AccountId == cogsAcc.Id && l.DebitLocal == 600m && l.CreditLocal == 0m);
+            Assert.Contains(siJeLines, l => l.AccountId == gdniAcc.Id && l.DebitLocal == 0m && l.CreditLocal == 600m);
+            Assert.Equal(siJeLines.Sum(l => l.DebitLocal), siJeLines.Sum(l => l.CreditLocal));
+        }
     }
 }

@@ -110,8 +110,20 @@
                         <button type="button" id="btnRebuildSelected" class="btn btn-danger btn-sm fw-bold">
                             <i class="fa-solid fa-rotate me-1"></i> إعادة توليد القيود للمحدد
                         </button>
+                        <button type="button" id="btnCancelRebuild" class="btn btn-outline-secondary btn-sm fw-bold d-none">
+                            <i class="fa-solid fa-stop me-1"></i> إيقاف
+                        </button>
                     </div>
                 }
+            </div>
+            <div id="rebuildProgressBox" class="px-3 py-2 border-bottom bg-light d-none">
+                <div class="d-flex justify-content-between align-items-center small fw-bold mb-1">
+                    <span id="rebuildProgressText">جاري إعادة توليد القيود...</span>
+                    <span id="rebuildProgressStats" class="font-monospace">0 / 0</span>
+                </div>
+                <div class="progress" style="height: 8px;">
+                    <div id="rebuildProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-danger" role="progressbar" style="width: 0%"></div>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-bordered table-hover table-sm align-middle mb-0 small">
@@ -191,6 +203,13 @@
             document.querySelectorAll('.row-check').forEach(cb => cb.checked = this.checked);
         });
 
+        let cancelRebuildRequested = false;
+
+        document.getElementById('btnCancelRebuild')?.addEventListener('click', function () {
+            cancelRebuildRequested = true;
+            this.disabled = true;
+        });
+
         document.getElementById('btnRebuildSelected')?.addEventListener('click', async function () {
             const ids = Array.from(document.querySelectorAll('.row-check:checked')).map(cb => parseInt(cb.value));
             if (ids.length === 0) {
@@ -203,30 +222,81 @@
                 return;
             }
 
-            const origHtml = this.innerHTML;
-            this.disabled = true;
-            this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> جاري التنفيذ...';
+            const btn = this;
+            const cancelBtn = document.getElementById('btnCancelRebuild');
+            const progressBox = document.getElementById('rebuildProgressBox');
+            const progressBar = document.getElementById('rebuildProgressBar');
+            const progressText = document.getElementById('rebuildProgressText');
+            const progressStats = document.getElementById('rebuildProgressStats');
+
+            const origHtml = btn.innerHTML;
+            cancelRebuildRequested = false;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> جاري التنفيذ...';
+            cancelBtn?.classList.remove('d-none');
+            if (cancelBtn) cancelBtn.disabled = false;
+            progressBox?.classList.remove('d-none');
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+            const batchSize = 5;
+            let processed = 0;
+            let totalSuccess = 0;
+            let totalFail = 0;
+            const allErrors = [];
 
             try {
-                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
-                const res = await fetch('@Url.Action("RebuildDocuments", "JournalMaintenance")', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'RequestVerificationToken': token
-                    },
-                    body: JSON.stringify({ documentIds: ids, allowClosedPeriod: allowClosed })
-                });
-                const data = await res.json();
-                alert(data.message || 'تمت العملية.');
-                if (data.success) {
+                for (let i = 0; i < ids.length; i += batchSize) {
+                    if (cancelRebuildRequested) break;
+
+                    const chunk = ids.slice(i, i + batchSize);
+                    const pct = Math.round((processed / ids.length) * 100);
+                    if (progressBar) progressBar.style.width = `${pct}%`;
+                    if (progressStats) progressStats.textContent = `${processed} / ${ids.length} (نجح: ${totalSuccess} | فشل: ${totalFail})`;
+
+                    const res = await fetch('@Url.Action("RebuildDocuments", "JournalMaintenance")', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': token
+                        },
+                        body: JSON.stringify({ documentIds: chunk, allowClosedPeriod: allowClosed })
+                    });
+
+                    if (!res.ok) {
+                        totalFail += chunk.length;
+                        allErrors.push(`خطأ من الخادم (HTTP ${res.status})`);
+                    } else {
+                        const data = await res.json();
+                        totalSuccess += data.successCount || 0;
+                        totalFail += data.failCount || 0;
+                        if (Array.isArray(data.errors) && data.errors.length) {
+                            allErrors.push(...data.errors);
+                        } else if (!data.success && data.message) {
+                            allErrors.push(data.message);
+                        }
+                    }
+
+                    processed += chunk.length;
+                    const pctAfter = Math.round((processed / ids.length) * 100);
+                    if (progressBar) progressBar.style.width = `${pctAfter}%`;
+                    if (progressStats) progressStats.textContent = `${processed} / ${ids.length} (نجح: ${totalSuccess} | فشل: ${totalFail})`;
+                }
+
+                if (progressText) {
+                    progressText.textContent = cancelRebuildRequested ? 'تم إيقاف العملية.' : 'اكتملت العملية.';
+                }
+
+                const errPreview = allErrors.length ? `\n\nتفاصيل الأخطاء:\n- ${allErrors.slice(0, 5).join('\n- ')}` : '';
+                alert(`تم تحديث/إنشاء القيود لعدد (${totalSuccess}) مستند، وفشل (${totalFail}) مستند.${errPreview}`);
+                if (totalSuccess > 0) {
                     window.location.reload();
                 }
             } catch (e) {
-                alert('حدث خطأ أثناء الاتصال بالسيرفر.');
+                alert(`حدث خطأ أثناء الاتصال بالسيرفر بعد معالجة (${processed}) مستند.`);
             } finally {
-                this.disabled = false;
-                this.innerHTML = origHtml;
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                cancelBtn?.classList.add('d-none');
             }
         });
     </script>

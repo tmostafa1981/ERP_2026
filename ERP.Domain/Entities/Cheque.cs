@@ -16,9 +16,10 @@ namespace ERP.Domain.Entities
         public int BranchId { get; set; }
         public int FiscalYearId { get; set; }
 
-        // الربط بسند القبض الأصلي وسطر السند
-        public int VoucherHeaderId { get; set; }
-        public int VoucherLineId { get; set; }
+        // الربط بسند القبض الأصلي أو حركة استلام الشيكات المستقلة
+        public int? VoucherHeaderId { get; set; }
+        public int? VoucherLineId { get; set; }
+        public int? IncomingChequeReceiptId { get; set; }
 
         // بيانات العميل والحسابات
         public int? CustomerId { get; set; }
@@ -31,6 +32,7 @@ namespace ERP.Domain.Entities
         public DateTime DueDate { get; set; }
         public int? BankId { get; set; }
         public string? BankName { get; set; }
+        public string? BankBranchName { get; set; }
         public string? DrawerName { get; set; }
 
         // العملة والمبالغ
@@ -63,6 +65,7 @@ namespace ERP.Domain.Entities
         public string? CancellationReason { get; set; }
 
         public string? Notes { get; set; }
+        public string? AttachmentPath { get; set; }
 
         // التتبع والتدقيق
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -75,6 +78,7 @@ namespace ERP.Domain.Entities
         public FiscalYear? FiscalYear { get; set; }
         public VoucherHeader? VoucherHeader { get; set; }
         public VoucherLine? VoucherLine { get; set; }
+        public IncomingChequeReceipt? IncomingChequeReceipt { get; set; }
         public Customer? Customer { get; set; }
         public GLAccount? CustomerAccount { get; set; }
         public GLAccount? ReceivedAccount { get; set; }

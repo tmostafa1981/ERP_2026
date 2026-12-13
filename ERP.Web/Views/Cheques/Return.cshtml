@@ -61,7 +61,16 @@
                         <label class="form-check-label small fw-bold" for="reopenChequeBalance">إعادة فتح الرصيد القابل للتحصيل</label>
                     </div>
                 </div>
-                <div class="col-12">
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">رسوم البنك (إن وجدت)</label>
+                    <input type="number" step="0.01" min="0" id="bankFeeAmountForeign" class="form-control form-control-sm" value="0" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">مرفق الارتداد</label>
+                    <input type="file" id="returnAttachmentFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.pdf,.webp" />
+                    <input type="hidden" id="returnAttachmentPath" />
+                </div>
+                <div class="col-md-6">
                     <label class="form-label fw-bold small">ملاحظات</label>
                     <input type="text" id="notes" class="form-control form-control-sm" placeholder="ملاحظات إضافية..." />
                 </div>
@@ -100,6 +109,26 @@
             $('#amountForeign').val(maxVal.toFixed(2));
         });
 
+        $('#returnAttachmentFile').on('change', async function () {
+            const file = this.files[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('file', file);
+            const token = $('input[name="__RequestVerificationToken"]').val();
+            const resp = await fetch('@Url.Action("UploadAttachment", "Cheques")', {
+                method: 'POST',
+                headers: { 'RequestVerificationToken': token },
+                body: fd
+            });
+            const res = await resp.json();
+            if (res.success) {
+                $('#returnAttachmentPath').val(res.path);
+            } else {
+                alert(res.message || 'فشل رفع المرفق');
+                this.value = '';
+            }
+        });
+
         $('#btnSubmitReturn').click(function () {
             const btn = $(this);
             const reason = $('#returnReason').val().trim();
@@ -119,6 +148,8 @@
                     bankId: $('#bankId').val() ? parseInt($('#bankId').val()) : null,
                     returnReason: reason,
                     amountForeign: amount,
+                    bankFeeAmountForeign: parseFloat($('#bankFeeAmountForeign').val() || '0') || 0,
+                    attachmentPath: $('#returnAttachmentPath').val() || null,
                     reopenChequeBalance: $('#reopenChequeBalance').is(':checked'),
                     notes: $('#notes').val()
                 })

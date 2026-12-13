@@ -1,0 +1,224 @@
+@model ERP.Application.DTOs.ChequeDetailsDto
+@using System.Globalization
+@{
+    bool isAr = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isAr ? ar : en;
+    ViewData["Title"] = T($"تعديل الشيك الوارد رقم {Model.ChequeNumber}", $"Edit Incoming Cheque #{Model.ChequeNumber}");
+    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new();
+    bool isFromVoucher = Model.VoucherHeaderId.HasValue;
+    bool isFromReceipt = Model.IncomingChequeReceiptId.HasValue;
+}
+
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-0 fw-bold text-primary">
+                <i class="fa-solid fa-pen-to-square me-2"></i>@T("تعديل بيانات الشيك الوارد", "Edit Incoming Cheque")
+                <span class="badge bg-secondary font-monospace ms-1">@Model.ChequeNumber</span>
+            </h4>
+            <div class="text-muted small mt-1">
+                @T("العميل:", "Customer:") <strong>@(Model.CustomerCode != null ? $"{Model.CustomerCode} - {Model.CustomerName}" : "—")</strong> |
+                @T("الفرع:", "Branch:") <strong>@Model.BranchName</strong> |
+                @T("الحالة:", "Status:") <span class="badge bg-info text-dark">@Model.StatusText</span>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            @if (isFromVoucher)
+            {
+                <a asp-controller="CashBankVouchers" asp-action="Edit" asp-route-id="@Model.VoucherHeaderId" class="btn btn-outline-warning btn-sm">
+                    <i class="fa-solid fa-file-invoice me-1"></i>@T("تعديل سند القبض الأصلي", "Edit Original Receipt Voucher")
+                </a>
+            }
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-sm">
+                <i class="fa-solid fa-arrow-right me-1"></i>@T("رجوع لتفاصيل الشيك", "Back to Details")
+            </a>
+        </div>
+    </div>
+
+    @if (isFromVoucher)
+    {
+        <div class="alert alert-info py-2 small">
+            <i class="fa-solid fa-circle-info me-1"></i>
+            @T("هذا الشيك مستلم من خلال سند قبض. يمكنك هنا تعديل بيانات الشيك (رقم الشيك، البنك، التواريخ، الساحب، الملاحظات) وسيتم تحديث السند تلقائياً. لتعديل قيمة الشيك أو العميل يرجى تعديل سند القبض الأصلي.",
+               "This cheque was received via a Receipt Voucher. You can edit cheque details here and the voucher line will sync automatically. To change the amount or customer, edit the original Receipt Voucher.")
+        </div>
+    }
+    else if (isFromReceipt)
+    {
+        <div class="alert alert-info py-2 small">
+            <i class="fa-solid fa-circle-info me-1"></i>
+            @T("عند تعديل قيمة الشيك سيتم تحديث إجمالي حركة الاستلام والقيد المحاسبي المرتبط بها تلقائياً (في الفترة المفتوحة وقبل أي إيداع أو تحصيل).",
+               "Updating the cheque amount will automatically update the incoming receipt total and its linked journal entry (while the period is open and before any deposit or collection).")
+        </div>
+    }
+
+    <div id="editAlert" class="alert d-none"></div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="chequeId" value="@Model.Id" />
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("رقم الشيك", "Cheque Number") <span class="text-danger">*</span></label>
+                    <input type="text" id="chequeNumber" class="form-control form-control-sm font-monospace" value="@Model.ChequeNumber" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("تاريخ الإصدار", "Issue Date")</label>
+                    <input type="date" id="chequeDate" class="form-control form-control-sm" value="@(Model.ChequeDate?.ToString("yyyy-MM-dd") ?? "")" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("تاريخ الاستحقاق", "Due Date") <span class="text-danger">*</span></label>
+                    <input type="date" id="dueDate" class="form-control form-control-sm" value="@Model.DueDate.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("قيمة الشيك", "Amount") (@Model.CurrencyCode) <span class="text-danger">*</span></label>
+                    @if (isFromVoucher)
+                    {
+                        <input type="number" step="0.01" id="originalAmountForeign" class="form-control form-control-sm font-monospace bg-light" value="@Model.OriginalAmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" readonly />
+                    }
+                    else
+                    {
+                        <input type="number" step="0.01" min="0.01" id="originalAmountForeign" class="form-control form-control-sm font-monospace" value="@Model.OriginalAmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
+                    }
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("البنك المسحوب عليه", "Drawee Bank") <span class="text-danger">*</span></label>
+                    <select id="bankId" class="form-select form-select-sm">
+                        <option value="">@T("-- اختر من البنوك أو أدخل اسماً --", "-- Select Bank or Enter Name --")</option>
+                        @foreach (var b in banks)
+                        {
+                            if (Model.BankId == b.Id)
+                            {
+                                <option value="@b.Id" selected>@b.Code - @b.NameAr</option>
+                            }
+                            else
+                            {
+                                <option value="@b.Id">@b.Code - @b.NameAr</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("اسم البنك (نصي)", "Bank Name (Text)")</label>
+                    <input type="text" id="bankName" class="form-control form-control-sm" value="@Model.BankName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("فرع البنك", "Bank Branch")</label>
+                    <input type="text" id="bankBranchName" class="form-control form-control-sm" value="@Model.BankBranchName" />
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("اسم الساحب", "Drawer Name")</label>
+                    <input type="text" id="drawerName" class="form-control form-control-sm" value="@Model.DrawerName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("حساب الاستلام (أوراق القبض)", "Received Account (Notes Receivable)") <span class="text-danger">*</span></label>
+                    @if (isFromVoucher)
+                    {
+                        <input type="text" class="form-control form-control-sm bg-light" value="@Model.ReceivedAccountName" readonly />
+                    }
+                    else
+                    {
+                        <div class="erp-lookup-picker"
+                             data-type="account"
+                             id="receivedAccountPicker"
+                             data-input-name="receivedAccountId"
+                             data-input-id="receivedAccountId"
+                             data-value="@Model.ReceivedAccountId"
+                             data-text="@Model.ReceivedAccountName"
+                             data-placeholder="@T("ابحث بالكود أو اسم حساب أوراق القبض...", "Search notes receivable account...")">
+                        </div>
+                    }
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("ملاحظات", "Notes")</label>
+                    <input type="text" id="notes" class="form-control form-control-sm" value="@Model.Notes" />
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex justify-content-end gap-2">
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-sm px-3">@T("إلغاء", "Cancel")</a>
+                <button type="button" id="btnSaveEdit" class="btn btn-primary btn-sm px-4">
+                    <i class="fa-solid fa-floppy-disk me-1"></i>@T("حفظ التعديلات", "Save Changes")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            const isFromVoucher = @(isFromVoucher ? "true" : "false");
+
+            $('#bankId').on('change', function () {
+                const txt = $('#bankId option:selected').text();
+                if ($(this).val() && txt.includes(' - ')) {
+                    $('#bankName').val(txt.split(' - ').slice(1).join(' - ').trim());
+                }
+            });
+
+            $('#btnSaveEdit').on('click', async function () {
+                const $btn = $(this);
+                const $alert = $('#editAlert');
+                $alert.addClass('d-none').removeClass('alert-danger alert-success');
+
+                const recAccInput = document.querySelector('#receivedAccountPicker .erp-lookup-id');
+                const receivedAccountId = recAccInput ? (parseInt(recAccInput.value, 10) || null) : null;
+
+                const payload = {
+                    chequeId: parseInt($('#chequeId').val(), 10),
+                    chequeNumber: $('#chequeNumber').val().trim(),
+                    chequeDate: $('#chequeDate').val() || null,
+                    dueDate: $('#dueDate').val(),
+                    bankId: $('#bankId').val() ? parseInt($('#bankId').val(), 10) : null,
+                    bankName: $('#bankName').val().trim(),
+                    bankBranchName: $('#bankBranchName').val().trim() || null,
+                    drawerName: $('#drawerName').val().trim() || null,
+                    receivedAccountId: isFromVoucher ? null : receivedAccountId,
+                    originalAmountForeign: isFromVoucher ? null : (parseFloat($('#originalAmountForeign').val()) || 0),
+                    notes: $('#notes').val().trim() || null
+                };
+
+                if (!payload.chequeNumber) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("يرجى إدخال رقم الشيك.", "Please enter the cheque number.")');
+                    return;
+                }
+                if (!payload.dueDate) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("يرجى تحديد تاريخ الاستحقاق.", "Please select the due date.")');
+                    return;
+                }
+
+                $btn.prop('disabled', true);
+                try {
+                    const token = $('input[name="__RequestVerificationToken"]').val();
+                    const resp = await fetch('@Url.Action("Edit", "Cheques")', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': token
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    const res = await resp.json();
+                    if (res.success) {
+                        $alert.removeClass('d-none').addClass('alert-success').text(res.message);
+                        setTimeout(() => {
+                            window.location.href = '@Url.Action("Details", "Cheques")/' + payload.chequeId;
+                        }, 700);
+                    } else {
+                        $alert.removeClass('d-none').addClass('alert-danger').text(res.message || '@T("فشل حفظ التعديلات.", "Failed to save changes.")');
+                        $btn.prop('disabled', false);
+                    }
+                } catch (e) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("حدث خطأ في الاتصال بالخادم.", "Server communication error.")');
+                    $btn.prop('disabled', false);
+                }
+            });
+        });
+    </script>
+}

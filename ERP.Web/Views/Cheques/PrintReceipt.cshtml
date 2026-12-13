@@ -1,0 +1,75 @@
+@model ERP.Application.DTOs.IncomingChequeReceiptDetailsDto
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>إيصال استلام شيكات - @Model.ReceiptNumber</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; padding: 20px; }
+        @@media print { .no-print { display: none !important; } }
+    </style>
+</head>
+<body>
+    <div class="no-print mb-3 text-end">
+        <button onclick="window.print()" class="btn btn-primary btn-sm">طباعة</button>
+    </div>
+    <div class="border p-4">
+        <div class="d-flex justify-content-between border-bottom pb-3 mb-3">
+            <div>
+                <h4 class="fw-bold mb-1">إيصال استلام شيكات واردة</h4>
+                <div class="text-muted small">@Model.BranchName</div>
+            </div>
+            <div class="text-end">
+                <div class="fw-bold">رقم الحركة: @Model.ReceiptNumber</div>
+                <div class="small">التاريخ: @Model.ReceiptDate.ToString("yyyy-MM-dd")</div>
+            </div>
+        </div>
+        <div class="row mb-3 small">
+            <div class="col-6"><strong>استلمنا من العميل:</strong> @Model.CustomerCode - @Model.CustomerName</div>
+            <div class="col-6 text-end"><strong>إجمالي القيمة:</strong> @Model.TotalAmountForeign.ToString("N2") @Model.CurrencyCode</div>
+        </div>
+        <table class="table table-bordered table-sm small">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>رقم الشيك</th>
+                    <th>البنك</th>
+                    <th>الفرع البنكي</th>
+                    <th>الساحب</th>
+                    <th>تاريخ الاستحقاق</th>
+                    <th class="text-end">القيمة</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int i = 1; }
+                @foreach (var c in Model.Cheques)
+                {
+                    <tr>
+                        <td>@(i++)</td>
+                        <td>@c.ChequeNumber</td>
+                        <td>@(c.BankName ?? "-")</td>
+                        <td>@(c.BankBranchName ?? "-")</td>
+                        <td>@(c.DrawerName ?? "-")</td>
+                        <td>@c.DueDate.ToString("yyyy-MM-dd")</td>
+                        <td class="text-end">@c.OriginalAmountForeign.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (!string.IsNullOrWhiteSpace(Model.Notes))
+        {
+            <div class="small mb-4"><strong>ملاحظات:</strong> @Model.Notes</div>
+        }
+        <div class="row text-center mt-5 pt-4 small">
+            <div class="col-3"><div class="border-top pt-2">أمين الخزينة / المستلم</div></div>
+            <div class="col-3"><div class="border-top pt-2">المحاسب</div></div>
+            <div class="col-3"><div class="border-top pt-2">المدير المالي</div></div>
+            <div class="col-3"><div class="border-top pt-2">توقيع العميل / المسلم</div></div>
+        </div>
+    </div>
+</body>
+</html>

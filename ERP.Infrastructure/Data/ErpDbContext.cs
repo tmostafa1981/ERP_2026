@@ -69,6 +69,9 @@ namespace ERP.Infrastructure.Data
         public DbSet<UserPaymentMethodPermission> UserPaymentMethodPermissions { get; set; } = null!;
 
         // ─── Cheque Lifecycle Module ───────────────────────────────────────────────
+        public DbSet<IncomingChequeReceipt> IncomingChequeReceipts { get; set; } = null!;
+        public DbSet<OutgoingChequeIssue> OutgoingChequeIssues { get; set; } = null!;
+        public DbSet<OutgoingCheque> OutgoingCheques { get; set; } = null!;
         public DbSet<Cheque> Cheques { get; set; } = null!;
         public DbSet<ChequeDeposit> ChequeDeposits { get; set; } = null!;
         public DbSet<ChequeDepositLine> ChequeDepositLines { get; set; } = null!;
@@ -895,6 +898,33 @@ namespace ERP.Infrastructure.Data
             });
 
             // ─── Cheque Lifecycle Module Configurations ────────────────────────────
+            builder.Entity<IncomingChequeReceipt>(b =>
+            {
+                b.ToTable("IncomingChequeReceipts");
+                b.HasKey(r => r.Id);
+
+                b.Property(r => r.ReceiptNumber).HasMaxLength(50).IsRequired();
+                b.Property(r => r.Notes).HasMaxLength(1000);
+                b.Property(r => r.AttachmentPath).HasMaxLength(500);
+                b.Property(r => r.ExchangeRate).HasColumnType("decimal(18, 6)").HasDefaultValue(1.000000m);
+                b.Property(r => r.TotalAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.Property(r => r.TotalAmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+
+                b.HasIndex(r => new { r.BranchId, r.FiscalYearId, r.ReceiptNumber })
+                    .IsUnique()
+                    .HasDatabaseName("IX_IncomingChequeReceipts_Branch_FY_Number");
+                b.HasIndex(r => new { r.BranchId, r.ReceiptDate }).HasDatabaseName("IX_IncomingChequeReceipts_Branch_Date");
+                b.HasIndex(r => r.CustomerId).HasDatabaseName("IX_IncomingChequeReceipts_CustomerId");
+
+                b.HasOne(r => r.Branch).WithMany().HasForeignKey(r => r.BranchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.FiscalYear).WithMany().HasForeignKey(r => r.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.Customer).WithMany().HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.CustomerAccount).WithMany().HasForeignKey(r => r.CustomerAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.ReceivedAccount).WithMany().HasForeignKey(r => r.ReceivedAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.Currency).WithMany().HasForeignKey(r => r.CurrencyId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.JournalEntryHeader).WithMany().HasForeignKey(r => r.JournalEntryHeaderId).OnDelete(DeleteBehavior.Restrict);
+            });
+
             builder.Entity<Cheque>(b =>
             {
                 b.ToTable("Cheques");
@@ -902,9 +932,11 @@ namespace ERP.Infrastructure.Data
 
                 b.Property(c => c.ChequeNumber).HasMaxLength(50).IsRequired();
                 b.Property(c => c.BankName).HasMaxLength(150);
+                b.Property(c => c.BankBranchName).HasMaxLength(150);
                 b.Property(c => c.DrawerName).HasMaxLength(200);
                 b.Property(c => c.CancellationReason).HasMaxLength(500);
                 b.Property(c => c.Notes).HasMaxLength(1000);
+                b.Property(c => c.AttachmentPath).HasMaxLength(500);
 
                 b.Property(c => c.ExchangeRate).HasColumnType("decimal(18, 6)").HasDefaultValue(1.000000m);
                 b.Property(c => c.OriginalAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
@@ -916,7 +948,11 @@ namespace ERP.Infrastructure.Data
                 b.Property(c => c.RemainingAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
                 b.Property(c => c.RemainingAmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
 
-                b.HasIndex(c => c.VoucherLineId).IsUnique().HasDatabaseName("IX_Cheques_VoucherLineId");
+                b.HasIndex(c => c.VoucherLineId)
+                    .IsUnique()
+                    .HasFilter("[VoucherLineId] IS NOT NULL")
+                    .HasDatabaseName("IX_Cheques_VoucherLineId");
+                b.HasIndex(c => c.IncomingChequeReceiptId).HasDatabaseName("IX_Cheques_IncomingChequeReceiptId");
                 b.HasIndex(c => new { c.BranchId, c.Status, c.DueDate }).HasDatabaseName("IX_Cheques_Branch_Status_DueDate");
                 b.HasIndex(c => new { c.BranchId, c.ChequeNumber }).HasDatabaseName("IX_Cheques_Branch_ChequeNumber");
                 b.HasIndex(c => c.VoucherHeaderId).HasDatabaseName("IX_Cheques_VoucherHeaderId");
@@ -928,6 +964,7 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(c => c.FiscalYear).WithMany().HasForeignKey(c => c.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.VoucherHeader).WithMany().HasForeignKey(c => c.VoucherHeaderId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.VoucherLine).WithMany().HasForeignKey(c => c.VoucherLineId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.IncomingChequeReceipt).WithMany(r => r.Cheques).HasForeignKey(c => c.IncomingChequeReceiptId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.Customer).WithMany().HasForeignKey(c => c.CustomerId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.CustomerAccount).WithMany().HasForeignKey(c => c.CustomerAccountId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.ReceivedAccount).WithMany().HasForeignKey(c => c.ReceivedAccountId).OnDelete(DeleteBehavior.Restrict);
@@ -944,6 +981,8 @@ namespace ERP.Infrastructure.Data
                 b.HasKey(d => d.Id);
 
                 b.Property(d => d.DepositNumber).HasMaxLength(50).IsRequired();
+                b.Property(d => d.DepositSlipNumber).HasMaxLength(100);
+                b.Property(d => d.AttachmentPath).HasMaxLength(500);
                 b.Property(d => d.Notes).HasMaxLength(1000);
                 b.Property(d => d.TotalAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
                 b.Property(d => d.TotalAmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
@@ -986,6 +1025,7 @@ namespace ERP.Infrastructure.Data
                 b.HasKey(c => c.Id);
 
                 b.Property(c => c.CollectionNumber).HasMaxLength(50).IsRequired();
+                b.Property(c => c.BankReferenceNumber).HasMaxLength(100);
                 b.Property(c => c.Notes).HasMaxLength(1000);
                 b.Property(c => c.ExchangeRate).HasColumnType("decimal(18, 6)").HasDefaultValue(1.000000m);
                 b.Property(c => c.AmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
@@ -1015,6 +1055,9 @@ namespace ERP.Infrastructure.Data
                 b.Property(r => r.ReturnNumber).HasMaxLength(50).IsRequired();
                 b.Property(r => r.ReturnReason).HasMaxLength(500).IsRequired();
                 b.Property(r => r.Notes).HasMaxLength(1000);
+                b.Property(r => r.AttachmentPath).HasMaxLength(500);
+                b.Property(r => r.BankFeeAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.Property(r => r.BankFeeAmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
                 b.Property(r => r.ExchangeRate).HasColumnType("decimal(18, 6)").HasDefaultValue(1.000000m);
                 b.Property(r => r.AmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
                 b.Property(r => r.AmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
@@ -1029,6 +1072,7 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(r => r.Cheque).WithMany(ch => ch.Returns).HasForeignKey(r => r.ChequeId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(r => r.ChequeCollection).WithMany().HasForeignKey(r => r.ChequeCollectionId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(r => r.Bank).WithMany().HasForeignKey(r => r.BankId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(r => r.BankFeeAccount).WithMany().HasForeignKey(r => r.BankFeeAccountId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(r => r.Currency).WithMany().HasForeignKey(r => r.CurrencyId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(r => r.JournalEntryHeader).WithMany().HasForeignKey(r => r.JournalEntryHeaderId).OnDelete(DeleteBehavior.Restrict);
             });
@@ -1051,6 +1095,71 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(h => h.JournalEntryHeader).WithMany().HasForeignKey(h => h.JournalEntryHeaderId).OnDelete(DeleteBehavior.Restrict);
 
                 b.HasQueryFilter(h => CurrentBranchId <= 0 || h.BranchId == CurrentBranchId);
+            });
+
+            // ─── Outgoing Vendor Cheques (أوراق الدفع) ────────────────────────────
+            builder.Entity<OutgoingChequeIssue>(b =>
+            {
+                b.ToTable("OutgoingChequeIssues");
+                b.HasKey(i => i.Id);
+
+                b.Property(i => i.IssueNumber).HasMaxLength(50).IsRequired();
+                b.Property(i => i.Notes).HasMaxLength(1000);
+                b.Property(i => i.AttachmentPath).HasMaxLength(500);
+                b.Property(i => i.ExchangeRate).HasColumnType("decimal(18, 6)").HasDefaultValue(1.000000m);
+                b.Property(i => i.TotalAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.Property(i => i.TotalAmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+
+                b.HasIndex(i => new { i.BranchId, i.FiscalYearId, i.IssueNumber })
+                    .IsUnique()
+                    .HasDatabaseName("IX_OutgoingChequeIssues_Branch_FY_Number");
+                b.HasIndex(i => new { i.BranchId, i.IssueDate }).HasDatabaseName("IX_OutgoingChequeIssues_Branch_Date");
+                b.HasIndex(i => i.VendorId).HasDatabaseName("IX_OutgoingChequeIssues_VendorId");
+
+                b.HasOne(i => i.Branch).WithMany().HasForeignKey(i => i.BranchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(i => i.FiscalYear).WithMany().HasForeignKey(i => i.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(i => i.Vendor).WithMany().HasForeignKey(i => i.VendorId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(i => i.VendorAccount).WithMany().HasForeignKey(i => i.VendorAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(i => i.NotesPayableAccount).WithMany().HasForeignKey(i => i.NotesPayableAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(i => i.Currency).WithMany().HasForeignKey(i => i.CurrencyId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(i => i.JournalEntryHeader).WithMany().HasForeignKey(i => i.JournalEntryHeaderId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<OutgoingCheque>(b =>
+            {
+                b.ToTable("OutgoingCheques");
+                b.HasKey(c => c.Id);
+
+                b.Property(c => c.ChequeNumber).HasMaxLength(50).IsRequired();
+                b.Property(c => c.BankName).HasMaxLength(150);
+                b.Property(c => c.PayeeName).HasMaxLength(200);
+                b.Property(c => c.ClearanceReference).HasMaxLength(100);
+                b.Property(c => c.ReturnReason).HasMaxLength(500);
+                b.Property(c => c.CancellationReason).HasMaxLength(500);
+                b.Property(c => c.Notes).HasMaxLength(1000);
+                b.Property(c => c.AttachmentPath).HasMaxLength(500);
+                b.Property(c => c.ExchangeRate).HasColumnType("decimal(18, 6)").HasDefaultValue(1.000000m);
+                b.Property(c => c.AmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.Property(c => c.AmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.Property(c => c.BankFeeAmountForeign).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+                b.Property(c => c.BankFeeAmountLocal).HasColumnType("decimal(18, 4)").HasDefaultValue(0m);
+
+                b.HasIndex(c => new { c.BranchId, c.Status, c.DueDate }).HasDatabaseName("IX_OutgoingCheques_Branch_Status_DueDate");
+                b.HasIndex(c => new { c.BranchId, c.ChequeNumber }).HasDatabaseName("IX_OutgoingCheques_Branch_ChequeNumber");
+                b.HasIndex(c => c.VendorId).HasDatabaseName("IX_OutgoingCheques_VendorId");
+
+                b.HasOne(c => c.Branch).WithMany().HasForeignKey(c => c.BranchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.FiscalYear).WithMany().HasForeignKey(c => c.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.OutgoingChequeIssue).WithMany(i => i.Cheques).HasForeignKey(c => c.OutgoingChequeIssueId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(c => c.Vendor).WithMany().HasForeignKey(c => c.VendorId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.VendorAccount).WithMany().HasForeignKey(c => c.VendorAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.NotesPayableAccount).WithMany().HasForeignKey(c => c.NotesPayableAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.Bank).WithMany().HasForeignKey(c => c.BankId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.BankAccount).WithMany().HasForeignKey(c => c.BankAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.ClearedBankAccount).WithMany().HasForeignKey(c => c.ClearedBankAccountId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.Currency).WithMany().HasForeignKey(c => c.CurrencyId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.ClearanceJournalEntry).WithMany().HasForeignKey(c => c.ClearanceJournalEntryId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(c => c.ReturnJournalEntry).WithMany().HasForeignKey(c => c.ReturnJournalEntryId).OnDelete(DeleteBehavior.Restrict);
             });
 
             // ─── Phase 7 – Universal Transaction Types & Document Engine ───────────────

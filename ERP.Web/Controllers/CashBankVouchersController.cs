@@ -209,7 +209,7 @@ namespace ERP.Web.Controllers
                         h.VoucherNumber,
                         VoucherDate = h.VoucherDate.ToString("yyyy-MM-dd"),
                         CashBankAccountName = h.CashBankAccount != null ? $"{h.CashBankAccount.Code} - {h.CashBankAccount.LocalizedName}" : "-",
-                        PaymentMethodText = h.PaymentMethod == VoucherPaymentMethod.Cash ? "نقداً" : (h.PaymentMethod == VoucherPaymentMethod.Cheque ? "شيك" : "تحويل"),
+                        PaymentMethodText = h.PaymentMethod == VoucherPaymentMethod.Cash ? "نقداً" : (h.PaymentMethod == VoucherPaymentMethod.Cheque ? "شيك" : (h.PaymentMethod == VoucherPaymentMethod.BankDeposit ? "إيداع بنكي" : "تحويل")),
                         CurrencyCode = h.Currency != null ? h.Currency.Code : "EGP",
                         h.ExchangeRate,
                         h.TotalAmountForeign,
@@ -433,6 +433,19 @@ namespace ERP.Web.Controllers
             {
                 if (line.AmountForeign <= 0)
                     return Json(new { success = false, message = $"السطر {lineNum}: يجب إدخال مبلغ أكبر من الصفر." });
+
+                if (model.VoucherType == VoucherType.Receipt &&
+                    line.PaymentMethod != VoucherPaymentMethod.Cash &&
+                    line.PaymentMethod != VoucherPaymentMethod.BankTransfer &&
+                    line.PaymentMethod != VoucherPaymentMethod.BankDeposit)
+                {
+                    return Json(new { success = false, message = $"السطر {lineNum}: سند القبض مخصص لاستلام الأموال الفعلية فقط (نقداً، تحويل بنكي، إيداع بنكي). لاستلام الشيكات يرجى استخدام شاشة استلام الشيكات الواردة." });
+                }
+
+                if (model.VoucherType == VoucherType.Payment && line.PaymentMethod == VoucherPaymentMethod.Cheque)
+                {
+                    return Json(new { success = false, message = $"السطر {lineNum}: تم فصل الشيكات الصادرة عن سند الصرف. لإصدار شيكات للموردين يرجى استخدام شاشة إصدار الشيكات الصادرة." });
+                }
 
                 if (line.PaymentMethod == VoucherPaymentMethod.Cheque)
                 {
@@ -906,6 +919,21 @@ namespace ERP.Web.Controllers
                         PaymentMethod = line.PaymentMethod,
                         CreatedAt = DateTime.UtcNow
                     };
+
+                    if (existing.VoucherType == VoucherType.Receipt &&
+                        line.PaymentMethod != VoucherPaymentMethod.Cash &&
+                        line.PaymentMethod != VoucherPaymentMethod.BankTransfer &&
+                        line.PaymentMethod != VoucherPaymentMethod.BankDeposit)
+                    {
+                        await transaction.RollbackAsync();
+                        return Json(new { success = false, message = $"السطر {lineNum}: سند القبض مخصص لاستلام الأموال الفعلية فقط (نقداً، تحويل بنكي، إيداع بنكي). لاستلام الشيكات يرجى استخدام شاشة استلام الشيكات الواردة." });
+                    }
+
+                    if (existing.VoucherType == VoucherType.Payment && line.PaymentMethod == VoucherPaymentMethod.Cheque)
+                    {
+                        await transaction.RollbackAsync();
+                        return Json(new { success = false, message = $"السطر {lineNum}: تم فصل الشيكات الصادرة عن سند الصرف. لإصدار شيكات للموردين يرجى استخدام شاشة إصدار الشيكات الصادرة." });
+                    }
 
                     if (line.PaymentMethod == VoucherPaymentMethod.Cheque)
                     {
@@ -1888,8 +1916,8 @@ namespace ERP.Web.Controllers
 
             var lineIds = chequeLines.Select(l => l.Id).ToList();
             var existingCheques = await _context.Cheques
-                .Where(c => lineIds.Contains(c.VoucherLineId))
-                .ToDictionaryAsync(c => c.VoucherLineId);
+                .Where(c => c.VoucherLineId.HasValue && lineIds.Contains(c.VoucherLineId.Value))
+                .ToDictionaryAsync(c => c.VoucherLineId!.Value);
 
             foreach (var line in chequeLines)
             {

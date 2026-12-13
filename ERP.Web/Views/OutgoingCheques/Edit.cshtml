@@ -1,0 +1,209 @@
+@model ERP.Application.DTOs.OutgoingChequeEditDto
+@using System.Globalization
+@{
+    bool isAr = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isAr ? ar : en;
+    ViewData["Title"] = T($"تعديل الشيك الصادر رقم {Model.ChequeNumber}", $"Edit Outgoing Cheque #{Model.ChequeNumber}");
+    var bankAccounts = ViewBag.BankAccounts as List<ERP.Domain.Entities.GLAccount> ?? new();
+    var banks = ViewBag.Banks as List<ERP.Domain.Entities.Bank> ?? new();
+}
+
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-0 fw-bold text-primary">
+                <i class="fa-solid fa-pen-to-square me-2"></i>@T("تعديل بيانات الشيك الصادر", "Edit Outgoing Cheque")
+                <span class="badge bg-secondary font-monospace ms-1">@Model.ChequeNumber</span>
+            </h4>
+            <div class="text-muted small mt-1">
+                @T("المورد:", "Vendor:") <strong>@Model.VendorDisplay</strong> |
+                @T("حركة الإصدار:", "Issue:") <a asp-action="IssueDetails" asp-route-id="@Model.OutgoingChequeIssueId">@Model.IssueNumber</a> |
+                @T("الحالة:", "Status:") <span class="badge bg-warning text-dark">@Model.StatusText</span>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="IssueDetails" asp-route-id="@Model.OutgoingChequeIssueId" class="btn btn-outline-info btn-sm">
+                <i class="fa-solid fa-file-lines me-1"></i>@T("تفاصيل حركة الإصدار", "Issue Details")
+            </a>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                <i class="fa-solid fa-arrow-right me-1"></i>@T("رجوع للشيكات الصادرة", "Back to Outgoing Cheques")
+            </a>
+        </div>
+    </div>
+
+    <div class="alert alert-info py-2 small">
+        <i class="fa-solid fa-circle-info me-1"></i>
+        @T("عند تعديل قيمة الشيك الصادر سيتم تحديث إجمالي حركة الإصدار والقيد المحاسبي المرتبط بها تلقائياً (في الفترة المفتوحة وقبل الصرف أو الارتجاع).",
+           "Updating the outgoing cheque amount will automatically update the issue total and its linked journal entry (while the period is open and before clearance or return).")
+    </div>
+
+    <div id="editAlert" class="alert d-none"></div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="outgoingChequeId" value="@Model.Id" />
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("رقم الشيك", "Cheque Number") <span class="text-danger">*</span></label>
+                    <input type="text" id="chequeNumber" class="form-control form-control-sm font-monospace" value="@Model.ChequeNumber" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("تاريخ التحرير", "Issue Date")</label>
+                    <input type="date" id="chequeDate" class="form-control form-control-sm" value="@(Model.ChequeDate?.ToString("yyyy-MM-dd") ?? "")" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("تاريخ الاستحقاق", "Due Date") <span class="text-danger">*</span></label>
+                    <input type="date" id="dueDate" class="form-control form-control-sm" value="@Model.DueDate.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">@T("قيمة الشيك", "Amount") (@Model.CurrencyCode) <span class="text-danger">*</span></label>
+                    <input type="number" step="0.01" min="0.01" id="amountForeign" class="form-control form-control-sm font-monospace" value="@Model.AmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("الحساب البنكي المسحوب عليه", "Bank Account") <span class="text-danger">*</span></label>
+                    <select id="bankAccountId" class="form-select form-select-sm">
+                        @foreach (var acc in bankAccounts)
+                        {
+                            if (Model.BankAccountId == acc.Id)
+                            {
+                                <option value="@acc.Id" selected>@acc.Code - @acc.LocalizedName</option>
+                            }
+                            else
+                            {
+                                <option value="@acc.Id">@acc.Code - @acc.LocalizedName</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("البنك (اختياري)", "Bank (Optional)")</label>
+                    <select id="bankId" class="form-select form-select-sm">
+                        <option value="">@T("-- اختياري --", "-- Optional --")</option>
+                        @foreach (var b in banks)
+                        {
+                            if (Model.BankId == b.Id)
+                            {
+                                <option value="@b.Id" selected>@b.Code - @b.NameAr</option>
+                            }
+                            else
+                            {
+                                <option value="@b.Id">@b.Code - @b.NameAr</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("اسم المستفيد", "Payee Name")</label>
+                    <input type="text" id="payeeName" class="form-control form-control-sm" value="@Model.PayeeName" />
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("اسم البنك (نصي)", "Bank Name (Text)")</label>
+                    <input type="text" id="bankName" class="form-control form-control-sm" value="@Model.BankName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("حساب أوراق الدفع", "Notes Payable Account") <span class="text-danger">*</span></label>
+                    <div class="erp-lookup-picker"
+                         data-type="account"
+                         id="notesPayableAccountPicker"
+                         data-input-name="notesPayableAccountId"
+                         data-input-id="notesPayableAccountId"
+                         data-value="@Model.NotesPayableAccountId"
+                         data-text="@Model.NotesPayableAccountDisplay"
+                         data-placeholder="@T("ابحث بالكود أو اسم حساب أوراق الدفع...", "Search notes payable account...")">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">@T("ملاحظات", "Notes")</label>
+                    <input type="text" id="notes" class="form-control form-control-sm" value="@Model.Notes" />
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex justify-content-end gap-2">
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">@T("إلغاء", "Cancel")</a>
+                <button type="button" id="btnSaveEdit" class="btn btn-primary btn-sm px-4">
+                    <i class="fa-solid fa-floppy-disk me-1"></i>@T("حفظ التعديلات", "Save Changes")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('#bankId').on('change', function () {
+                const txt = $('#bankId option:selected').text();
+                if ($(this).val() && txt.includes(' - ')) {
+                    $('#bankName').val(txt.split(' - ').slice(1).join(' - ').trim());
+                }
+            });
+
+            $('#btnSaveEdit').on('click', async function () {
+                const $btn = $(this);
+                const $alert = $('#editAlert');
+                $alert.addClass('d-none').removeClass('alert-danger alert-success');
+
+                const npAccInput = document.querySelector('#notesPayableAccountPicker .erp-lookup-id');
+                const notesPayableAccountId = npAccInput ? (parseInt(npAccInput.value, 10) || null) : null;
+
+                const payload = {
+                    outgoingChequeId: parseInt($('#outgoingChequeId').val(), 10),
+                    chequeNumber: $('#chequeNumber').val().trim(),
+                    chequeDate: $('#chequeDate').val() || null,
+                    dueDate: $('#dueDate').val(),
+                    bankAccountId: parseInt($('#bankAccountId').val(), 10) || 0,
+                    notesPayableAccountId: notesPayableAccountId,
+                    bankId: $('#bankId').val() ? parseInt($('#bankId').val(), 10) : null,
+                    bankName: $('#bankName').val().trim() || null,
+                    payeeName: $('#payeeName').val().trim() || null,
+                    amountForeign: parseFloat($('#amountForeign').val()) || 0,
+                    notes: $('#notes').val().trim() || null
+                };
+
+                if (!payload.chequeNumber) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("يرجى إدخال رقم الشيك.", "Please enter the cheque number.")');
+                    return;
+                }
+                if (!payload.dueDate) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("يرجى تحديد تاريخ الاستحقاق.", "Please select the due date.")');
+                    return;
+                }
+                if (payload.bankAccountId <= 0) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("يرجى اختيار الحساب البنكي.", "Please select the bank account.")');
+                    return;
+                }
+
+                $btn.prop('disabled', true);
+                try {
+                    const token = $('input[name="__RequestVerificationToken"]').val();
+                    const resp = await fetch('@Url.Action("Edit", "OutgoingCheques")', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': token
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    const res = await resp.json();
+                    if (res.success) {
+                        $alert.removeClass('d-none').addClass('alert-success').text(res.message);
+                        setTimeout(() => {
+                            window.location.href = '@Url.Action("Index", "OutgoingCheques")';
+                        }, 700);
+                    } else {
+                        $alert.removeClass('d-none').addClass('alert-danger').text(res.message || '@T("فشل حفظ التعديلات.", "Failed to save changes.")');
+                        $btn.prop('disabled', false);
+                    }
+                } catch (e) {
+                    $alert.removeClass('d-none').addClass('alert-danger').text('@T("حدث خطأ في الاتصال بالخادم.", "Server communication error.")');
+                    $btn.prop('disabled', false);
+                }
+            });
+        });
+    </script>
+}

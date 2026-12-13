@@ -24,8 +24,13 @@ namespace ERP.Domain.Entities
         public decimal AmountForeign { get; set; }
         public decimal AmountLocal { get; set; }
 
+        public decimal BankFeeAmountForeign { get; set; }
+        public decimal BankFeeAmountLocal { get; set; }
+        public int? BankFeeAccountId { get; set; }
+
         public bool ReopenChequeBalance { get; set; } = true;
         public string? Notes { get; set; }
+        public string? AttachmentPath { get; set; }
         public int? JournalEntryHeaderId { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -37,6 +42,7 @@ namespace ERP.Domain.Entities
         public Cheque? Cheque { get; set; }
         public ChequeCollection? ChequeCollection { get; set; }
         public Bank? Bank { get; set; }
+        public GLAccount? BankFeeAccount { get; set; }
         public Currency? Currency { get; set; }
         public JournalEntryHeader? JournalEntryHeader { get; set; }
     }

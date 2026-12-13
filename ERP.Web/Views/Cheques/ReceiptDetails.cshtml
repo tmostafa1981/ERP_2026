@@ -1,0 +1,113 @@
+@model ERP.Application.DTOs.IncomingChequeReceiptDetailsDto
+@using System.Globalization
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = $"{T("حركة استلام شيكات", "Incoming Cheque Receipt")} - {Model.ReceiptNumber}";
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-1 fw-bold text-primary">
+                <i class="fa-solid fa-money-check-dollar me-2"></i>@T("حركة استلام شيكات واردة", "Incoming Cheque Receipt"): <span class="font-monospace">@Model.ReceiptNumber</span>
+            </h4>
+            <p class="text-muted small mb-0">@Model.BranchName | @Model.ReceiptDate.ToString("yyyy-MM-dd")</p>
+        </div>
+        <div class="d-flex gap-2">
+            @if (CurrentUserContext.HasPermission("Cash.Cheque.Print"))
+            {
+                <a asp-action="PrintReceipt" asp-route-id="@Model.Id" target="_blank" class="btn btn-outline-dark btn-sm">
+                    <i class="fa-solid fa-print me-1"></i>@T("طباعة", "Print")
+                </a>
+            }
+            @if (CurrentUserContext.HasPermission("Cash.Cheque.Receive"))
+            {
+                <a asp-action="Receive" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-plus me-1"></i>@T("استلام شيكات جديدة", "New Receipt")
+                </a>
+            }
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                <i class="fa-solid fa-list me-1"></i>@T("إدارة الشيكات", "Cheques")
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body">
+            <div class="row g-3 small">
+                <div class="col-md-3"><strong>@T("رقم الحركة:", "Receipt No.:")</strong> <span class="font-monospace">@Model.ReceiptNumber</span></div>
+                <div class="col-md-3"><strong>@T("تاريخ الاستلام:", "Date:")</strong> @Model.ReceiptDate.ToString("yyyy-MM-dd")</div>
+                <div class="col-md-3"><strong>@T("الفرع:", "Branch:")</strong> @Model.BranchName</div>
+                <div class="col-md-3"><strong>@T("العملة:", "Currency:")</strong> @Model.CurrencyCode (@Model.ExchangeRate.ToString("N4"))</div>
+                <div class="col-md-4"><strong>@T("العميل:", "Customer:")</strong> @Model.CustomerCode - @Model.CustomerName</div>
+                <div class="col-md-4"><strong>@T("حساب العميل:", "Customer Account:")</strong> @Model.CustomerAccountName</div>
+                <div class="col-md-4"><strong>@T("حافظة الشيكات:", "Portfolio Account:")</strong> @Model.ReceivedAccountName</div>
+                <div class="col-md-4"><strong>@T("الإجمالي:", "Total:")</strong> <span class="fw-bold text-success font-monospace">@Model.TotalAmountForeign.ToString("N2") @Model.CurrencyCode</span></div>
+                <div class="col-md-4">
+                    <strong>@T("القيد المحاسبي:", "Journal Entry:")</strong>
+                    @if (Model.JournalEntryHeaderId.HasValue)
+                    {
+                        <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@Model.JournalEntryHeaderId">@Model.JournalEntryNumber</a>
+                    }
+                    else
+                    {
+                        <span>-</span>
+                    }
+                </div>
+                <div class="col-md-4">
+                    @if (!string.IsNullOrWhiteSpace(Model.AttachmentPath))
+                    {
+                        <strong>@T("المرفق:", "Attachment:")</strong>
+                        <a href="@Model.AttachmentPath" target="_blank" class="btn btn-link btn-sm p-0">@T("عرض المرفق", "View")</a>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.Notes))
+                {
+                    <div class="col-12"><strong>@T("ملاحظات:", "Notes:")</strong> @Model.Notes</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-light fw-bold">@T("الشيكات المشمولة بالحركة", "Received Cheques") (@Model.Cheques.Count)</div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-sm align-middle mb-0">
+                    <thead class="table-light small">
+                        <tr>
+                            <th>@T("رقم الشيك", "Cheque No.")</th>
+                            <th>@T("البنك", "Bank")</th>
+                            <th>@T("الفرع البنكي", "Bank Branch")</th>
+                            <th>@T("الساحب", "Drawer")</th>
+                            <th>@T("تاريخ الشيك", "Cheque Date")</th>
+                            <th>@T("تاريخ الاستحقاق", "Due Date")</th>
+                            <th class="text-end">@T("القيمة", "Amount")</th>
+                            <th>@T("الحالة", "Status")</th>
+                            <th class="text-center">@T("إجراءات", "Actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        @foreach (var c in Model.Cheques)
+                        {
+                            <tr>
+                                <td class="font-monospace fw-bold">@c.ChequeNumber</td>
+                                <td>@(c.BankName ?? "-")</td>
+                                <td>@(c.BankBranchName ?? "-")</td>
+                                <td>@(c.DrawerName ?? "-")</td>
+                                <td>@(c.ChequeDate?.ToString("yyyy-MM-dd") ?? "-")</td>
+                                <td>@c.DueDate.ToString("yyyy-MM-dd")</td>
+                                <td class="text-end font-monospace fw-bold">@c.OriginalAmountForeign.ToString("N2") @c.CurrencyCode</td>
+                                <td><span class="badge bg-info text-dark">@c.StatusText</span></td>
+                                <td class="text-center">
+                                    <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">@T("تفاصيل", "Details")</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

@@ -708,13 +708,16 @@ namespace ERP.Infrastructure.Services
                     };
 
                     // If document had a linked Journal Entry, detach FK and remove old one so it regenerates updated entries
+                    var detachedCostAdjRecords = new List<CostAdjustmentRecord>();
                     if (header.JournalEntryHeaderId.HasValue)
                     {
                         int oldJeId = header.JournalEntryHeaderId.Value;
                         header.JournalEntryHeaderId = null;
+                        detachedCostAdjRecords = await DetachCostAdjustmentJournalEntryAsync(oldJeId);
                         await _context.SaveChangesAsync();
 
                         var oldJe = await _context.JournalEntryHeaders
+                            .IgnoreQueryFilters()
                             .Include(j => j.Lines)
                             .FirstOrDefaultAsync(j => j.Id == oldJeId);
                         if (oldJe != null)
@@ -1180,6 +1183,13 @@ namespace ERP.Infrastructure.Services
                             return (false, $"فشل إعادة توليد القيد المحاسبي بعد التعديل: {jeRes.Message}");
                         }
                         header.JournalEntryHeaderId = jeRes.JournalEntryId;
+                        if (jeRes.JournalEntryId.HasValue && detachedCostAdjRecords.Any())
+                        {
+                            foreach (var rec in detachedCostAdjRecords)
+                            {
+                                rec.AdjustmentJournalEntryId = jeRes.JournalEntryId.Value;
+                            }
+                        }
                         await _context.SaveChangesAsync();
                     }
 
@@ -1299,15 +1309,20 @@ namespace ERP.Infrastructure.Services
 
                     if (header.JournalEntryHeaderId.HasValue)
                     {
+                        int oldJeId = header.JournalEntryHeaderId.Value;
+                        header.JournalEntryHeaderId = null;
+                        await DetachCostAdjustmentJournalEntryAsync(oldJeId);
+                        await _context.SaveChangesAsync();
+
                         var je = await _context.JournalEntryHeaders
+                            .IgnoreQueryFilters()
                             .Include(j => j.Lines)
-                            .FirstOrDefaultAsync(j => j.Id == header.JournalEntryHeaderId.Value);
+                            .FirstOrDefaultAsync(j => j.Id == oldJeId);
                         if (je != null)
                         {
                             _context.JournalEntryLines.RemoveRange(je.Lines);
                             _context.JournalEntryHeaders.Remove(je);
                         }
-                        header.JournalEntryHeaderId = null;
                     }
 
                     // 1. Revert converted quantities on upstream source lines if this document was created from conversion
@@ -1671,15 +1686,20 @@ namespace ERP.Infrastructure.Services
             // Remove linked Journal Entry if exists
             if (doc.JournalEntryHeaderId.HasValue)
             {
+                int oldJeId = doc.JournalEntryHeaderId.Value;
+                doc.JournalEntryHeaderId = null;
+                await DetachCostAdjustmentJournalEntryAsync(oldJeId);
+                await _context.SaveChangesAsync();
+
                 var je = await _context.JournalEntryHeaders
+                    .IgnoreQueryFilters()
                     .Include(j => j.Lines)
-                    .FirstOrDefaultAsync(j => j.Id == doc.JournalEntryHeaderId.Value);
+                    .FirstOrDefaultAsync(j => j.Id == oldJeId);
                 if (je != null)
                 {
                     _context.JournalEntryLines.RemoveRange(je.Lines);
                     _context.JournalEntryHeaders.Remove(je);
                 }
-                doc.JournalEntryHeaderId = null;
             }
 
             doc.Status = DocumentStatus.Draft;
@@ -2446,7 +2466,19 @@ namespace ERP.Infrastructure.Services
                         });
                     }
 
-                    // 7. Automatic COGS Journal Entry: Debit COGS, Credit Inventory
+                    // 7. Automatic COGS Journal Entry: Debit COGS, Credit Inventory (or Credit GDNI clearing account when converted from Delivery Note)
+                    async Task<int> ResolveSalesCogsAccountIdAsync()
+                    {
+                        int accId = tt.DefaultCogsAccountId ?? 0;
+                        if (accId <= 0)
+                        {
+                            var cogsAcc = await _context.GLAccounts.FirstOrDefaultAsync(a => a.Code == "510101" && a.IsActive && !a.IsGroup)
+                                       ?? await _context.GLAccounts.FirstOrDefaultAsync(a => a.Code.StartsWith("51") && a.IsActive && !a.IsGroup);
+                            accId = cogsAcc?.Id ?? 0;
+                        }
+                        return accId;
+                    }
+
                     if (tt.AffectsInventory && doc.Lines != null && doc.Lines.Any())
                     {
                         var inventoryLines = doc.Lines
@@ -2456,14 +2488,7 @@ namespace ERP.Infrastructure.Services
                         decimal totalCogsLocal = inventoryLines.Sum(l => l.TotalCost);
                         if (totalCogsLocal > 0)
                         {
-                            int cogsAccId = tt.DefaultCogsAccountId ?? 0;
-                            if (cogsAccId <= 0)
-                            {
-                                var cogsAcc = await _context.GLAccounts.FirstOrDefaultAsync(a => a.Code == "510101" && a.IsActive && !a.IsGroup)
-                                           ?? await _context.GLAccounts.FirstOrDefaultAsync(a => a.Code.StartsWith("51") && a.IsActive && !a.IsGroup);
-                                cogsAccId = cogsAcc?.Id ?? 0;
-                            }
-
+                            int cogsAccId = await ResolveSalesCogsAccountIdAsync();
                             if (cogsAccId <= 0)
                             {
                                 return (false, $"لا يمكن ترحيل المستند: لم يتم تحديد حساب تكلفة البضاعة المباعة في نوع الحركة ({tt.LocalizedName}) ولا يوجد حساب برمز 510101 في شجرة الحسابات.", null);
@@ -2518,6 +2543,149 @@ namespace ERP.Infrastructure.Services
                                     Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (تخفيض المخزون بتكلفة البضاعة المباعة)",
                                     CreatedAt = DateTime.UtcNow
                                 });
+                            }
+                        }
+                    }
+                    else if (!tt.AffectsInventory && tt.AccountingEffect == AccountingEffect.FullInvoiceAndCOGS && doc.Lines != null && doc.Lines.Any())
+                    {
+                        var targetLineIds = doc.Lines.Where(l => l.Id > 0).Select(l => l.Id).ToList();
+                        if (targetLineIds.Any())
+                        {
+                            var sourceLinks = await _context.DocumentLineLinks
+                                .AsNoTracking()
+                                .Include(ll => ll.SourceDocumentLine!).ThenInclude(sl => sl.Item)
+                                .Include(ll => ll.SourceDocumentLine!).ThenInclude(sl => sl.DocumentHeader!).ThenInclude(sh => sh.TransactionType)
+                                .Where(ll => targetLineIds.Contains(ll.TargetDocumentLineId))
+                                .ToListAsync();
+
+                            var clearingByAccount = new Dictionary<int, decimal>();
+                            if (sourceLinks.Any())
+                            {
+                                foreach (var link in sourceLinks)
+                                {
+                                    var srcLine = link.SourceDocumentLine;
+                                    var srcTt = srcLine?.DocumentHeader?.TransactionType;
+                                    if (srcLine == null || srcTt == null) continue;
+                                    if (srcTt.Module != TransactionModule.Sales || srcTt.InventoryEffect != InventoryEffect.IssueStock || srcTt.AccountingEffect == AccountingEffect.None) continue;
+                                    if (srcLine.Item != null && srcLine.Item.IsService) continue;
+                                    if (srcLine.TotalCost <= 0m || srcLine.Quantity <= 0m || link.ConvertedQuantity <= 0m) continue;
+
+                                    int clearingAccId = srcTt.DefaultDebitAccountId ?? srcTt.DefaultCogsAccountId ?? 0;
+                                    if (clearingAccId <= 0) continue;
+
+                                    decimal ratio = link.ConvertedQuantity >= srcLine.Quantity
+                                        ? 1m
+                                        : (link.ConvertedQuantity / srcLine.Quantity);
+                                    decimal linkCostLocal = Math.Round(srcLine.TotalCost * ratio, 4);
+                                    if (linkCostLocal <= 0m) continue;
+
+                                    clearingByAccount[clearingAccId] = clearingByAccount.GetValueOrDefault(clearingAccId) + linkCostLocal;
+                                }
+                            }
+                            else if (sourceDocumentIds != null && sourceDocumentIds.Any())
+                            {
+                                // During initial conversion, CreateDocumentAsync posts before DocumentLineLinks are persisted;
+                                // match invoice lines against the passed sourceDocumentIds.
+                                var srcIdList = sourceDocumentIds.Distinct().ToList();
+                                var srcDocs = await _context.DocumentHeaders
+                                    .AsNoTracking()
+                                    .Include(h => h.TransactionType)
+                                    .Include(h => h.Lines).ThenInclude(l => l.Item)
+                                    .Where(h => srcIdList.Contains(h.Id))
+                                    .ToListAsync();
+
+                                var remainingSourceQty = new Dictionary<int, decimal>();
+                                var eligibleSrcLines = new List<(DocumentLine Line, int ClearingAccId)>();
+                                foreach (var srcDoc in srcDocs)
+                                {
+                                    var srcTt = srcDoc.TransactionType;
+                                    if (srcTt == null || srcTt.Module != TransactionModule.Sales || srcTt.InventoryEffect != InventoryEffect.IssueStock || srcTt.AccountingEffect == AccountingEffect.None) continue;
+                                    int clearingAccId = srcTt.DefaultDebitAccountId ?? srcTt.DefaultCogsAccountId ?? 0;
+                                    if (clearingAccId <= 0) continue;
+
+                                    foreach (var sl in srcDoc.Lines.OrderBy(l => l.LineNumber))
+                                    {
+                                        if (sl.Item != null && sl.Item.IsService) continue;
+                                        if (sl.TotalCost <= 0m || sl.Quantity <= 0m) continue;
+                                        remainingSourceQty[sl.Id] = sl.Quantity;
+                                        eligibleSrcLines.Add((sl, clearingAccId));
+                                    }
+                                }
+
+                                foreach (var invLine in doc.Lines)
+                                {
+                                    if (invLine.Item != null && invLine.Item.IsService) continue;
+                                    decimal needQty = invLine.Quantity;
+                                    if (needQty <= 0m) continue;
+
+                                    foreach (var (sl, clearingAccId) in eligibleSrcLines)
+                                    {
+                                        if (sl.ItemId != invLine.ItemId) continue;
+                                        if (!remainingSourceQty.TryGetValue(sl.Id, out var availQty) || availQty <= 0m) continue;
+
+                                        decimal takeQty = Math.Min(needQty, availQty);
+                                        remainingSourceQty[sl.Id] = availQty - takeQty;
+                                        needQty -= takeQty;
+
+                                        decimal ratio = takeQty >= sl.Quantity ? 1m : (takeQty / sl.Quantity);
+                                        decimal costLocal = Math.Round(sl.TotalCost * ratio, 4);
+                                        if (costLocal > 0m)
+                                        {
+                                            clearingByAccount[clearingAccId] = clearingByAccount.GetValueOrDefault(clearingAccId) + costLocal;
+                                        }
+
+                                        if (needQty <= 0m) break;
+                                    }
+                                }
+                            }
+
+                            if (clearingByAccount.Any())
+                            {
+                                int cogsAccId = await ResolveSalesCogsAccountIdAsync();
+                                if (cogsAccId <= 0)
+                                {
+                                    return (false, $"لا يمكن ترحيل المستند: لم يتم تحديد حساب تكلفة البضاعة المباعة في نوع الحركة ({tt.LocalizedName}) ولا يوجد حساب برمز 510101 في شجرة الحسابات.", null);
+                                }
+
+                                // Only clear accounts distinct from COGS (if the DN already debited COGS directly, skip self-canceling entry)
+                                var distinctClearing = clearingByAccount
+                                    .Where(kv => kv.Key != cogsAccId && kv.Value > 0m)
+                                    .ToList();
+
+                                decimal totalCogsToRecognize = distinctClearing.Sum(kv => kv.Value);
+                                if (totalCogsToRecognize > 0m)
+                                {
+                                    je.Lines.Add(new JournalEntryLine
+                                    {
+                                        LineNumber = lineNum++,
+                                        AccountId = cogsAccId,
+                                        DebitLocal = totalCogsToRecognize,
+                                        CreditLocal = 0m,
+                                        DebitForeign = 0m,
+                                        CreditForeign = 0m,
+                                        CurrencyId = doc.CurrencyId,
+                                        ExchangeRate = doc.ExchangeRate,
+                                        Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (تكلفة البضاعة المباعة COGS)",
+                                        CreatedAt = DateTime.UtcNow
+                                    });
+
+                                    foreach (var kv in distinctClearing)
+                                    {
+                                        je.Lines.Add(new JournalEntryLine
+                                        {
+                                            LineNumber = lineNum++,
+                                            AccountId = kv.Key,
+                                            DebitLocal = 0m,
+                                            CreditLocal = kv.Value,
+                                            DebitForeign = 0m,
+                                            CreditForeign = 0m,
+                                            CurrencyId = doc.CurrencyId,
+                                            ExchangeRate = doc.ExchangeRate,
+                                            Description = $"{tt.LocalizedName} - {doc.DocumentNumber} (إقفال بضائع مسلمة بدون فاتورة)",
+                                            CreatedAt = DateTime.UtcNow
+                                        });
+                                    }
+                                }
                             }
                         }
                     }
@@ -3388,70 +3556,114 @@ namespace ERP.Infrastructure.Services
         public async Task<(bool Success, string Message, string? EntryNumber, decimal DebitTotal)> RebuildDocumentJournalEntryAsync(
             int documentId, string userId, bool allowClosedPeriod = false)
         {
-            var doc = await _context.DocumentHeaders
-                .IgnoreQueryFilters()
-                .Include(d => d.TransactionType)
-                .Include(d => d.Lines).ThenInclude(l => l.Item)
-                .Include(d => d.Adjustments)
-                .FirstOrDefaultAsync(d => d.Id == documentId);
-
-            if (doc == null)
-                return (false, "المستند غير موجود.", null, 0m);
-
-            if (doc.Status != DocumentStatus.Posted)
-                return (false, $"المستند ({doc.DocumentNumber}) غير مرحل.", null, 0m);
-
-            if (doc.TransactionType == null || doc.TransactionType.AccountingEffect == AccountingEffect.None)
-                return (false, $"نوع الحركة للمستند ({doc.DocumentNumber}) ليس له أثر محاسبي.", null, 0m);
-
-            var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == doc.FiscalYearId);
-            if (fy != null && fy.IsClosed && !allowClosedPeriod)
-                return (false, $"السنة المالية للمستند ({doc.DocumentNumber}) مغلقة.", null, 0m);
-
-            if (!allowClosedPeriod)
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
             {
-                var (isPeriodAllowed, periodErr) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
-                if (!isPeriodAllowed)
-                    return (false, periodErr ?? "الفترة المحاسبية مغلقة.", null, 0m);
-            }
-
-            string? preservedEntryNumber = null;
-            if (doc.JournalEntryHeaderId.HasValue)
-            {
-                var oldJv = await _context.JournalEntryHeaders
-                    .IgnoreQueryFilters()
-                    .Include(j => j.Lines)
-                    .FirstOrDefaultAsync(j => j.Id == doc.JournalEntryHeaderId.Value);
-
-                if (oldJv != null)
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                try
                 {
-                    preservedEntryNumber = oldJv.EntryNumber;
-                    _context.JournalEntryLines.RemoveRange(oldJv.Lines);
-                    _context.JournalEntryHeaders.Remove(oldJv);
+                    var doc = await _context.DocumentHeaders
+                        .IgnoreQueryFilters()
+                        .Include(d => d.TransactionType)
+                        .Include(d => d.Lines).ThenInclude(l => l.Item)
+                        .Include(d => d.Adjustments)
+                        .FirstOrDefaultAsync(d => d.Id == documentId);
+
+                    if (doc == null)
+                        return (false, "المستند غير موجود.", (string?)null, 0m);
+
+                    if (doc.Status != DocumentStatus.Posted)
+                        return (false, $"المستند ({doc.DocumentNumber}) غير مرحل.", (string?)null, 0m);
+
+                    if (doc.TransactionType == null || doc.TransactionType.AccountingEffect == AccountingEffect.None)
+                        return (false, $"نوع الحركة للمستند ({doc.DocumentNumber}) ليس له أثر محاسبي.", (string?)null, 0m);
+
+                    var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == doc.FiscalYearId);
+                    if (fy != null && fy.IsClosed && !allowClosedPeriod)
+                        return (false, $"السنة المالية للمستند ({doc.DocumentNumber}) مغلقة.", (string?)null, 0m);
+
+                    if (!allowClosedPeriod)
+                    {
+                        var (isPeriodAllowed, periodErr) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
+                        if (!isPeriodAllowed)
+                            return (false, periodErr ?? "الفترة المحاسبية مغلقة.", (string?)null, 0m);
+                    }
+
+                    string? preservedEntryNumber = null;
+                    var detachedCostAdjRecords = new List<CostAdjustmentRecord>();
+                    if (doc.JournalEntryHeaderId.HasValue)
+                    {
+                        int oldJeId = doc.JournalEntryHeaderId.Value;
+                        doc.JournalEntryHeaderId = null;
+                        detachedCostAdjRecords = await DetachCostAdjustmentJournalEntryAsync(oldJeId);
+                        await _context.SaveChangesAsync();
+
+                        var oldJv = await _context.JournalEntryHeaders
+                            .IgnoreQueryFilters()
+                            .Include(j => j.Lines)
+                            .FirstOrDefaultAsync(j => j.Id == oldJeId);
+
+                        if (oldJv != null)
+                        {
+                            preservedEntryNumber = oldJv.EntryNumber;
+                            _context.JournalEntryLines.RemoveRange(oldJv.Lines);
+                            _context.JournalEntryHeaders.Remove(oldJv);
+                            await _context.SaveChangesAsync();
+                        }
+                    }
+
+                    var jvRes = await GenerateJournalEntryAsync(doc, doc.TransactionType, userId);
+                    if (!jvRes.Success || !jvRes.JournalEntryId.HasValue)
+                    {
+                        await transaction.RollbackAsync();
+                        return (false, $"المستند ({doc.DocumentNumber}): {jvRes.Message}", (string?)null, 0m);
+                    }
+
+                    doc.JournalEntryHeaderId = jvRes.JournalEntryId.Value;
+                    if (detachedCostAdjRecords.Any())
+                    {
+                        foreach (var rec in detachedCostAdjRecords)
+                        {
+                            rec.AdjustmentJournalEntryId = jvRes.JournalEntryId.Value;
+                        }
+                    }
+
+                    var newJv = await _context.JournalEntryHeaders
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(j => j.Id == jvRes.JournalEntryId.Value);
+
+                    if (newJv != null && !string.IsNullOrEmpty(preservedEntryNumber))
+                    {
+                        newJv.EntryNumber = preservedEntryNumber;
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+
+                    return (true, $"تم تحديث القيد ({newJv?.EntryNumber}) للمستند ({doc.DocumentNumber}).", newJv?.EntryNumber, newJv?.TotalDebitLocal ?? 0m);
                 }
+                catch (Exception ex)
+                {
+                    await transaction.RollbackAsync();
+                    string msg = ex.InnerException?.Message ?? ex.Message;
+                    return (false, $"فشل إعادة توليد القيد للمستند (#{documentId}): {msg}", (string?)null, 0m);
+                }
+            });
+        }
 
-                doc.JournalEntryHeaderId = null;
-                await _context.SaveChangesAsync();
-            }
-
-            var jvRes = await GenerateJournalEntryAsync(doc, doc.TransactionType, userId);
-            if (!jvRes.Success || !jvRes.JournalEntryId.HasValue)
-                return (false, jvRes.Message, null, 0m);
-
-            doc.JournalEntryHeaderId = jvRes.JournalEntryId.Value;
-
-            var newJv = await _context.JournalEntryHeaders
+        private async Task<List<CostAdjustmentRecord>> DetachCostAdjustmentJournalEntryAsync(int journalEntryId)
+        {
+            var linkedAdjRecords = await _context.CostAdjustmentRecords
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(j => j.Id == jvRes.JournalEntryId.Value);
+                .Where(r => r.AdjustmentJournalEntryId == journalEntryId)
+                .ToListAsync();
 
-            if (newJv != null && !string.IsNullOrEmpty(preservedEntryNumber))
+            foreach (var rec in linkedAdjRecords)
             {
-                newJv.EntryNumber = preservedEntryNumber;
+                rec.AdjustmentJournalEntryId = null;
             }
 
-            await _context.SaveChangesAsync();
-
-            return (true, $"تم تحديث القيد ({newJv?.EntryNumber}) للمستند ({doc.DocumentNumber}).", newJv?.EntryNumber, newJv?.TotalDebitLocal ?? 0m);
+            return linkedAdjRecords;
         }
     }
 }

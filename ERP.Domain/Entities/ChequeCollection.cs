@@ -29,6 +29,7 @@ namespace ERP.Domain.Entities
         public decimal ReturnedAmountForeign { get; set; }
         public decimal ReturnedAmountLocal { get; set; }
 
+        public string? BankReferenceNumber { get; set; }
         public string? Notes { get; set; }
         public int? JournalEntryHeaderId { get; set; }
 

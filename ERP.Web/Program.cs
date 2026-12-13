@@ -130,6 +130,13 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
     };
 });
 
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
+
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ERP.Application.Interfaces.ICurrentUserContext, ERP.Infrastructure.Services.CurrentUserContext>();
@@ -163,6 +170,7 @@ builder.Services.AddScoped<ERP.Application.Interfaces.IAssetDepreciationService,
 builder.Services.AddScoped<ERP.Application.Interfaces.IFixedAssetReportService, ERP.Infrastructure.Services.FixedAssetReportService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.ISystemFormatService, ERP.Infrastructure.Services.SystemFormatService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IChequeService, ERP.Infrastructure.Services.ChequeService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.IOutgoingChequeService, ERP.Infrastructure.Services.OutgoingChequeService>();
 
 var app = builder.Build();
 
@@ -195,6 +203,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     await next();
 });
+app.UseResponseCompression();
 app.UseStaticFiles();
 
 // Request Localization Middleware

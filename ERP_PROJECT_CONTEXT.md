@@ -430,8 +430,109 @@ Each voucher line can target:
 4. **ارتجاع الشيك (`SourceDocumentType.ChequeReturn`)**: قيد عكسي مستقل يعيد المبلغ المرتجع من البنك/الخزينة إلى الحساب الوسيط، مع إعادة فتح الرصيد القابل للتحصيل عند الطلب، ومنع ارتجاع مبلغ أكبر من المحصل فعلياً.
 
 ### 17.3 Permissions & Reports
-* **Permissions**: `Cash.Cheque.View`, `Cash.Cheque.Deposit`, `Cash.Cheque.Collect`, `Cash.Cheque.PartialCollect`, `Cash.Cheque.Return`, `Cash.Cheque.Cancel`, `Cash.Cheque.ViewHistory`, `Cash.Cheque.Print`, `Cash.Cheque.Export`.
+* **Permissions**: `Cash.Cheque.View`, `Cash.Cheque.Receive`, `Cash.Cheque.Deposit`, `Cash.Cheque.Collect`, `Cash.Cheque.PartialCollect`, `Cash.Cheque.Return`, `Cash.Cheque.Cancel`, `Cash.Cheque.ViewHistory`, `Cash.Cheque.Print`, `Cash.Cheque.Export`.
 * **Reports**: التقارير الـ 12 مدمجة في `ReportsController.ChequeReports` و`ExportChequeReports`.
+
+### 17.4 Separation of Incoming Cheques from Receipt Vouchers (فصل دورة الشيكات عن سندات القبض)
+* **تعديل سندات القبض (`CashBankVouchersController`, `Create.cshtml`, `Edit.cshtml`)**:
+  * سند القبض (`VoucherType.Receipt`) مخصص الآن لاستلام الأموال الفعلية فقط: `Cash (1)`, `BankTransfer (3)`, `BankDeposit (5)`.
+  * تم منع إدخال أو إرسال `VoucherPaymentMethod.Cheque` في سندات القبض على مستوى الواجهة والخادم مع الاحتفاظ التام بعرض وطباعة السندات التاريخية التي تحتوي على شيكات دون تغيير قيودها.
+* **شاشة استلام الشيكات الواردة (`ChequesController.Receive`, `ReceiptDetails`, `PrintReceipt`)**:
+  * كيان جديد `IncomingChequeReceipt` (`IncomingChequeReceipts`) معزول بالفرع (`IMustHaveBranch`) ومرقم آلياً عبر `ICodeSequenceService`.
+  * أصبحت `Cheque.VoucherHeaderId` و`Cheque.VoucherLineId` قابلتين للقيمة الفارغة (`int?`) مع فهرس فريد مصفّى `IX_Cheques_VoucherLineId WHERE [VoucherLineId] IS NOT NULL` وربط `IncomingChequeReceiptId?` (`Migration: 20261209123840_SeparateIncomingChequesFromReceipts`).
+  * تدعم استلام شيك واحد أو عدة شيكات في حركة واحدة باستخدام مكون البحث الموحد `erp-lookup.js` لاختيار العميل، ومنع تكرار الشيك على مستوى (`ChequeNumber`, `BankId/BankName`, `BranchId`)، والترحيل التلقائي (`SourceDocumentType.IncomingChequeReceipt = 13`) من حساب العميل إلى حافظة الشيكات (`11010301`).
+* **استكمال دورة الإيداع والتحصيل والارتداد**:
+  * إلزام إيداع الشيك بالبنك (`Deposited` / `PartiallyCollected`) قبل تسجيل أي تحصيل في `ChequeService.CollectChequeAsync`.
+  * دعم `DepositSlipNumber` و`AttachmentPath` في `ChequeDeposit`، و`BankReferenceNumber` في `ChequeCollection`، و`BankFeeAmountForeign/Local` و`BankFeeAccountId` و`AttachmentPath` في `ChequeReturn` مع الترحيل الآلي لرسوم الارتداد البنكية.
+
+### 17.5 Outgoing Vendor Cheques Module (فصل صرف الشيكات للموردين - أوراق الدفع)
+* **تقييد سند الصرف (`CashBankVouchersController`, `Create.cshtml`, `Edit.cshtml`)**: منع تسجيل `VoucherPaymentMethod.Cheque` في سندات الصرف (`VoucherType.Payment`) على مستوى الواجهة والخادم مع الاحتفاظ بالسندات التاريخية كما هي.
+* **الكيانات الجديدة (`Migration: 20261209142940_AddOutgoingVendorCheques`)**:
+  * `OutgoingChequeIssue` (`OutgoingChequeIssues`) و`OutgoingCheque` (`OutgoingCheques`) بحالات `OutgoingChequeStatus` (`Issued=1`, `Cleared=2`, `Returned=3`, `Cancelled=4`)، معزولة بالفرع (`IMustHaveBranch`) ومرقمة عبر `ICodeSequenceService` (`OCI`, `OCC`, `OCR`).
+* **المعالجة المحاسبية (`OutgoingChequeService`)**:
+  * عند الإصدار (`SourceDocumentType.OutgoingChequeIssue = 14`): `Debit: حساب المورد` / `Credit: أوراق الدفع (210103)`.
+  * عند الصرف من البنك (`SourceDocumentType.OutgoingChequeClearance = 15`): `Debit: أوراق الدفع (210103)` / `Credit: الحساب البنكي`.
+  * عند الارتداد أو الإلغاء (`SourceDocumentType.OutgoingChequeReturn = 16`): عكس الأثر المالي وإثبات رسوم البنك إن وجدت.
+* **الواجهة والصلاحيات (`OutgoingChequesController`)**: شاشات `Issue`, `Index`, `IssueDetails`, `PrintIssue` مع صلاحيات `Cash.OutgoingCheque.*` واستخدام `erp-lookup.js` لاختيار المورد وجلب عملته وسعر الصرف تلقائياً.
+
+---
+
+## 18. Permanent & Mandatory Development Rules (قواعد التطوير الدائمة والإلزامية)
+
+> [!IMPORTANT]
+> هذه القواعد دائمة وإلزامية على جميع مراحل التطوير الحالية والمستقبلية، وجميع الشاشات والتقارير والخدمات والـ APIs في المشروع. لا يجوز تجاوزها أو إنشاء بدائل موازية لها.
+
+### 18.1 Strict Branch Isolation (عزل الفروع الصارم)
+* **المبدأ الأساسي**: الفروع هي وحدة العزل التشغيلي الأساسية في النظام. كل مستخدم يعمل فقط على الفروع المصرح له بها، وضمن جلسة العمل النشطة يلتزم النظام بالفرع الحالي المختار (`ICurrentUserContext.BranchId`) ولا يُسمح بتسريب بيانات أي فرع آخر.
+* **التنفيذ الفعلي في المشروع**:
+  * **طبقة قاعدة البيانات (`ERP.Infrastructure/Data/ErpDbContext.cs`)**:
+    * الكيانات المرتبطة بالفرع تنفذ الواجهة `IMustHaveBranch` (`ERP.Domain/Interfaces/IMustHaveBranch.cs`).
+    * الدالة `ConfigureGlobalBranchFilter<T>` تطبق `HasQueryFilter(e => CurrentBranchId <= 0 || e.BranchId == CurrentBranchId)` تلقائياً، بالإضافة إلى مرشحات صريحة للجداول التابعة (`JournalEntryLine`, `VoucherLine`, `ChequeDepositLine`, إلخ) ومرشح `GLAccount` (`CurrentBranchId <= 0 || a.BranchId == null || a.BranchId == CurrentBranchId`).
+    * الدالتان `SaveChanges()` و`SaveChangesAsync()` تستدعيان `ApplyBranchSecurity()` التي تفرض `BranchId = CurrentBranchId` عند الإضافة (`EntityState.Added`) لغير مديري النظام وتمنع تعديل `BranchId` عند التعديل (`EntityState.Modified`).
+  * **سياق المستخدم (`ERP.Infrastructure/Services/CurrentUserContext.cs` / `ICurrentUserContext`)**:
+    * يقرأ `CompanyId` و`BranchId` و`FiscalYearId` و`HasAllBranches` و`AllowedCompanyId` و`AllowedBranchId` من `ClaimsPrincipal`، ويوفر `CanAccessBranch(int branchId)` و`CanAccessCompany(int companyId)`.
+  * **تبديل الفرع (`ERP.Web/Views/Shared/_Layout.cshtml`)**:
+    * يتم التبديل صراحةً عبر نموذج `POST` إلى `AccountController.SwitchBranch` مع إعادة تحميل سياق الفروع المصرح بها للشركة الحالية.
+* **القواعد الإلزامية**:
+  * عدم الوثوق بأي `BranchId` قادم من المتصفح أو URL أو AJAX Request دون التحقق من `ICurrentUserContext.CanAccessBranch` والتزامه بفرع الجلسة النشط.
+  * عدم الاعتماد على إخفاء الفروع أو الأزرار في الواجهة فقط؛ يجب تطبيق العزل في قاعدة البيانات والخدمات والـ Controllers والـ APIs والتقارير والطباعة والتصدير.
+  * منع تعديل أو حذف أو ترحيل أي مستند يتبع فرعاً غير فرع الجلسة الحالي.
+
+### 18.2 Permissions and Server-Side Authorization (الصلاحيات والتحقق على الخادم)
+* **النظام الموحد المعتمد**: يجب استخدام نظام الصلاحيات الحالي وعدم إنشاء أي نظام صلاحيات موازٍ.
+* **التنفيذ الفعلي في المشروع**:
+  * **السمة التصريحية**: `[HasPermission("Module.Screen.Action")]` في `ERP.Web/Authorization/HasPermissionAttribute.cs` (تدعم التكرار وقوائم OR المفصولة بفاصلة `,`).
+  * **فلتر التحقق (`ERP.Web/Authorization/PermissionAuthorizationFilter.cs`)**: ينفذ `IAsyncAuthorizationFilter` ويتحقق بالترتيب من:
+    1. المصادقة (`_userContext.IsAuthenticated`)، وإلا يعيد `401` لطلبات AJAX أو يحول إلى `Account/Login`.
+    2. صلاحية سياق الجلسة (`CompanyId > 0 && BranchId > 0 && FiscalYearId > 0` لغير `HasAllBranches`)، وإلا يعيد `400` لطلبات AJAX أو يحول إلى `Account/Login`.
+    3. امتلاك الصلاحية عبر `_userContext.HasPermission(...)`، وإلا يعيد `403` لطلبات AJAX أو يحول إلى `Account/AccessDenied`.
+  * **التحقق في السياق (`ERP.Infrastructure/Services/CurrentUserContext.cs`)**: يدعم `HasPermission(string permissionCode)` و`HasPermission(string screen, string transactionType, string action)` بالتحقق من Claims من نوع `Permission`.
+  * **صلاحيات وسائل الدفع**: عبر `IPaymentMethodPermissionService` (`ERP.Application/Interfaces/IPaymentMethodPermissionService.cs`) و`PaymentMethodPermissionService`.
+* **القواعد الإلزامية**:
+  * دعم الصلاحيات المناسبة لكل شاشة وتقرير (`View`, `Add`, `Edit`, `Delete`, `Print`, `Export`, `Post`, `Unpost`, `Approve`, `Cancel`) ومراعاة الفرع ونوع الحركة.
+  * إخفاء العناصر في Razor عبر `CurrentUserContext.HasPermission(...)` لا يغني عن `[HasPermission(...)]` على مستوى الخادم.
+  * تسجيل كل شاشة أو تقرير جديد في آلية الصلاحيات الحالية، وعدم منح صلاحيات افتراضية واسعة للمستخدمين الجدد.
+
+### 18.3 Standard Search Components Reuse (إعادة استخدام مكونات البحث الموحدة)
+* **المبدأ الأساسي**: يُمنع إنشاء Dropdown أو Search Component جديد يؤدي وظيفة مكون بحث موجود بالفعل في المشروع، ويُمنع تحميل جميع السجلات (عملاء/موردين/أصناف) في المتصفح.
+* **المكونات الفعلية المعتمدة في المشروع**:
+  * **مكون الواجهة الموحد (`ERP.Web/wwwroot/js/erp-lookup.js`)** المحمّل عالمياً في `ERP.Web/Views/Shared/_Layout.cshtml`:
+    * يدعم الوضع المزدوج عبر `window.ErpLookup`:
+      1. البحث السريع المضمن (`.erp-lookup-picker` مع `.erp-lookup-id` و`.erp-lookup-input` و`.erp-lookup-clear-btn`، ويُفعّل تلقائياً عبر `initLookupPickers` / `ErpLookup.init()` / `ErpLookup.initPickers()`).
+      2. نافذة البحث المتقدم (`#erpGlobalLookupModal` عبر `ErpLookup.openModal(options)` مع ترقيم الصفحات `pageSize = 15` وتأخير البحث 350ms).
+    * الواجهات البرمجية المتاحة: `ErpLookup.search`, `ErpLookup.getById`, `ErpLookup.getByCode`, `ErpLookup.resolveBatch`, `ErpLookup.setPickerValue`.
+    * الأنواع المعرّفة في `entityTitles`: `account`, `customer`, `vendor`, `costcenter`, `item`, `warehouse`, `salesman`, `branch`, `currency`, `user`, `customercategory`, `vendorcategory`, `itemgroup`, `unit`, `bank`, `cheque`.
+  * **محرك اللصق من إكسيل (`ERP.Web/wwwroot/js/erp-grid-paste.js`)**: يستخدم `LookupsController.ResolveBatch` لحل المطابقات بدفعة واحدة.
+  * **نقاط النهاية على الخادم (Server-Side Endpoints & Services)**:
+    * `ERP.Web/Controllers/LookupsController.cs`: المسارات `/Lookups/Search` و`/Lookups/GetById` و`/Lookups/GetByCode` و`/Lookups/ResolveBatch` عبر `ILookupService` (`ERP.Application/Interfaces/ILookupService.cs`) وتطبيقها `LookupService` (`ERP.Infrastructure/Services/LookupService.cs`).
+    * `ERP.Web/Controllers/LookupController.cs`: مسارات API `/api/Lookup/{type}` (مثل `customer`, `vendor`) مع `[Authorize]` و`PageSize = 20` وعزل الفرع النشط.
+* **القواعد الإلزامية**:
+  * استخدام البحث على الخادم (Server-Side Search) مع Pagination وLazy Loading، ودعم البحث بالكود والرقم والاسم العربي والإنجليزي (والباركود للأصناف).
+  * الالتزام بعزل الفرع وصلاحيات المستخدم في نتائج البحث، ودعم تحديث النتائج بعد إضافة سجل جديد في الإضافة والتعديل والتقارير.
+
+### 18.4 Mandatory Pre-Development Checklist (قائمة الفحص الإلزامية قبل التطوير)
+قبل البدء في تنفيذ أي مهمة أو شاشة أو تعديل:
+1. قراءة `ERP_PROJECT_CONTEXT.md` بالكامل ومطابقته مع الواقع.
+2. فحص الكود الحالي والخدمات الموجودة قبل إنشاء خدمات جديدة.
+3. فحص قاعدة البيانات والعلاقات والقيود والـ Migrations.
+4. فحص مكونات الواجهة الحالية ومكون البحث الموحد (`erp-lookup.js` / `LookupsController` / `LookupController`).
+5. فحص نظام الصلاحيات (`[HasPermission]`, `PermissionAuthorizationFilter`, `CurrentUserContext`).
+6. فحص عزل الفروع (`IMustHaveBranch`, `ErpDbContext`, `ApplyBranchSecurity`).
+7. فحص سجل المراجعة (`IAuditableEntity` / `AuditLogs`) وتأثير التغيير على التقارير والشاشات المرتبطة.
+
+### 18.5 Mandatory Testing (الاختبارات الإلزامية)
+كل تغيير برمجي يجب أن يتضمن التحقق والاختبار الفعلي لما يلي:
+* مستخدم لديه صلاحية، ومستخدم ليس لديه صلاحية (اختبار Server-Side Authorization).
+* مستخدم لديه فرع واحد، ومستخدم لديه عدة فروع.
+* محاولة الوصول أو التعديل أو الحذف لبيانات فرع غير مصرح به أو غير فرع الجلسة النشط.
+* البحث في شاشات الإضافة والتعديل والتقارير مع اختلاف الفرع.
+* نجاح البناء (`dotnet build`) وتشغيل الاختبارات الفعلية (`ERP.Tests.Unit`) دون أخطاء.
+
+### 18.6 Documentation Update Rules (قواعد تحديث التوثيق)
+بعد انتهاء كل مرحلة تطوير:
+* تحديث `ERP_PROJECT_CONTEXT.md` نفسه دون إنشاء ملف سياق موازٍ.
+* تسجيل الشاشات والتقارير الجديدة والتعديلات، والجداول والخدمات المعدلة، وقرارات Business Logic، والصلاحيات الجديدة، ومكونات البحث والواجهة التي أعيد استخدامها.
+* تسجيل نتائج الاختبارات التي تم تشغيلها فعلياً فقط؛ ويُمنع تسجيل أي اختبار كناجح ما لم يتم تشغيله وملاحظة نتائجه فعلياً.
 
 ---
 *This document is the official authoritative architectural blueprint for ERP 2026. All new modules, entities, endpoints, and database migrations must strictly adhere to the rules, naming conventions, and security patterns set forth herein.*
