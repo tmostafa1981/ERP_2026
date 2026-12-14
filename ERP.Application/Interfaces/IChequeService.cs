@@ -18,5 +18,8 @@ namespace ERP.Application.Interfaces
         Task<ChequeOperationResultDto> ReceiveIncomingChequesAsync(CreateIncomingChequeReceiptDto dto);
         Task<IncomingChequeReceiptDetailsDto?> GetIncomingReceiptDetailsAsync(int receiptId);
         Task<ChequeOperationResultDto> EditChequeAsync(EditChequeDto dto);
+        Task<ChequeOperationResultDto> CancelIncomingReceiptAsync(int receiptId, string reason);
+        Task<ChequeOperationResultDto> DeleteChequeAsync(int chequeId);
+        Task<ChequeOperationResultDto> DeleteIncomingReceiptAsync(int receiptId);
     }
 }

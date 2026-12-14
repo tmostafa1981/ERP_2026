@@ -2100,6 +2100,11 @@ namespace ERP.Infrastructure.Services
             if (!doc.JournalEntryHeaderId.HasValue || doc.JournalEntryHeaderId.Value <= 0)
                 return (false, null, null);
 
+            bool isFiscalYearClosed = await _context.FiscalYears.AsNoTracking()
+                .AnyAsync(fy => fy.Id == doc.FiscalYearId && fy.IsClosed, cancellationToken);
+            if (isFiscalYearClosed)
+                return (false, doc.JournalEntryHeaderId, null);
+
             var tt = doc.TransactionType ?? (doc.TransactionTypeId > 0
                 ? await _context.TransactionTypes.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == doc.TransactionTypeId, cancellationToken)
                 : null);

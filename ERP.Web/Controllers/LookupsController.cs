@@ -53,11 +53,14 @@ namespace ERP.Web.Controllers
             int? activeBranchId = null;
             if (branchId.HasValue && branchId.Value > 0)
             {
-                activeBranchId = (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(branchId.Value))
+                if (!_currentUser.CanAccessBranch(branchId.Value))
+                    return Forbid();
+
+                activeBranchId = (_currentUser.HasAllBranches || branchId.Value == _currentUser.BranchId)
                     ? branchId.Value
                     : _currentUser.BranchId;
             }
-            else if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+            else if (_currentUser.BranchId > 0)
             {
                 activeBranchId = _currentUser.BranchId;
             }
@@ -112,7 +115,12 @@ namespace ERP.Web.Controllers
                 return BadRequest();
 
             // Single-Active-Branch Session Rule: Always isolate by active branch
-            int? targetBranch = _currentUser.BranchId > 0 ? _currentUser.BranchId : branchId;
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
+                return Forbid();
+
+            int? targetBranch = _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : (branchId.HasValue && branchId.Value > 0 && _currentUser.CanAccessBranch(branchId.Value) ? branchId : null);
             var result = await _lookupService.GetByCodeAsync(type, code, targetBranch, cancellationToken);
             if (result == null)
                 return NotFound();
@@ -121,6 +129,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ResolveBatch(
             [FromBody] BatchResolveRequestDto request,
             CancellationToken cancellationToken = default)

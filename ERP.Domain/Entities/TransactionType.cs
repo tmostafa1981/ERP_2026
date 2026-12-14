@@ -62,6 +62,7 @@ namespace ERP.Domain.Entities
         public GLAccount? DefaultInventoryAccount { get; set; }
 
         public ICollection<UserTransactionTypePermission> UserPermissions { get; set; } = new List<UserTransactionTypePermission>();
+        public ICollection<RoleTransactionTypePermission> RolePermissions { get; set; } = new List<RoleTransactionTypePermission>();
         public ICollection<TransactionTypeConversion> SourceConversions { get; set; } = new List<TransactionTypeConversion>();
         public ICollection<TransactionTypeConversion> TargetConversions { get; set; } = new List<TransactionTypeConversion>();
         public ICollection<TransactionTypeAdjustment> AllowedAdjustments { get; set; } = new List<TransactionTypeAdjustment>();

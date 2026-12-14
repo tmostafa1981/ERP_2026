@@ -121,6 +121,7 @@ namespace ERP.Web.Controllers
 
         // ─── POST: LoadTableData (DataTables Server-side) ─────────────────────
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View")]
         public async Task<IActionResult> LoadTableData()
         {
@@ -492,7 +493,7 @@ namespace ERP.Web.Controllers
                 return Json(new { success = false, message = periodError });
 
             model.TotalAmountForeign = Math.Round(totalForeign, 4);
-            model.TotalAmountLocal = Math.Round(totalForeign * model.ExchangeRate, 4);
+            model.TotalAmountLocal = Math.Round(model.Lines.Sum(l => l.AmountLocal), 4);
             model.Status = VoucherStatus.Posted;
             model.PostedAt = DateTime.UtcNow;
             model.PostedByUserId = _currentUser.UserId;
@@ -980,7 +981,7 @@ namespace ERP.Web.Controllers
 
                 existing.Lines = newLines;
                 existing.TotalAmountForeign = Math.Round(totalForeign, 4);
-                existing.TotalAmountLocal = Math.Round(totalForeign * existing.ExchangeRate, 4);
+                existing.TotalAmountLocal = Math.Round(newLines.Sum(l => l.AmountLocal), 4);
 
                 // Optimistic Concurrency check
                 if (model.RowVersion != null && model.RowVersion.Length > 0)
@@ -1301,6 +1302,10 @@ namespace ERP.Web.Controllers
                     if (voucher.FiscalYear == null || voucher.FiscalYear.IsClosed || !voucher.FiscalYear.IsActive)
                         return (false, "لا يمكن ترحيل سند في سنة مالية مغلقة أو غير نشطة.", null);
 
+                    var postPeriodCheck = await _fiscalPeriodService.ValidateDatePeriodAsync(voucher.VoucherDate);
+                    if (!postPeriodCheck.IsAllowed)
+                        return (false, postPeriodCheck.ErrorMessage ?? "لا يمكن ترحيل سند في فترة محاسبية مغلقة.", null);
+
                     if (voucher.Lines == null || !voucher.Lines.Any())
                         return (false, "لا يمكن ترحيل سند لا يحتوي على أي بنود.", null);
 
@@ -1543,6 +1548,10 @@ namespace ERP.Web.Controllers
 
                     if (voucher.FiscalYear == null || voucher.FiscalYear.IsClosed)
                         return Json(new { success = false, message = "لا يمكن إلغاء ترحيل سند في سنة مالية مغلقة." });
+
+                    var unpostPeriodCheck = await _fiscalPeriodService.ValidateDatePeriodAsync(voucher.VoucherDate);
+                    if (!unpostPeriodCheck.IsAllowed)
+                        return Json(new { success = false, message = unpostPeriodCheck.ErrorMessage ?? "لا يمكن إلغاء ترحيل سند في فترة محاسبية مغلقة." });
 
                     if (await HasOperatedChequesAsync(voucher.Id))
                         return Json(new { success = false, message = "لا يمكن إلغاء ترحيل السند لأن بعض الشيكات المرتبطة به تمت عليها عمليات إيداع أو تحصيل أو ارتجاع." });

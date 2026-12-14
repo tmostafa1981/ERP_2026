@@ -714,6 +714,407 @@ namespace ERP.Tests.Unit
             Assert.False(postColEdit.Success);
         }
 
+        [Fact]
+        public async Task ReceiveIncomingCheque_ReturnToCustomer_DebitsCustomerAndCreditsPortfolio()
+        {
+            var recRes = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new()
+                    {
+                        ChequeNumber = "CHQ-RET-CUST-1",
+                        DueDate = new DateTime(2026, 12, 10),
+                        BankName = "بنك مصر",
+                        AmountForeign = 25000m
+                    }
+                }
+            });
+            Assert.True(recRes.Success, recRes.Message);
+
+            var cheque = await _db.Cheques.FirstAsync(c => c.ChequeNumber == "CHQ-RET-CUST-1");
+            var retRes = await _chequeService.ReturnChequeAsync(new CreateChequeReturnDto
+            {
+                ChequeId = cheque.Id,
+                ReturnDate = new DateTime(2026, 11, 15),
+                ReturnReason = "مرتجع على حساب العميل",
+                AmountForeign = 25000m,
+                ReturnToCustomer = true
+            });
+            Assert.True(retRes.Success, retRes.Message);
+            Assert.True(retRes.JournalEntryHeaderId.HasValue);
+
+            var updated = await _chequeService.GetChequeDetailsAsync(cheque.Id);
+            Assert.Equal(ChequeStatus.Returned, updated!.Status);
+            Assert.Equal(0m, updated.RemainingAmountForeign);
+
+            var jv = await _db.JournalEntryHeaders.Include(j => j.Lines)
+                .FirstOrDefaultAsync(j => j.Id == retRes.JournalEntryHeaderId!.Value);
+            Assert.NotNull(jv);
+            Assert.Equal(25000m, jv!.TotalDebitLocal);
+            Assert.Equal(25000m, jv.TotalCreditLocal);
+            Assert.Contains(jv.Lines, l => l.AccountId == (_customer.FinancialAccountId ?? 5) && l.SubLedgerType == SubLedgerType.Customer && l.SubLedgerId == _customer.Id && l.DebitLocal == 25000m);
+            Assert.Contains(jv.Lines, l => l.AccountId == _portfolioAcc.Id && l.CreditLocal == 25000m);
+        }
+
+        [Fact]
+        public async Task CancelIncomingReceipt_ShouldCancelAllChequesAndReverseJV_AndRejectIfDeposited()
+        {
+            var recRes = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "CHQ-CAN-1", DueDate = new DateTime(2026, 12, 10), BankName = "بنك مصر", AmountForeign = 10000m },
+                    new() { ChequeNumber = "CHQ-CAN-2", DueDate = new DateTime(2026, 12, 15), BankName = "بنك مصر", AmountForeign = 15000m }
+                }
+            });
+            Assert.True(recRes.Success, recRes.Message);
+
+            var cancelRes = await _chequeService.CancelIncomingReceiptAsync(recRes.OperationId!.Value, "تسجيل بالخطأ");
+            Assert.True(cancelRes.Success, cancelRes.Message);
+            Assert.NotNull(cancelRes.JournalEntryHeaderId);
+
+            var cheques = await _db.Cheques.AsNoTracking()
+                .Where(c => c.IncomingChequeReceiptId == recRes.OperationId.Value)
+                .ToListAsync();
+            Assert.Equal(2, cheques.Count);
+            Assert.All(cheques, c =>
+            {
+                Assert.Equal(ChequeStatus.Cancelled, c.Status);
+                Assert.Equal(0m, c.RemainingAmountForeign);
+            });
+
+            var revJv = await _db.JournalEntryHeaders.Include(j => j.Lines).AsNoTracking()
+                .FirstAsync(j => j.Id == cancelRes.JournalEntryHeaderId!.Value);
+            Assert.Equal(25000m, revJv.TotalDebitLocal);
+            Assert.Contains(revJv.Lines, l => l.SubLedgerType == SubLedgerType.Customer && l.DebitLocal == 25000m);
+            Assert.Contains(revJv.Lines, l => l.AccountId == _portfolioAcc.Id && l.CreditLocal == 25000m);
+
+            // Second receipt with 1 deposited cheque must reject CancelIncomingReceiptAsync
+            var rec2 = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 11),
+                CustomerId = _customer.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "CHQ-CAN-DEP", DueDate = new DateTime(2026, 12, 18), BankName = "بنك مصر", AmountForeign = 5000m }
+                }
+            });
+            Assert.True(rec2.Success, rec2.Message);
+            var depChq = await _db.Cheques.FirstAsync(c => c.ChequeNumber == "CHQ-CAN-DEP");
+            var depRes = await _chequeService.DepositChequesAsync(new CreateChequeDepositDto
+            {
+                DepositDate = new DateTime(2026, 11, 12),
+                BankAccountId = _bankAcc.Id,
+                ChequeIds = new List<int> { depChq.Id }
+            });
+            Assert.True(depRes.Success, depRes.Message);
+
+            var failCancel = await _chequeService.CancelIncomingReceiptAsync(rec2.OperationId!.Value, "محاولة إلغاء بعد الإيداع");
+            Assert.False(failCancel.Success);
+        }
+
+        [Fact]
+        public async Task DeleteIncomingReceipt_AndDeleteCheque_ShouldRemoveUnoperatedEntitiesAndJV()
+        {
+            // 1. Delete single cheque -> removes cheque, receipt, and JV completely
+            var rec1 = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "CHQ-DEL-1", DueDate = new DateTime(2026, 12, 10), BankName = "بنك مصر", AmountForeign = 8000m }
+                }
+            });
+            Assert.True(rec1.Success, rec1.Message);
+            var chq1 = await _db.Cheques.FirstAsync(c => c.ChequeNumber == "CHQ-DEL-1");
+            int jv1Id = rec1.JournalEntryHeaderId!.Value;
+
+            var delChqRes = await _chequeService.DeleteChequeAsync(chq1.Id);
+            Assert.True(delChqRes.Success, delChqRes.Message);
+            Assert.False(await _db.Cheques.AnyAsync(c => c.Id == chq1.Id));
+            Assert.False(await _db.IncomingChequeReceipts.AnyAsync(r => r.Id == rec1.OperationId!.Value));
+            Assert.False(await _db.JournalEntryHeaders.AnyAsync(j => j.Id == jv1Id));
+
+            // 2. Delete entire multi-cheque receipt -> removes all cheques, receipt, and JV
+            var rec2 = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 11),
+                CustomerId = _customer.Id,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "CHQ-DEL-2A", DueDate = new DateTime(2026, 12, 12), BankName = "بنك مصر", AmountForeign = 4000m },
+                    new() { ChequeNumber = "CHQ-DEL-2B", DueDate = new DateTime(2026, 12, 15), BankName = "بنك مصر", AmountForeign = 6000m }
+                }
+            });
+            Assert.True(rec2.Success, rec2.Message);
+            int jv2Id = rec2.JournalEntryHeaderId!.Value;
+
+            var delRecRes = await _chequeService.DeleteIncomingReceiptAsync(rec2.OperationId!.Value);
+            Assert.True(delRecRes.Success, delRecRes.Message);
+            Assert.False(await _db.IncomingChequeReceipts.AnyAsync(r => r.Id == rec2.OperationId.Value));
+            Assert.False(await _db.Cheques.AnyAsync(c => c.IncomingChequeReceiptId == rec2.OperationId.Value));
+            Assert.False(await _db.JournalEntryHeaders.AnyAsync(j => j.Id == jv2Id));
+        }
+
+        [Fact]
+        public async Task ForeignCurrencyCheque_ShouldCollectAtRecordedChequeExchangeRate_EvenWhenProgramRateChanges()
+        {
+            var usd = new Currency
+            {
+                Id = 2,
+                Code = "USD",
+                NameAr = "دولار أمريكي",
+                NameEn = "USD",
+                ExchangeRate = 55.0000m,
+                IsBaseCurrency = false,
+                IsActive = true
+            };
+            var usdBankAcc = new GLAccount
+            {
+                Id = 60,
+                Code = "11010260",
+                NameAr = "بنك دولار",
+                NameEn = "USD Bank",
+                IsActive = true,
+                IsGroup = false,
+                CurrencyId = usd.Id,
+                SubLedgerType = SubLedgerType.Bank,
+                AccountCategory = AccountCategory.Assets,
+                AccountNature = AccountNature.Debit
+            };
+            var egpBankAcc = new GLAccount
+            {
+                Id = 61,
+                Code = "11010261",
+                NameAr = "بنك مصري",
+                NameEn = "EGP Bank",
+                IsActive = true,
+                IsGroup = false,
+                CurrencyId = _egp.Id,
+                SubLedgerType = SubLedgerType.Bank,
+                AccountCategory = AccountCategory.Assets,
+                AccountNature = AccountNature.Debit
+            };
+            _db.Currencies.Add(usd);
+            _db.GLAccounts.AddRange(usdBankAcc, egpBankAcc);
+            await _db.SaveChangesAsync();
+
+            var recRes = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                CurrencyId = usd.Id,
+                ExchangeRate = 55.0000m,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "CHQ-USD-1", DueDate = new DateTime(2026, 12, 10), BankName = "CIB", AmountForeign = 10000m },
+                    new() { ChequeNumber = "CHQ-USD-2", DueDate = new DateTime(2026, 12, 12), BankName = "CIB", AmountForeign = 2000m }
+                }
+            });
+            Assert.True(recRes.Success, recRes.Message);
+
+            var cheques = await _db.Cheques
+                .Where(c => c.IncomingChequeReceiptId == recRes.OperationId!.Value)
+                .OrderBy(c => c.Id)
+                .ToListAsync();
+            Assert.Equal(2, cheques.Count);
+            var chq1 = cheques[0];
+            var chq2 = cheques[1];
+
+            // Simulate program currency rate changing after receipt
+            usd.ExchangeRate = 60.0000m;
+            await _db.SaveChangesAsync();
+
+            // 1. Partial collection (4,000 USD) into EGP bank account must use cheque's recorded rate (55), not 60
+            var col1 = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = chq1.Id,
+                CollectionDate = new DateTime(2026, 11, 15),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = egpBankAcc.Id,
+                AmountForeign = 4000m
+            });
+            Assert.True(col1.Success, col1.Message);
+
+            var col1Entity = await _db.ChequeCollections.FirstAsync(c => c.Id == col1.OperationId!.Value);
+            Assert.Equal(55.0000m, col1Entity.ExchangeRate);
+            Assert.Equal(220000m, col1Entity.AmountLocal);
+
+            var col1Jv = await _db.JournalEntryHeaders.Include(j => j.Lines).FirstAsync(j => j.Id == col1.JournalEntryHeaderId!.Value);
+            Assert.Equal(220000m, col1Jv.TotalDebitLocal);
+            Assert.Equal(220000m, col1Jv.TotalCreditLocal);
+            Assert.Contains(col1Jv.Lines, l => l.AccountId == egpBankAcc.Id && l.CurrencyId == _egp.Id && l.ExchangeRate == 1.0m && l.DebitForeign == 220000m && l.DebitLocal == 220000m);
+            Assert.Contains(col1Jv.Lines, l => l.AccountId == _portfolioAcc.Id && l.CurrencyId == usd.Id && l.ExchangeRate == 55.0000m && l.CreditForeign == 4000m && l.CreditLocal == 220000m);
+
+            // 2. Remaining full collection (6,000 USD) into USD bank account must also use 55 and zero out RemainingAmountLocal
+            var col2 = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = chq1.Id,
+                CollectionDate = new DateTime(2026, 11, 16),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = usdBankAcc.Id,
+                AmountForeign = 6000m
+            });
+            Assert.True(col2.Success, col2.Message);
+
+            var chq1After = await _db.Cheques.AsNoTracking().FirstAsync(c => c.Id == chq1.Id);
+            Assert.Equal(ChequeStatus.FullyCollected, chq1After.Status);
+            Assert.Equal(0m, chq1After.RemainingAmountForeign);
+            Assert.Equal(0m, chq1After.RemainingAmountLocal);
+            Assert.Equal(550000m, chq1After.CollectedAmountLocal);
+
+            var col2Jv = await _db.JournalEntryHeaders.Include(j => j.Lines).FirstAsync(j => j.Id == col2.JournalEntryHeaderId!.Value);
+            Assert.Equal(330000m, col2Jv.TotalDebitLocal);
+            Assert.Contains(col2Jv.Lines, l => l.AccountId == usdBankAcc.Id && l.CurrencyId == usd.Id && l.ExchangeRate == 55.0000m && l.DebitForeign == 6000m && l.DebitLocal == 330000m);
+
+            // 3. Batch collection of chq2 (2,000 USD) must also use 55, not 60
+            var batchRes = await _chequeService.BatchCollectChequesAsync(new BatchCollectChequesDto
+            {
+                CollectionDate = new DateTime(2026, 11, 17),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = egpBankAcc.Id,
+                Items = new List<BatchCollectChequeLineDto>
+                {
+                    new() { ChequeId = chq2.Id, AmountForeign = 2000m }
+                }
+            });
+            Assert.True(batchRes.Success, batchRes.Message);
+
+            var chq2After = await _db.Cheques.AsNoTracking().FirstAsync(c => c.Id == chq2.Id);
+            Assert.Equal(ChequeStatus.FullyCollected, chq2After.Status);
+            Assert.Equal(0m, chq2After.RemainingAmountLocal);
+            Assert.Equal(110000m, chq2After.CollectedAmountLocal);
+        }
+
+        [Fact]
+        public async Task ForeignCurrencyCheque_WhenCollectionRateOverridden_ShouldPostFxGainOrLossAndCloseChequeAtRecordedRate()
+        {
+            var usd = new Currency
+            {
+                Id = 3,
+                Code = "USD",
+                NameAr = "دولار أمريكي",
+                NameEn = "USD",
+                ExchangeRate = 50.0000m,
+                IsBaseCurrency = false,
+                IsActive = true
+            };
+            var fxGainAcc = new GLAccount
+            {
+                Id = 70,
+                Code = "420101",
+                NameAr = "أرباح فروق عملة",
+                NameEn = "Exchange Gain",
+                IsActive = true,
+                IsGroup = false,
+                CurrencyId = _egp.Id,
+                AccountCategory = AccountCategory.Revenues,
+                AccountNature = AccountNature.Credit
+            };
+            var fxLossAcc = new GLAccount
+            {
+                Id = 71,
+                Code = "520101",
+                NameAr = "خسائر فروق عملة",
+                NameEn = "Exchange Loss",
+                IsActive = true,
+                IsGroup = false,
+                CurrencyId = _egp.Id,
+                AccountCategory = AccountCategory.Expenses,
+                AccountNature = AccountNature.Debit
+            };
+            var usdBankAcc = new GLAccount
+            {
+                Id = 72,
+                Code = "11010272",
+                NameAr = "بنك دولار",
+                NameEn = "USD Bank",
+                IsActive = true,
+                IsGroup = false,
+                CurrencyId = usd.Id,
+                SubLedgerType = SubLedgerType.Bank,
+                AccountCategory = AccountCategory.Assets,
+                AccountNature = AccountNature.Debit
+            };
+            _db.Currencies.Add(usd);
+            _db.GLAccounts.AddRange(fxGainAcc, fxLossAcc, usdBankAcc);
+            await _db.SaveChangesAsync();
+
+            var recRes = await _chequeService.ReceiveIncomingChequesAsync(new CreateIncomingChequeReceiptDto
+            {
+                ReceiptDate = new DateTime(2026, 11, 10),
+                CustomerId = _customer.Id,
+                CurrencyId = usd.Id,
+                ExchangeRate = 50.0000m,
+                Cheques = new List<CreateIncomingChequeLineDto>
+                {
+                    new() { ChequeNumber = "CHQ-FX-1", DueDate = new DateTime(2026, 12, 10), BankName = "CIB", AmountForeign = 1000m },
+                    new() { ChequeNumber = "CHQ-FX-2", DueDate = new DateTime(2026, 12, 11), BankName = "CIB", AmountForeign = 1000m }
+                }
+            });
+            Assert.True(recRes.Success, recRes.Message);
+
+            var cheques = await _db.Cheques
+                .Where(c => c.IncomingChequeReceiptId == recRes.OperationId!.Value)
+                .OrderBy(c => c.Id)
+                .ToListAsync();
+            var chqGain = cheques[0];
+            var chqLoss = cheques[1];
+
+            // 1. Collect chqGain at higher rate (52.00) -> Debit 52,000, Credit portfolio 50,000, Credit FX Gain 2,000
+            var colGain = await _chequeService.CollectChequeAsync(new CreateChequeCollectionDto
+            {
+                ChequeId = chqGain.Id,
+                CollectionDate = new DateTime(2026, 11, 15),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = usdBankAcc.Id,
+                AmountForeign = 1000m,
+                ExchangeRate = 52.0000m
+            });
+            Assert.True(colGain.Success, colGain.Message);
+
+            var gainJv = await _db.JournalEntryHeaders.Include(j => j.Lines).FirstAsync(j => j.Id == colGain.JournalEntryHeaderId!.Value);
+            Assert.Equal(52000m, gainJv.TotalDebitLocal);
+            Assert.Equal(52000m, gainJv.TotalCreditLocal);
+            Assert.Contains(gainJv.Lines, l => l.AccountId == usdBankAcc.Id && l.DebitLocal == 52000m && l.ExchangeRate == 52.0000m);
+            Assert.Contains(gainJv.Lines, l => l.AccountId == _portfolioAcc.Id && l.CreditLocal == 50000m && l.ExchangeRate == 50.0000m);
+            Assert.Contains(gainJv.Lines, l => l.AccountId == fxGainAcc.Id && l.CreditLocal == 2000m);
+
+            var chqGainAfter = await _db.Cheques.AsNoTracking().FirstAsync(c => c.Id == chqGain.Id);
+            Assert.Equal(ChequeStatus.FullyCollected, chqGainAfter.Status);
+            Assert.Equal(0m, chqGainAfter.RemainingAmountLocal);
+
+            // 2. Batch collect chqLoss at lower rate (48.00) -> Debit 48,000, Debit FX Loss 2,000, Credit portfolio 50,000
+            var batchLoss = await _chequeService.BatchCollectChequesAsync(new BatchCollectChequesDto
+            {
+                CollectionDate = new DateTime(2026, 11, 16),
+                CollectionMethod = ChequeCollectionMethod.Bank,
+                TargetAccountId = usdBankAcc.Id,
+                Items = new List<BatchCollectChequeLineDto>
+                {
+                    new() { ChequeId = chqLoss.Id, AmountForeign = 1000m, ExchangeRate = 48.0000m }
+                }
+            });
+            Assert.True(batchLoss.Success, batchLoss.Message);
+
+            var lossJv = await _db.JournalEntryHeaders.Include(j => j.Lines).FirstAsync(j => j.Id == batchLoss.JournalEntryIds[0]);
+            Assert.Equal(50000m, lossJv.TotalDebitLocal);
+            Assert.Equal(50000m, lossJv.TotalCreditLocal);
+            Assert.Contains(lossJv.Lines, l => l.AccountId == usdBankAcc.Id && l.DebitLocal == 48000m && l.ExchangeRate == 48.0000m);
+            Assert.Contains(lossJv.Lines, l => l.AccountId == fxLossAcc.Id && l.DebitLocal == 2000m);
+            Assert.Contains(lossJv.Lines, l => l.AccountId == _portfolioAcc.Id && l.CreditLocal == 50000m && l.ExchangeRate == 50.0000m);
+
+            var chqLossAfter = await _db.Cheques.AsNoTracking().FirstAsync(c => c.Id == chqLoss.Id);
+            Assert.Equal(ChequeStatus.FullyCollected, chqLossAfter.Status);
+            Assert.Equal(0m, chqLossAfter.RemainingAmountLocal);
+        }
+
         public void Dispose()
         {
             _db.Dispose();

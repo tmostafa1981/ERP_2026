@@ -28,6 +28,7 @@ namespace ERP.Infrastructure.Services
 
         private static readonly System.Threading.SemaphoreSlim _revalNumberLock = new System.Threading.SemaphoreSlim(1, 1);
         private static readonly System.Threading.SemaphoreSlim _entryNumberLock = UniversalDocumentService.JournalNumberLock;
+        private static readonly System.Threading.SemaphoreSlim _approveLock = new System.Threading.SemaphoreSlim(1, 1);
 
         public ForeignCurrencyRevaluationService(
             ErpDbContext context,
@@ -941,6 +942,9 @@ namespace ERP.Infrastructure.Services
 
         public async Task<(bool Success, string Message, int? JournalEntryId)> ApproveAndPostAsync(int id, string userId)
         {
+            await _approveLock.WaitAsync();
+            try
+            {
             var header = await _context.RevaluationHeaders
                 .IgnoreQueryFilters()
                 .Include(h => h.Lines)
@@ -1157,6 +1161,11 @@ namespace ERP.Infrastructure.Services
                     return (false, "فشل اعتماد التقييم وإنشاء القيد المحاسبي: " + ex.Message, null);
                 }
             });
+            }
+            finally
+            {
+                _approveLock.Release();
+            }
         }
 
         public async Task<(bool Success, string Message, int? ReversalJournalEntryId)> ReverseAsync(int id, DateTime? reversalDate, string userId)

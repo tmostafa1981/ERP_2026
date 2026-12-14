@@ -107,6 +107,7 @@ namespace ERP.Web.Controllers
 
         // ─── POST: LoadTableData (DataTables Server-side) ─────────────────────
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Accounting.JournalVoucher.View")]
         public async Task<IActionResult> LoadTableData()
         {

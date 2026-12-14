@@ -72,4 +72,16 @@ namespace ERP.Application.DTOs
         public TransactionModule? Module { get; set; }
         public List<TransactionTypeDto> Permissions { get; set; } = new();
     }
+
+    public class RoleTransactionTypePermissionInputDto
+    {
+        public int TransactionTypeId { get; set; }
+        public bool CanView { get; set; }
+        public bool CanCreate { get; set; }
+        public bool CanEdit { get; set; }
+        public bool CanDelete { get; set; }
+        public bool CanPost { get; set; }
+        public bool CanUnpost { get; set; }
+        public bool CanConvert { get; set; }
+    }
 }

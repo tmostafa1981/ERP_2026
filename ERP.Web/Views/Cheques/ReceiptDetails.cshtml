@@ -1,9 +1,14 @@
 @model ERP.Application.DTOs.IncomingChequeReceiptDetailsDto
 @using System.Globalization
+@using ERP.Domain.Enums
 @{
     var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
     string T(string ar, string en) => isRtl ? ar : en;
     ViewData["Title"] = $"{T("حركة استلام شيكات", "Incoming Cheque Receipt")} - {Model.ReceiptNumber}";
+    bool canCancelReceipt = CurrentUserContext.HasPermission("Cash.Cheque.Cancel")
+        && Model.Cheques.Any(c => c.Status != ChequeStatus.Cancelled)
+        && Model.Cheques.All(c => (c.Status == ChequeStatus.Received || c.Status == ChequeStatus.InPortfolio || c.Status == ChequeStatus.Cancelled)
+            && c.CollectedAmountForeign == 0 && c.ReturnedAmountForeign == 0);
 }
 
 <div class="container-fluid py-3">
@@ -15,6 +20,12 @@
             <p class="text-muted small mb-0">@Model.BranchName | @Model.ReceiptDate.ToString("yyyy-MM-dd")</p>
         </div>
         <div class="d-flex gap-2">
+            @if (canCancelReceipt)
+            {
+                <button type="button" id="btnDeleteReceipt" class="btn btn-outline-danger btn-sm">
+                    <i class="fa-solid fa-trash me-1"></i>@T("حذف الحركة", "Delete Receipt")
+                </button>
+            }
             @if (CurrentUserContext.HasPermission("Cash.Cheque.Print"))
             {
                 <a asp-action="PrintReceipt" asp-route-id="@Model.Id" target="_blank" class="btn btn-outline-dark btn-sm">
@@ -111,3 +122,33 @@
         </div>
     </div>
 </div>
+
+@Html.AntiForgeryToken()
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('#btnDeleteReceipt').on('click', function () {
+                if (!confirm('@T("هل أنت متأكد من حذف حركة استلام الشيكات بالكامل؟ سيتم حذف الحركة وجميع شيكاتها والقيد المحاسبي المرتبط نهائياً.", "Are you sure you want to permanently delete this receipt, its cheques, and its journal entry?")')) return;
+
+                const $btn = $(this).prop('disabled', true);
+                const token = $('input[name="__RequestVerificationToken"]').val();
+                $.post('@Url.Action("DeleteReceipt", "Cheques")', {
+                    id: @Model.Id,
+                    __RequestVerificationToken: token
+                }, function (res) {
+                    if (res && res.success) {
+                        alert(res.message);
+                        window.location.href = '@Url.Action("Index", "Cheques")';
+                    } else {
+                        alert((res && res.message) ? res.message : '@T("فشل حذف الحركة.", "Failed to delete receipt.")');
+                        $btn.prop('disabled', false);
+                    }
+                }).fail(function () {
+                    alert('@T("حدث خطأ في الاتصال بالخادم.", "Server communication error.")');
+                    $btn.prop('disabled', false);
+                });
+            });
+        });
+    </script>
+}

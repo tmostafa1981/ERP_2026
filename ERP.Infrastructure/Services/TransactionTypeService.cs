@@ -65,21 +65,17 @@ namespace ERP.Infrastructure.Services
                 return allTypes.Select(t => MapToDto(t, canAll: true)).ToList();
             }
 
-            // User specific permissions
-            var userPerms = await _context.UserTransactionTypePermissions
-                .AsNoTracking()
-                .Where(p => p.UserId == userId)
-                .ToDictionaryAsync(p => p.TransactionTypeId);
+            // Resolve user-level overrides or role-level transaction type permissions
+            var (hasConfiguredPerms, effectivePerms) = await ResolveEffectivePermissionsAsync(userId);
 
             var result = new List<TransactionTypeDto>();
             foreach (var tt in allTypes)
             {
-                // If user has no record configured in table at all, default to full access
-                if (!userPerms.Any())
+                if (!hasConfiguredPerms)
                 {
                     result.Add(MapToDto(tt, canAll: true));
                 }
-                else if (userPerms.TryGetValue(tt.Id, out var perm) && perm.CanView)
+                else if (effectivePerms.TryGetValue(tt.Id, out var perm) && perm.CanView)
                 {
                     result.Add(MapToDto(tt, perm));
                 }
@@ -112,11 +108,28 @@ namespace ERP.Infrastructure.Services
                 return MapToDto(entity, canAll: true);
             }
 
-            var perm = await _context.UserTransactionTypePermissions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.UserId == userId && p.TransactionTypeId == id);
+            var (hasConfiguredPerms, effectivePerms) = await ResolveEffectivePermissionsAsync(userId);
+            if (!hasConfiguredPerms)
+            {
+                return MapToDto(entity, canAll: true);
+            }
 
-            return perm != null ? MapToDto(entity, perm) : MapToDto(entity, canAll: true);
+            if (effectivePerms.TryGetValue(id, out var perm))
+            {
+                return MapToDto(entity, perm);
+            }
+
+            return MapToDto(entity, new UserTransactionTypePermission
+            {
+                TransactionTypeId = id,
+                CanView = false,
+                CanCreate = false,
+                CanEdit = false,
+                CanDelete = false,
+                CanPost = false,
+                CanUnpost = false,
+                CanConvert = false
+            });
         }
 
         public async Task<TransactionTypeDto?> GetByCodeAsync(string code, string userId)
@@ -138,15 +151,15 @@ namespace ERP.Infrastructure.Services
                 return true;
             }
 
-            var perm = await _context.UserTransactionTypePermissions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.UserId == userId && p.TransactionTypeId == transactionTypeId);
-
-            // Default allow if user has no entries in permissions table
-            if (perm == null)
+            var (hasConfiguredPerms, effectivePerms) = await ResolveEffectivePermissionsAsync(userId);
+            if (!hasConfiguredPerms)
             {
-                bool hasAny = await _context.UserTransactionTypePermissions.AnyAsync(p => p.UserId == userId);
-                return !hasAny;
+                return true;
+            }
+
+            if (!effectivePerms.TryGetValue(transactionTypeId, out var perm))
+            {
+                return false;
             }
 
             return action.ToLowerInvariant() switch
@@ -361,6 +374,152 @@ namespace ERP.Infrastructure.Services
                 CanUnpost = canAll,
                 CanConvert = canAll
             };
+        }
+
+        public async Task<List<TransactionTypeDto>> GetRolePermissionMatrixAsync(string roleId, TransactionModule? module = null)
+        {
+            var allTypes = await GetAllConfiguredTypesAsync(module);
+            var perms = await _context.RoleTransactionTypePermissions
+                .AsNoTracking()
+                .Where(p => p.RoleId == roleId)
+                .ToDictionaryAsync(p => p.TransactionTypeId);
+
+            return allTypes.Select(tt =>
+            {
+                if (perms.TryGetValue(tt.Id, out var p))
+                {
+                    tt.CanView = p.CanView;
+                    tt.CanCreate = p.CanCreate;
+                    tt.CanEdit = p.CanEdit;
+                    tt.CanDelete = p.CanDelete;
+                    tt.CanPost = p.CanPost;
+                    tt.CanUnpost = p.CanUnpost;
+                    tt.CanConvert = p.CanConvert;
+                }
+                else
+                {
+                    tt.CanView = false;
+                    tt.CanCreate = false;
+                    tt.CanEdit = false;
+                    tt.CanDelete = false;
+                    tt.CanPost = false;
+                    tt.CanUnpost = false;
+                    tt.CanConvert = false;
+                }
+                return tt;
+            }).ToList();
+        }
+
+        public async Task SaveRolePermissionsAsync(string roleId, List<RoleTransactionTypePermissionInputDto> permissions)
+        {
+            if (string.IsNullOrWhiteSpace(roleId))
+                throw new ArgumentException("RoleId is required", nameof(roleId));
+
+            var existing = await _context.RoleTransactionTypePermissions
+                .Where(p => p.RoleId == roleId)
+                .ToListAsync();
+
+            _context.RoleTransactionTypePermissions.RemoveRange(existing);
+
+            var cleanPerms = (permissions ?? new List<RoleTransactionTypePermissionInputDto>())
+                .GroupBy(p => p.TransactionTypeId)
+                .Select(g => g.First())
+                .ToList();
+
+            foreach (var p in cleanPerms)
+            {
+                _context.RoleTransactionTypePermissions.Add(new RoleTransactionTypePermission
+                {
+                    RoleId = roleId,
+                    TransactionTypeId = p.TransactionTypeId,
+                    CanView = p.CanView,
+                    CanCreate = p.CanCreate,
+                    CanEdit = p.CanEdit,
+                    CanDelete = p.CanDelete,
+                    CanPost = p.CanPost,
+                    CanUnpost = p.CanUnpost,
+                    CanConvert = p.CanConvert,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            await _context.SaveChangesAsync();
+
+            await _audit.LogUpdateAsync(
+                screenCode: "SEC_ROLE_TT_PERM",
+                screenName: "صلاحيات أنواع الحركات للدور",
+                moduleName: "إدارة النظام",
+                entityName: "RoleTransactionTypePermission",
+                entityId: roleId,
+                oldValues: existing.Select(e => new { e.TransactionTypeId, e.CanView, e.CanCreate, e.CanEdit, e.CanDelete, e.CanPost, e.CanUnpost, e.CanConvert }).ToList(),
+                newValues: cleanPerms.Select(p => new { p.TransactionTypeId, p.CanView, p.CanCreate, p.CanEdit, p.CanDelete, p.CanPost, p.CanUnpost, p.CanConvert }).ToList(),
+                description: $"تحديث مصفوفة صلاحيات أنواع الحركات للدور ({roleId})"
+            );
+        }
+
+        private async Task<(bool HasConfiguredPerms, Dictionary<int, UserTransactionTypePermission> EffectivePerms)> ResolveEffectivePermissionsAsync(string userId)
+        {
+            var userPerms = await _context.UserTransactionTypePermissions
+                .AsNoTracking()
+                .Where(p => p.UserId == userId)
+                .ToDictionaryAsync(p => p.TransactionTypeId);
+
+            if (userPerms.Any())
+            {
+                return (true, userPerms);
+            }
+
+            var roleIds = await _context.UserRoles
+                .AsNoTracking()
+                .Where(ur => ur.UserId == userId)
+                .Select(ur => ur.RoleId)
+                .ToListAsync();
+
+            if (!roleIds.Any())
+            {
+                return (false, new Dictionary<int, UserTransactionTypePermission>());
+            }
+
+            var rolePerms = await _context.RoleTransactionTypePermissions
+                .AsNoTracking()
+                .Where(rp => roleIds.Contains(rp.RoleId))
+                .ToListAsync();
+
+            if (!rolePerms.Any())
+            {
+                return (false, new Dictionary<int, UserTransactionTypePermission>());
+            }
+
+            var merged = new Dictionary<int, UserTransactionTypePermission>();
+            foreach (var rp in rolePerms)
+            {
+                if (!merged.TryGetValue(rp.TransactionTypeId, out var acc))
+                {
+                    merged[rp.TransactionTypeId] = new UserTransactionTypePermission
+                    {
+                        TransactionTypeId = rp.TransactionTypeId,
+                        CanView = rp.CanView,
+                        CanCreate = rp.CanCreate,
+                        CanEdit = rp.CanEdit,
+                        CanDelete = rp.CanDelete,
+                        CanPost = rp.CanPost,
+                        CanUnpost = rp.CanUnpost,
+                        CanConvert = rp.CanConvert
+                    };
+                }
+                else
+                {
+                    acc.CanView |= rp.CanView;
+                    acc.CanCreate |= rp.CanCreate;
+                    acc.CanEdit |= rp.CanEdit;
+                    acc.CanDelete |= rp.CanDelete;
+                    acc.CanPost |= rp.CanPost;
+                    acc.CanUnpost |= rp.CanUnpost;
+                    acc.CanConvert |= rp.CanConvert;
+                }
+            }
+
+            return (true, merged);
         }
 
         private static TransactionTypeDto MapToDto(TransactionType t, UserTransactionTypePermission p)

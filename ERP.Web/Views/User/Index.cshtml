@@ -6,70 +6,118 @@
 @{
     ViewData["Title"] = Localizer["UserManagement"];
     var allRoles = ViewBag.AllRoles as List<ApplicationRole> ?? new List<ApplicationRole>();
+    var usersList = Model.Users?.ToList() ?? new List<ERP.Web.Models.UserItemViewModel>();
+    var activeOnPage = usersList.Count(u => u.IsActive && !u.IsLockedOut);
+    var lockedOnPage = usersList.Count(u => u.IsLockedOut);
+    var allBranchesOnPage = usersList.Count(u => u.HasAllBranches);
 }
 
-<!-- Page Header -->
-<div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
-    <div>
-        <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark); font-size: 18px;">
-            <i class="fa-solid fa-users-gear text-primary me-2 ms-0"></i> @Localizer["UserManagement"]
-        </h4>
-        <span class="text-muted" style="font-size: 12.5px;">@Localizer["ManageUserAccountsSubtitle"]</span>
-    </div>
-    <button type="button" class="btn btn-erp-primary" data-bs-toggle="modal" data-bs-target="#userModal" onclick="prepareCreateUserModal()">
-        <i class="fa-solid fa-user-plus me-1 ms-0"></i> @Localizer["AddUser"]
-    </button>
-</div>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
 
-<!-- Success/Error Alerts -->
-@if (TempData["SuccessMessage"] != null)
-{
-    <div class="alert alert-success alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
-        <i class="fa-solid fa-circle-check me-2 ms-0"></i> @TempData["SuccessMessage"]
-        <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
-    </div>
-}
-@if (TempData["ErrorMessage"] != null)
-{
-    <div class="alert alert-danger alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
-        <i class="fa-solid fa-triangle-exclamation me-2 ms-0"></i> @TempData["ErrorMessage"]
-        <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
-    </div>
-}
-
-<!-- Filters Bar -->
-<div class="erp-card mb-3 p-3">
-    <form method="get" asp-action="Index" class="row g-2 align-items-center">
-        <div class="col-md-5">
-            <div class="input-group input-group-sm">
-                <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                <input type="text" name="searchTerm" value="@Model.SearchTerm" class="form-control erp-form-control" placeholder="@Localizer["SearchByEmployeeCodeOrName"]" />
+<div class="md-workspace">
+    <!-- Page Header -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-users-gear text-info fs-5"></i>
+                    <h4 class="md-header-title">@Localizer["UserManagement"]</h4>
+                </div>
+                <div class="md-header-sub">@Localizer["ManageUserAccountsSubtitle"]</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="@Url.Action("PermissionsReport", "User")" class="btn btn-outline-info btn-sm fw-semibold">
+                    <i class="fa-solid fa-shield-halved me-1 ms-0"></i> استعلام صلاحيات المستخدمين
+                </a>
+                <button type="button" class="btn btn-steel btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#userModal" onclick="prepareCreateUserModal()">
+                    <i class="fa-solid fa-user-plus me-1 ms-0"></i> @Localizer["AddUser"]
+                </button>
             </div>
         </div>
-        <div class="col-md-3">
-            <select name="statusFilter" class="form-select erp-form-select form-select-sm" onchange="this.form.submit()">
-                <option value="All" selected="@(Model.StatusFilter == "All")">@Localizer["AllStatuses"]</option>
-                <option value="Active" selected="@(Model.StatusFilter == "Active")">@Localizer["ActiveOnly"]</option>
-                <option value="Inactive" selected="@(Model.StatusFilter == "Inactive")">@Localizer["InactiveOnly"]</option>
-                <option value="Locked" selected="@(Model.StatusFilter == "Locked")">@Localizer["LockedOnly"]</option>
-            </select>
-        </div>
-        <div class="col-md-2">
-            <button type="submit" class="btn btn-sm btn-outline-primary w-100">
-                <i class="fa-solid fa-filter me-1 ms-0"></i> @Localizer["Filter"]
-            </button>
-        </div>
-        <div class="col-md-2 text-end">
-            <span class="text-muted" style="font-size: 12px;">@Localizer["TotalUsers"]: <strong>@Model.TotalItems</strong></span>
-        </div>
-    </form>
-</div>
+    </div>
 
-<!-- User Table Grid -->
-<div class="erp-card">
-    <div class="erp-card-body p-0">
-        <div class="erp-table-container">
-            <table class="erp-table">
+    <!-- Success/Error Alerts -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show py-2 px-3 mb-2" role="alert" style="font-size: 0.8rem;">
+            <i class="fa-solid fa-circle-check me-2 ms-0"></i> @TempData["SuccessMessage"]
+            <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show py-2 px-3 mb-2" role="alert" style="font-size: 0.8rem;">
+            <i class="fa-solid fa-triangle-exclamation me-2 ms-0"></i> @TempData["ErrorMessage"]
+            <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- KPI Strip -->
+    <div class="md-kpi-strip">
+        <div class="md-kpi is-ink">
+            <div>
+                <span class="md-kpi-label">@Localizer["TotalUsers"]</span>
+                <span class="md-kpi-val md-num">@Model.TotalItems</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-users"></i></span>
+        </div>
+        <div class="md-kpi is-teal">
+            <div>
+                <span class="md-kpi-label">@Localizer["Active"]</span>
+                <span class="md-kpi-val md-num">@activeOnPage</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-user-check"></i></span>
+        </div>
+        <div class="md-kpi is-amber">
+            <div>
+                <span class="md-kpi-label">@Localizer["Locked"]</span>
+                <span class="md-kpi-val md-num">@lockedOnPage</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-lock"></i></span>
+        </div>
+        <div class="md-kpi">
+            <div>
+                <span class="md-kpi-label">@Localizer["AllBranches"]</span>
+                <span class="md-kpi-val md-num">@allBranchesOnPage</span>
+            </div>
+            <span class="md-kpi-icon"><i class="fa-solid fa-code-branch"></i></span>
+        </div>
+    </div>
+
+    <!-- Filters Bar -->
+    <div class="md-panel">
+        <div class="md-panel-body">
+            <form method="get" asp-action="Index" class="row g-2 align-items-center">
+                <div class="col-md-5">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                        <input type="text" name="searchTerm" value="@Model.SearchTerm" class="form-control" placeholder="@Localizer["SearchByEmployeeCodeOrName"]" />
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select name="statusFilter" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="All" selected="@(Model.StatusFilter == "All")">@Localizer["AllStatuses"]</option>
+                        <option value="Active" selected="@(Model.StatusFilter == "Active")">@Localizer["ActiveOnly"]</option>
+                        <option value="Inactive" selected="@(Model.StatusFilter == "Inactive")">@Localizer["InactiveOnly"]</option>
+                        <option value="Locked" selected="@(Model.StatusFilter == "Locked")">@Localizer["LockedOnly"]</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-outline-primary w-100 fw-semibold">
+                        <i class="fa-solid fa-filter me-1 ms-0"></i> @Localizer["Filter"]
+                    </button>
+                </div>
+                <div class="col-md-2 text-md-end">
+                    <span class="text-muted" style="font-size: 0.76rem;">@Localizer["TotalUsers"]: <strong class="md-num text-dark">@Model.TotalItems</strong></span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- User Table Grid -->
+    <div class="md-panel mb-0">
+        <div class="md-table-wrap">
+            <table class="table md-table table-hover align-middle">
                 <thead>
                     <tr>
                         <th style="width: 110px;">@Localizer["EmployeeCode"]</th>
@@ -78,30 +126,30 @@
                         <th>@Localizer["Roles"]</th>
                         <th>@Localizer["Scope"]</th>
                         <th class="text-center" style="width: 100px;">@Localizer["Status"]</th>
-                        <th class="text-center" style="width: 120px;">@Localizer["Actions"]</th>
+                        <th class="text-center" style="width: 90px;">@Localizer["Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Model.Users != null && Model.Users.Any())
+                    @if (usersList.Any())
                     {
-                        foreach (var user in Model.Users)
+                        foreach (var user in usersList)
                         {
                             <tr>
-                                <td class="fw-bold text-primary">@user.EmployeeCode</td>
+                                <td class="fw-bold text-primary md-num">@user.EmployeeCode</td>
                                 <td>
-                                    <div class="fw-bold" style="font-size: 13px;">@user.LocalizedFullName</div>
-                                    <div class="text-muted" style="font-size: 11px;">@(user.LocalizedFullName == user.FullNameAr ? user.FullNameEn : user.FullNameAr)</div>
+                                    <div class="fw-bold text-dark" style="font-size: 0.82rem;">@user.LocalizedFullName</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">@(user.LocalizedFullName == user.FullNameAr ? user.FullNameEn : user.FullNameAr)</div>
                                 </td>
-                                <td style="font-size: 12px;">
+                                <td style="font-size: 0.76rem;">
                                     <div><i class="fa-regular fa-envelope text-muted me-1 ms-0"></i>@(user.Email ?? "-")</div>
-                                    <div class="text-muted"><i class="fa-solid fa-phone text-muted me-1 ms-0"></i>@(user.Mobile ?? "-")</div>
+                                    <div class="text-muted md-num"><i class="fa-solid fa-phone text-muted me-1 ms-0"></i>@(user.Mobile ?? "-")</div>
                                 </td>
                                 <td>
                                     @if (user.Roles.Any())
                                     {
                                         foreach (var r in user.Roles)
                                         {
-                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle me-1 mb-1">@r</span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1 mb-1" style="font-size: 0.7rem;">@r</span>
                                         }
                                     }
                                     else
@@ -109,36 +157,41 @@
                                         <span class="text-muted small">-</span>
                                     }
                                 </td>
-                                <td style="font-size: 11px;">
+                                <td style="font-size: 0.72rem;">
                                     @if (user.HasAllBranches)
                                     {
-                                        <span class="badge bg-purple bg-opacity-10 text-purple border border-purple-subtle d-inline-block" title="@Localizer["AccessToAllBranches"]"><i class="fa-solid fa-code-branch me-1 ms-0"></i>@Localizer["AllBranches"]</span>
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle d-inline-block" title="@Localizer["AccessToAllBranches"]"><i class="fa-solid fa-code-branch me-1 ms-0"></i>@Localizer["AllBranches"]</span>
                                     }
                                 </td>
                                 <td class="text-center">
                                     @if (!user.IsActive)
                                     {
-                                        <span class="badge bg-danger">@Localizer["Inactive"]</span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">@Localizer["Inactive"]</span>
                                     }
                                     else if (user.IsLockedOut)
                                     {
-                                        <span class="badge bg-warning text-dark"><i class="fa-solid fa-lock me-1 ms-0"></i>@Localizer["Locked"]</span>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="fa-solid fa-lock me-1 ms-0"></i>@Localizer["Locked"]</span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-success">@Localizer["Active"]</span>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">@Localizer["Active"]</span>
                                     }
                                 </td>
                                 <td class="text-center">
                                     <div class="dropdown">
-                                        <button class="btn btn-sm btn-light border dropdown-toggle px-2 py-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 11.5px;">
+                                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle px-2 py-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.74rem;">
                                             <i class="fa-solid fa-ellipsis-vertical"></i>
                                         </button>
-                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12.5px;">
+                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem;">
                                             <li>
                                                 <button class="dropdown-item" type="button" onclick="prepareEditUserModal('@user.Id', '@user.EmployeeCode', '@user.UserName', '@user.FullNameAr', '@user.FullNameEn', '@user.Email', '@user.Mobile', @(user.IsActive.ToString().ToLower()), @(user.HasAllBranches.ToString().ToLower()), @(System.Text.Json.JsonSerializer.Serialize(user.Roles)))">
                                                     <i class="fa-regular fa-pen-to-square me-2 ms-0 text-primary"></i> @Localizer["Edit"]
                                                 </button>
+                                            </li>
+                                            <li>
+                                                <a class="dropdown-item" href="@Url.Action("PermissionsReport", "User", new { userId = user.Id })">
+                                                    <i class="fa-solid fa-shield-halved me-2 ms-0 text-info"></i> استعلام / تقرير الصلاحيات
+                                                </a>
                                             </li>
                                             <li>
                                                 <a class="dropdown-item" href="@Url.Action("Index", "UserBranch", new { userId = user.Id })">
@@ -184,34 +237,34 @@
                 </tbody>
             </table>
         </div>
-    </div>
-    @if (Model.TotalPages > 1)
-    {
-        <div class="erp-card-header bg-light justify-content-between">
-            <span class="text-muted" style="font-size: 12px;">@Localizer["Page"] <strong>@Model.PageNumber</strong> @Localizer["Of"] <strong>@Model.TotalPages</strong></span>
-            <nav aria-label="User grid navigation">
-                <ul class="pagination pagination-sm m-0">
-                    <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
-                        <a class="page-link" href="@Url.Action("Index", new { searchTerm = Model.SearchTerm, statusFilter = Model.StatusFilter, pageNumber = Model.PageNumber - 1 })">@Localizer["Previous"]</a>
-                    </li>
-                    @for (int p = 1; p <= Model.TotalPages; p++)
-                    {
-                        <li class="page-item @(p == Model.PageNumber ? "active" : "")">
-                            <a class="page-link" href="@Url.Action("Index", new { searchTerm = Model.SearchTerm, statusFilter = Model.StatusFilter, pageNumber = p })">@p</a>
+        @if (Model.TotalPages > 1)
+        {
+            <div class="md-panel-body border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: #f8fafc;">
+                <span class="text-muted" style="font-size: 0.76rem;">@Localizer["Page"] <strong class="md-num">@Model.PageNumber</strong> @Localizer["Of"] <strong class="md-num">@Model.TotalPages</strong></span>
+                <nav aria-label="User grid navigation">
+                    <ul class="pagination pagination-sm m-0">
+                        <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                            <a class="page-link" href="@Url.Action("Index", new { searchTerm = Model.SearchTerm, statusFilter = Model.StatusFilter, pageNumber = Model.PageNumber - 1 })">@Localizer["Previous"]</a>
                         </li>
-                    }
-                    <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
-                        <a class="page-link" href="@Url.Action("Index", new { searchTerm = Model.SearchTerm, statusFilter = Model.StatusFilter, pageNumber = Model.PageNumber + 1 })">@Localizer["Next"]</a>
-                    </li>
-                </ul>
-            </nav>
-        </div>
-    }
+                        @for (int p = 1; p <= Model.TotalPages; p++)
+                        {
+                            <li class="page-item @(p == Model.PageNumber ? "active" : "")">
+                                <a class="page-link md-num" href="@Url.Action("Index", new { searchTerm = Model.SearchTerm, statusFilter = Model.StatusFilter, pageNumber = p })">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                            <a class="page-link" href="@Url.Action("Index", new { searchTerm = Model.SearchTerm, statusFilter = Model.StatusFilter, pageNumber = Model.PageNumber + 1 })">@Localizer["Next"]</a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    </div>
 </div>
 
 <!-- Modal: Create / Edit User -->
 <div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <form id="userForm" method="post" class="erp-modal-form">
                 @Html.AntiForgeryToken()
@@ -256,7 +309,7 @@
                                 @foreach (var r in allRoles)
                                 {
                                     <div class="form-check">
-                                        <input class="form-check-input role-checkbox" type="checkbox" name="SelectedRoleIds" value="@r.Id" id="role_@r.Id" />
+                                        <input class="form-check-input role-checkbox" type="checkbox" name="SelectedRoleIds" value="@r.Id" data-role-name="@r.Name" id="role_@r.Id" onchange="refreshModalPermissionsPreview()" />
                                         <label class="form-check-label" for="role_@r.Id" style="font-size: 12.5px;">@r.LocalizedName</label>
                                     </div>
                                 }
@@ -278,6 +331,49 @@
                                         <label class="form-check-label fw-semibold text-purple" for="userHasAllBranches">@Localizer["HasAllBranches"]</label>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- Live Effective Permissions Preview -->
+                        <div class="col-12 border-top pt-3">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="fa-solid fa-shield-halved text-info"></i>
+                                    <span class="fw-bold" style="font-size: 0.85rem;">استعلام الصلاحيات الفعّالة للأدوار المختارة</span>
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle md-num" id="modalPermCountBadge">0 صلاحية</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="text" id="modalPermSearch" class="form-control form-control-sm" style="width: 210px;" placeholder="بحث باسم الشاشة أو الحركة..." oninput="filterModalPermissionsTable()" />
+                                    <a id="modalFullReportLink" href="#" class="btn btn-outline-info btn-sm d-none" target="_blank">
+                                        <i class="fa-solid fa-up-right-from-square me-1 ms-0"></i> التقرير الكامل
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="border rounded" style="max-height: 250px; overflow: auto;">
+                                <table class="table table-sm table-bordered table-hover align-middle mb-0" style="font-size: 0.74rem;">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th>الموديول</th>
+                                            <th>اسم الشاشة</th>
+                                            <th class="text-center">عرض</th>
+                                            <th class="text-center">إضافة</th>
+                                            <th class="text-center">تعديل</th>
+                                            <th class="text-center">حذف</th>
+                                            <th class="text-center">طباعة</th>
+                                            <th class="text-center">اعتماد</th>
+                                            <th class="text-center">إلغاء</th>
+                                            <th class="text-center">ترحيل</th>
+                                            <th class="text-center">تصدير</th>
+                                            <th>إضافية</th>
+                                            <th>الدور المانح</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="modalPermissionsBody">
+                                        <tr>
+                                            <td colspan="13" class="text-center text-muted py-3">اختر دوراً واحداً على الأقل لعرض الصلاحيات الممنوحة.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
@@ -339,6 +435,9 @@
         $('#userIsActive').prop('checked', true);
         $('#userHasAllBranches').prop('checked', false);
         $('.role-checkbox').prop('checked', false);
+        $('#modalFullReportLink').addClass('d-none').attr('href', '#');
+        $('#modalPermSearch').val('');
+        refreshModalPermissionsPreview();
     }
 
     function prepareEditUserModal(id, empCode, username, nameAr, nameEn, email, mobile, isActive, hasAllBranches, userRoles) {
@@ -361,7 +460,122 @@
                 $(`.role-checkbox[data-role-name="${rName}"]`).prop('checked', true);
             });
         }
+        $('#modalFullReportLink').removeClass('d-none').attr('href', '@Url.Action("PermissionsReport", "User")?userId=' + encodeURIComponent(id));
+        $('#modalPermSearch').val('');
+        refreshModalPermissionsPreview();
         $('#userModal').modal('show');
+    }
+
+    let modalPermRows = [];
+
+    function refreshModalPermissionsPreview() {
+        const selectedRoleIds = $('.role-checkbox:checked').map(function () { return $(this).val(); }).get();
+        const tbody = $('#modalPermissionsBody');
+        const badge = $('#modalPermCountBadge');
+
+        if (!selectedRoleIds.length) {
+            modalPermRows = [];
+            badge.text('0 صلاحية');
+            tbody.html('<tr><td colspan="13" class="text-center text-muted py-3">اختر دوراً واحداً على الأقل لعرض الصلاحيات الممنوحة.</td></tr>');
+            return;
+        }
+
+        tbody.html('<tr><td colspan="13" class="text-center text-muted py-3"><i class="fa-solid fa-spinner fa-spin me-1"></i> جاري تحميل الصلاحيات...</td></tr>');
+        const params = new URLSearchParams();
+        selectedRoleIds.forEach(id => params.append('roleIds', id));
+
+        fetch('@Url.Action("GetRolesPermissionsSummary", "User")?' + params.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(r => r.json())
+        .then(data => {
+            modalPermRows = data.permissions || [];
+            badge.text((data.totalGranted || 0) + ' صلاحية');
+            filterModalPermissionsTable();
+        })
+        .catch(() => {
+            tbody.html('<tr><td colspan="13" class="text-center text-danger py-3">تعذر تحميل الصلاحيات.</td></tr>');
+        });
+    }
+
+    function escapeHtml(text) {
+        return $('<div>').text(text || '').html();
+    }
+
+    const modalStandardCols = [
+        ['view'],
+        ['add', 'create'],
+        ['edit'],
+        ['delete'],
+        ['print'],
+        ['approve'],
+        ['cancel'],
+        ['post'],
+        ['export']
+    ];
+    const modalStandardSet = new Set(modalStandardCols.flat());
+
+    function filterModalPermissionsTable() {
+        const tbody = $('#modalPermissionsBody');
+        const q = ($('#modalPermSearch').val() || '').trim().toLowerCase();
+
+        // Group granted permissions by (module, screen) so each screen is 1 horizontal row
+        const groupedMap = new Map();
+        modalPermRows.forEach(p => {
+            const key = `${p.module}::${p.screen}`;
+            if (!groupedMap.has(key)) {
+                groupedMap.set(key, {
+                    moduleDisplay: p.moduleDisplay || p.module || '',
+                    screenDisplay: p.screenDisplay || p.screen || '',
+                    actions: new Set(),
+                    extras: [],
+                    roles: new Set(),
+                    searchBlob: ''
+                });
+            }
+            const g = groupedMap.get(key);
+            const actLower = (p.action || '').toLowerCase();
+            g.actions.add(actLower);
+            if (!modalStandardSet.has(actLower)) {
+                g.extras.push(p.nameAr || p.action);
+            }
+            (p.grantedByRoles || []).forEach(r => g.roles.add(r));
+            g.searchBlob += ` ${p.moduleDisplay || ''} ${p.screenDisplay || ''} ${p.action || ''} ${p.nameAr || ''} ${p.code || ''}`.toLowerCase();
+        });
+
+        let screens = Array.from(groupedMap.values());
+        if (q) {
+            screens = screens.filter(s => s.searchBlob.includes(q));
+        }
+
+        if (!screens.length) {
+            tbody.html('<tr><td colspan="13" class="text-center text-muted py-3">لا توجد شاشات مطابقة.</td></tr>');
+            return;
+        }
+
+        const html = screens.map(s => {
+            const cells = modalStandardCols.map(aliases => {
+                const hasIt = aliases.some(a => s.actions.has(a));
+                return hasIt
+                    ? '<td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check"></i></span></td>'
+                    : '<td class="text-center text-muted opacity-50">-</td>';
+            }).join('');
+
+            const extrasHtml = s.extras.length
+                ? s.extras.map(e => `<span class="badge bg-success-subtle text-success border border-success-subtle me-1">${escapeHtml(e)}</span>`).join('')
+                : '<span class="text-muted opacity-50">-</span>';
+
+            const rolesHtml = Array.from(s.roles).map(r => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">${escapeHtml(r)}</span>`).join('');
+
+            return `<tr>
+                <td class="fw-semibold text-secondary">${escapeHtml(s.moduleDisplay)}</td>
+                <td class="fw-bold text-dark">${escapeHtml(s.screenDisplay)}</td>
+                ${cells}
+                <td>${extrasHtml}</td>
+                <td>${rolesHtml}</td>
+            </tr>`;
+        }).join('');
+        tbody.html(html);
     }
 
     function prepareResetPasswordModal(id, empCode) {

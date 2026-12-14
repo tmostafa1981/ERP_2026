@@ -584,6 +584,8 @@ namespace ERP.Infrastructure.Services
                 .FirstOrDefaultAsync(s => s.Id == dto.ImportShipmentId, ct);
 
             if (shipment == null) return (false, "الشحنة غير موجودة.", null);
+            if (dto.Id > 0 && shipment.Allocations.Any(a => a.IsCurrent && a.IsApproved))
+                return (false, "لا يمكن تعديل مصروف بعد اعتماد توزيع تكلفة الاستيراد؛ يرجى إضافة مصروف جديد وإعادة التوزيع أو عكس الاعتماد أولاً.", null);
             if (string.IsNullOrWhiteSpace(dto.Description)) return (false, "يرجى إدخال وصف المصروف.", null);
             if (dto.AmountForeign <= 0) return (false, "يجب أن يكون مبلغ المصروف أكبر من صفر.", null);
 
@@ -721,6 +723,8 @@ namespace ERP.Infrastructure.Services
                 .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
 
             if (exp == null) return (false, "المصروف غير موجود.");
+            if (exp.ImportShipment != null && exp.ImportShipment.Allocations.Any(a => a.IsCurrent && a.IsApproved))
+                return (false, "لا يمكن حذف مصروف بعد اعتماد توزيع تكلفة الاستيراد؛ يرجى عكس الاعتماد أولاً.");
 
             _context.ImportShipmentExpenses.Remove(exp);
             await _context.SaveChangesAsync(ct);
@@ -1011,6 +1015,8 @@ namespace ERP.Infrastructure.Services
                         .FirstOrDefaultAsync(ct);
                     if (firstOpen != null)
                         allocDate = firstOpen.StartDate;
+                    else
+                        return new LandedCostApproveResultDto { Success = false, Message = "لا توجد أي فترة محاسبية مفتوحة في السنة المالية لاعتماد توزيع تكلفة الاستيراد." };
                 }
 
                 foreach (var prevAlloc in previousActiveAllocs)

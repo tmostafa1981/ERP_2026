@@ -22,11 +22,15 @@
     var inventoryCreatable = allCreatableTypes.Where(t => t.Module == TransactionModule.Inventory).ToList();
     var transferCreatable = allCreatableTypes.Where(t => t.Module == TransactionModule.Transfer).ToList();
 
+    var canViewPriceByModule = ViewBag.CanViewPriceByModule as Dictionary<TransactionModule, bool> ?? new Dictionary<TransactionModule, bool>();
+    bool CanShowPrice(TransactionModule m) => !canViewPriceByModule.TryGetValue(m, out var allowed) || allowed;
+
     var docsList = Model.ToList();
     int totalDocs = docsList.Count;
     int postedDocs = docsList.Count(d => d.Status == DocumentStatus.Posted);
     int pendingConv = docsList.Count(d => d.Status == DocumentStatus.Posted && d.ConversionStatus != DocumentConversionStatus.FullyConverted);
-    decimal totalNet = docsList.Where(d => d.Status == DocumentStatus.Posted).Sum(d => d.TotalAmountNet);
+    bool hasAnyVisiblePrice = !docsList.Any() ? (!selectedModule.HasValue || CanShowPrice(selectedModule.Value)) : docsList.Any(d => CanShowPrice(d.Module));
+    decimal totalNet = docsList.Where(d => d.Status == DocumentStatus.Posted && CanShowPrice(d.Module)).Sum(d => d.TotalAmountNet);
 }
 
 <link rel="stylesheet" href="~/css/documents.css" asp-append-version="true" />
@@ -171,7 +175,7 @@
         <div class="doc-kpi">
             <div>
                 <span class="doc-kpi-label">@T("صافي المستندات المعتمدة", "Posted Net Total")</span>
-                <span class="doc-kpi-val doc-num">@SystemFormat.FormatAmount(totalNet)</span>
+                <span class="doc-kpi-val doc-num">@(hasAnyVisiblePrice ? SystemFormat.FormatAmount(totalNet) : "***")</span>
             </div>
             <span class="doc-kpi-icon"><i class="fa-solid fa-coins"></i></span>
         </div>
@@ -301,10 +305,17 @@
                             </td>
                             <td>@(string.IsNullOrWhiteSpace(doc.PartyName) ? "-" : doc.PartyName)</td>
                             <td class="text-end fw-bold text-dark doc-num">
-                                @SystemFormat.FormatAmount(doc.TotalAmountNet)
-                                @if (!string.IsNullOrEmpty(doc.CurrencyCode))
+                                @if (CanShowPrice(doc.Module))
                                 {
-                                    <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.7rem;">@doc.CurrencyCode</span>
+                                    @SystemFormat.FormatAmount(doc.TotalAmountNet)
+                                    @if (!string.IsNullOrEmpty(doc.CurrencyCode))
+                                    {
+                                        <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.7rem;">@doc.CurrencyCode</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-muted" title="الأسعار مخفية حسب صلاحيات الدور">***</span>
                                 }
                             </td>
                             <td class="text-center">

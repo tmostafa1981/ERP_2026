@@ -68,12 +68,16 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Inventory.SerialNumbers.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View")]
         public async Task<IActionResult> Search([FromBody] SerialInquiryFilterDto filter)
         {
             filter ??= new SerialInquiryFilterDto();
-            if (!_currentUser.HasAllBranches)
+            if (_currentUser.BranchId > 0)
             {
-                if (!filter.BranchId.HasValue || filter.BranchId <= 0 || !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                if (filter.BranchId.HasValue && filter.BranchId > 0 && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    return Forbid();
+                if (!_currentUser.HasAllBranches)
                     filter.BranchId = _currentUser.BranchId;
             }
             var results = await _serialService.SearchSerialsAsync(filter);
@@ -81,15 +85,19 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Inventory.SerialNumbers.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> ValidateForIssue(int itemId, int warehouseId, int branchId, string serialNumber)
         {
-            if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId))
+            if (branchId > 0 && !_currentUser.CanAccessBranch(branchId))
+                return Forbid();
+            if (_currentUser.BranchId > 0)
                 branchId = _currentUser.BranchId;
             var res = await _serialService.ValidateSerialForIssueAsync(itemId, warehouseId, branchId, serialNumber);
             return Ok(res);
         }
 
         [HttpGet]
+        [HasPermission("Inventory.SerialNumbers.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> ValidateForReceive(int itemId, string serialNumber)
         {
             var res = await _serialService.ValidateSerialForReceiveAsync(itemId, serialNumber);
@@ -97,13 +105,14 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Inventory.SerialNumbers.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> ValidateBatchForReceive([FromBody] SerialBatchValidationRequestDto req)
         {
             req ??= new SerialBatchValidationRequestDto();
-            if (req.BranchId <= 0 || (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(req.BranchId)))
-            {
-                req.BranchId = _currentUser.BranchId;
-            }
+            if (req.BranchId > 0 && !_currentUser.CanAccessBranch(req.BranchId))
+                return Forbid();
+            req.BranchId = _currentUser.BranchId > 0 ? _currentUser.BranchId : req.BranchId;
             var res = await _serialService.ValidateBatchForReceiveAsync(req);
             return Ok(new { success = true, data = res });
         }

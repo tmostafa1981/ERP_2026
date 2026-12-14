@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ERP.Application.DTOs;
 using ERP.Application.Interfaces;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,6 +22,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet("state")]
+        [HasPermission("Accounting.JournalVoucher.View,Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View")]
         public async Task<IActionResult> GetState(
             [FromQuery] TransactionEntityKind entityKind,
             [FromQuery] int? currentId = null,
@@ -49,6 +51,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet("search")]
+        [HasPermission("Accounting.JournalVoucher.View,Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View")]
         public async Task<IActionResult> Search(
             [FromQuery] TransactionEntityKind entityKind,
             [FromQuery] string documentNumber,

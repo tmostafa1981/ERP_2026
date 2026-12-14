@@ -38,6 +38,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Cash.OutgoingCheque.View")]
         public async Task<IActionResult> LoadTableData()
         {

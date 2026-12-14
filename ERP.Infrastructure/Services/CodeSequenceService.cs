@@ -28,6 +28,7 @@ namespace ERP.Infrastructure.Services
             { "Governorate",      "GOV"  },
             { "City",             "CITY" },
             { "Currency",         "CUR"  },
+            { "Bank",             "BNK"  },
             { "Unit",             "UNT"  },
             { "ItemGroup",        "GRP"  },
             { "Item",             "ITM"  },

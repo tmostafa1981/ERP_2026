@@ -54,7 +54,11 @@ namespace ERP.Web.Controllers
             var branches = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName", filter.BranchId);
 
-            // 2. Warehouses (filtered by selected Branch or user's authorized branches)
+            // 2. Warehouses (filtered by selected authorized Branch or user's authorized branches)
+            if (filter.BranchId.HasValue && filter.BranchId.Value > 0 && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+            {
+                filter.BranchId = _currentUser.BranchId > 0 ? _currentUser.BranchId : null;
+            }
             var warehousesQuery = _context.Warehouses.AsNoTracking().Where(w => w.IsActive);
             if (filter.BranchId.HasValue && filter.BranchId.Value > 0)
             {
@@ -120,6 +124,8 @@ namespace ERP.Web.Controllers
             var query = _context.Warehouses.AsNoTracking().Where(w => w.IsActive);
             if (branchId.HasValue && branchId.Value > 0)
             {
+                if (!_currentUser.CanAccessBranch(branchId.Value))
+                    return Forbid();
                 query = query.Where(w => w.BranchId == branchId.Value);
             }
             else if (!_currentUser.HasAllBranches)

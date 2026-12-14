@@ -7,7 +7,7 @@
     bool canCollect = CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect") && Model.RemainingAmountForeign > 0 &&
                       (Model.Status == ChequeStatus.Received || Model.Status == ChequeStatus.InPortfolio || Model.Status == ChequeStatus.Deposited || Model.Status == ChequeStatus.PartiallyCollected);
     bool canReturn = CurrentUserContext.HasPermission("Cash.Cheque.Return") && Model.Status != ChequeStatus.Cancelled &&
-                     (Model.Collections.Any(c => c.ReturnableAmountForeign > 0) || Model.Status == ChequeStatus.InPortfolio || Model.Status == ChequeStatus.Deposited);
+                     (Model.Collections.Any(c => c.ReturnableAmountForeign > 0) || Model.Status == ChequeStatus.Received || Model.Status == ChequeStatus.InPortfolio || Model.Status == ChequeStatus.Deposited);
     bool canCancel = CurrentUserContext.HasPermission("Cash.Cheque.Cancel") && (Model.Status == ChequeStatus.Received || Model.Status == ChequeStatus.InPortfolio) && Model.CollectedAmountForeign == 0;
     bool canEdit = CurrentUserContext.HasPermission("Cash.Cheque.Receive") && (Model.Status == ChequeStatus.Received || Model.Status == ChequeStatus.InPortfolio) && Model.CollectedAmountForeign == 0 && Model.ReturnedAmountForeign == 0;
     bool canViewHistory = CurrentUserContext.HasPermission("Cash.Cheque.ViewHistory") || CurrentUserContext.HasPermission("Cash.Cheque.View");
@@ -55,13 +55,13 @@
                 @if (canReturn)
                 {
                     <a asp-action="Return" asp-route-id="@Model.Id" class="btn btn-danger btn-sm">
-                        <i class="fa-solid fa-rotate-left me-1"></i> تسجيل مرتجع
+                        <i class="fa-solid fa-rotate-left me-1"></i> رد الشيك
                     </a>
                 }
                 @if (canCancel)
                 {
-                    <button type="button" id="btnCancelCheque" class="btn btn-outline-warning btn-sm">
-                        <i class="fa-solid fa-ban me-1"></i> إلغاء الشيك
+                    <button type="button" id="btnDeleteCheque" class="btn btn-outline-danger btn-sm">
+                        <i class="fa-solid fa-trash me-1"></i> حذف الشيك
                     </button>
                 }
                 @if (Model.IncomingChequeReceiptId.HasValue)
@@ -291,13 +291,20 @@
 
 @section Scripts {
     <script>
-        $('#btnCancelCheque').click(function () {
-            const reason = prompt('يرجى إدخال سبب إلغاء الشيك:');
-            if (!reason || !reason.trim()) return;
+        $('#btnDeleteCheque').click(function () {
+            if (!confirm('هل أنت متأكد من حذف الشيك نهائياً من النظام؟ سيتم حذف الشيك وتحديث/حذف القيد المحاسبي المرتبط به (بشرط عدم وجود أي حركات إيداع أو تحصيل أو ارتجاع).')) return;
+            const $btn = $(this).prop('disabled', true);
             const token = $('input[name="__RequestVerificationToken"]').val();
-            $.post('@Url.Action("Cancel", "Cheques")', { id: @Model.Id, reason: reason.trim(), __RequestVerificationToken: token }, function (res) {
+            $.post('@Url.Action("Delete", "Cheques")', { id: @Model.Id, __RequestVerificationToken: token }, function (res) {
                 alert(res.message);
-                if (res.success) location.reload();
+                if (res.success) {
+                    window.location.href = '@Url.Action("Index", "Cheques")';
+                } else {
+                    $btn.prop('disabled', false);
+                }
+            }).fail(function () {
+                alert('حدث خطأ في الاتصال بالخادم.');
+                $btn.prop('disabled', false);
             });
         });
     </script>

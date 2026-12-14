@@ -19,6 +19,7 @@ namespace ERP.Infrastructure.Services
         private readonly IJournalEntryValidationService _validationService;
         private readonly IAuditService _audit;
         private readonly ICurrentUserContext _currentUser;
+        private readonly ICodeSequenceService? _codeSequence;
 
         private static readonly SemaphoreSlim _assetCodeLock = new(1, 1);
 
@@ -31,13 +32,15 @@ namespace ERP.Infrastructure.Services
             IFiscalPeriodService fiscalPeriodService,
             IJournalEntryValidationService validationService,
             IAuditService audit,
-            ICurrentUserContext currentUser)
+            ICurrentUserContext currentUser,
+            ICodeSequenceService? codeSequence = null)
         {
             _context = context;
             _fiscalPeriodService = fiscalPeriodService;
             _validationService = validationService;
             _audit = audit;
             _currentUser = currentUser;
+            _codeSequence = codeSequence;
         }
 
         public async Task<List<FixedAssetListDto>> GetAssetsAsync(FixedAssetFilterDto filter, string userId)
@@ -1104,6 +1107,11 @@ namespace ERP.Infrastructure.Services
 
         public async Task<string> GenerateNextAssetCodeAsync(int branchId, int fiscalYearId, string fyYear)
         {
+            if (_codeSequence != null)
+            {
+                return await _codeSequence.GetNextCodeAsync("FixedAsset", branchId);
+            }
+
             string prefix = $"AST-{branchId}-{fyYear}-";
 
             var existingCodes = await _context.FixedAssets

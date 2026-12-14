@@ -61,6 +61,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("MasterData.Currencies.View,MasterData.Customers.View,MasterData.Vendors.View,Accounting.JournalVoucher.View,Accounting.JournalVoucher.Add,Cash.ReceiptVoucher.View,Cash.ReceiptVoucher.Add,Cash.PaymentVoucher.View,Cash.PaymentVoucher.Add,Cash.Cheque.View,Cash.Cheque.Receive,Cash.OutgoingCheque.View,Cash.OutgoingCheque.Issue,Sales.SalesInvoice.View,Sales.SalesInvoice.Add,Purchases.PurchaseInvoice.View,Purchases.PurchaseInvoice.Add,Purchases.LandedCost.View")]
         public async Task<IActionResult> GetRate(int currencyId, DateTime documentDate)
         {
             if (currencyId <= 0)
@@ -81,6 +82,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("MasterData.Customers.View,MasterData.Vendors.View,Accounting.JournalVoucher.View,Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Cash.Cheque.View,Cash.OutgoingCheque.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> GetPartyCurrency(string partyType, int partyId)
         {
             if (partyId <= 0)
@@ -103,6 +105,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Accounting.ChartOfAccounts.View,Accounting.JournalVoucher.View,Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Cash.Cheque.View,Cash.OutgoingCheque.View")]
         public async Task<IActionResult> GetAccountCurrency(int accountId)
         {
             if (accountId <= 0)

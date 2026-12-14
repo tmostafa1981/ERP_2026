@@ -250,12 +250,18 @@ namespace ERP.Infrastructure.Services
 
                     if (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return)
                     {
-                        // Sales Return Validation: Serial must exist and currently be Sold
+                        // Sales Return Validation: Batch-load serials to avoid N+1 queries
+                        var trimmedList = serials.Select(s => s.Trim()).Distinct(StringComparer.Ordinal).ToList();
+                        var existingSerialMap = (await _context.ItemSerialNumbers
+                            .AsNoTracking()
+                            .Where(s => s.ItemId == item.Id && trimmedList.Contains(s.SerialNumber))
+                            .ToListAsync())
+                            .ToDictionary(s => s.SerialNumber, StringComparer.Ordinal);
+
                         foreach (var sn in serials)
                         {
                             var trimmedSn = sn.Trim();
-                            var existingSn = await _context.ItemSerialNumbers.AsNoTracking().FirstOrDefaultAsync(s => s.ItemId == item.Id && s.SerialNumber == trimmedSn);
-                            if (existingSn == null)
+                            if (!existingSerialMap.TryGetValue(trimmedSn, out var existingSn))
                                 return (false, $"السطر {lineNum}: السيريال ({trimmedSn}) غير مسجل في النظام لهذا الصنف، ولا يمكن إرجاع سيريال لم يتم بيعه.", null, null);
                             if (existingSn.Status != ItemSerialStatus.Sold && existingSn.Status != ItemSerialStatus.Issued)
                                 return (false, $"السطر {lineNum}: السيريال ({trimmedSn}) ليس بحالة مباع، ولا يمكن عمل مرتجع لسيريال متواجد بالمخزن بالفعل.", null, null);
@@ -308,6 +314,17 @@ namespace ERP.Infrastructure.Services
                     Notes = l.Notes?.Trim(),
                     CreatedAt = DateTime.UtcNow
                 };
+
+                if (l.SourceDocumentLineId.HasValue && l.SourceDocumentLineId.Value > 0)
+                {
+                    line.SourceLineLinks.Add(new DocumentLineLink
+                    {
+                        SourceDocumentLineId = l.SourceDocumentLineId.Value,
+                        ItemId = l.ItemId,
+                        ConvertedQuantity = l.Quantity,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
 
                 if (l.SerialNumbers != null && l.SerialNumbers.Any())
                 {
@@ -1457,8 +1474,18 @@ namespace ERP.Infrastructure.Services
             });
         }
 
+        private static readonly System.Threading.SemaphoreSlim _postDocLock = new(1, 1);
+
         public async Task<(bool Success, string Message, int? JournalEntryId)> PostDocumentAsync(int documentId, string userId)
         {
+            await _postDocLock.WaitAsync();
+            try
+            {
+            if (_context.Database.IsRelational())
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT 1 FROM DocumentHeaders WITH (UPDLOCK, ROWLOCK) WHERE Id = {0}", documentId);
+            }
             var doc = await _context.DocumentHeaders
                 .Include(h => h.TransactionType)
                 .Include(h => h.Lines).ThenInclude(l => l.Serials)
@@ -1619,6 +1646,11 @@ namespace ERP.Infrastructure.Services
             {
                 string msg = ex.InnerException?.Message ?? ex.Message;
                 return (false, $"فشل تحديث حالة ترحيل المستند: {msg}", null);
+            }
+            }
+            finally
+            {
+                _postDocLock.Release();
             }
         }
 
@@ -3522,6 +3554,24 @@ namespace ERP.Infrastructure.Services
                 if (Math.Abs(totalDebits - totalCredits) > 0.005m)
                 {
                     return (false, $"القيد المحاسبي غير متوازن: إجمالي المدين ({totalDebits}) لا يساوي إجمالي الدائن ({totalCredits}).", null);
+                }
+
+                // Close tiny multi-currency rounding differences (<= 0.005) so DebitLocal == CreditLocal strictly
+                decimal roundingDiff = totalDebits - totalCredits;
+                if (roundingDiff != 0m && je.Lines.Any())
+                {
+                    if (roundingDiff > 0m)
+                    {
+                        var adjLine = je.Lines.OrderByDescending(l => l.CreditLocal).FirstOrDefault(l => l.CreditLocal > 0m) ?? je.Lines.Last();
+                        adjLine.CreditLocal = Math.Round(adjLine.CreditLocal + roundingDiff, 4);
+                    }
+                    else
+                    {
+                        var adjLine = je.Lines.OrderByDescending(l => l.DebitLocal).FirstOrDefault(l => l.DebitLocal > 0m) ?? je.Lines.Last();
+                        adjLine.DebitLocal = Math.Round(adjLine.DebitLocal + Math.Abs(roundingDiff), 4);
+                    }
+                    totalDebits = Math.Round(je.Lines.Sum(l => l.DebitLocal), 4);
+                    totalCredits = Math.Round(je.Lines.Sum(l => l.CreditLocal), 4);
                 }
 
                 je.TotalDebitLocal = totalDebits;

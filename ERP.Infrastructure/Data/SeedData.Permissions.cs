@@ -27,6 +27,7 @@ namespace ERP.Infrastructure.Data
                 ("Inventory Manager", "مدير المخازن", "Inventory Manager", "Stock control & transfer manager"),
                 ("Inventory User", "أمين مخزن", "Inventory Storekeeper", "Stock entry & issue"),
                 ("Cashier", "أمين صندوق", "Cashier", "POS & daily cash voucher handler"),
+                ("Cheque Officer", "مسؤول أوراق القبض", "Cheque Officer", "Incoming cheques & notes receivable lifecycle"),
                 ("Auditor", "مراجع حسابات", "Auditor", "Read-only financial audit & report inspector"),
                 ("Viewer", "مستعرض بيانات", "Data Viewer", "General read-only viewing access")
             };
@@ -108,6 +109,8 @@ namespace ERP.Infrastructure.Data
                 ("Sales.SalesInvoice.Cancel", "Sales", "SalesInvoice", "Cancel", "إلغاء فاتورة مبيعات", "Cancel Sales Invoice", 36),
                 ("Sales.SalesInvoice.Post", "Sales", "SalesInvoice", "Post", "ترحيل فاتورة مبيعات", "Post Sales Invoice", 37),
                 ("Sales.SalesInvoice.Export", "Sales", "SalesInvoice", "Export", "تصدير فواتير المبيعات", "Export Sales Invoices", 38),
+                ("Sales.SalesInvoice.ViewPrice", "Sales", "SalesInvoice", "ViewPrice", "عرض الأسعار والخصم والإجمالي", "View Prices, Discounts & Totals", 39),
+                ("Sales.SalesInvoice.ViewCost", "Sales", "SalesInvoice", "ViewCost", "عرض سعر التكلفة", "View Cost Price", 39),
 
                 // Purchases
                 ("Purchases.PurchaseInvoice.View", "Purchases", "PurchaseInvoice", "View", "عرض فواتير المشتريات", "View Purchase Invoices", 40),
@@ -118,6 +121,8 @@ namespace ERP.Infrastructure.Data
                 ("Purchases.PurchaseInvoice.Approve", "Purchases", "PurchaseInvoice", "Approve", "اعتماد فاتورة مشتريات", "Approve Purchase Invoice", 45),
                 ("Purchases.PurchaseInvoice.Cancel", "Purchases", "PurchaseInvoice", "Cancel", "إلغاء فاتورة مشتريات", "Cancel Purchase Invoice", 46),
                 ("Purchases.PurchaseInvoice.Post", "Purchases", "PurchaseInvoice", "Post", "ترحيل فاتورة مشتريات", "Post Purchase Invoice", 47),
+                ("Purchases.PurchaseInvoice.ViewPrice", "Purchases", "PurchaseInvoice", "ViewPrice", "عرض الأسعار والخصم والإجمالي", "View Prices, Discounts & Totals", 48),
+                ("Purchases.PurchaseInvoice.ViewCost", "Purchases", "PurchaseInvoice", "ViewCost", "عرض سعر التكلفة", "View Cost Price", 49),
 
                 // Inventory
                 ("Inventory.Items.View", "Inventory", "Items", "View", "عرض أصناف المخزون", "View Inventory Items", 50),
@@ -127,6 +132,8 @@ namespace ERP.Infrastructure.Data
                 ("Inventory.StockTransfer.View", "Inventory", "StockTransfer", "View", "عرض التحويلات المخزنية", "View Stock Transfers", 54),
                 ("Inventory.StockTransfer.Add", "Inventory", "StockTransfer", "Add", "إضافة تحويل مخزني", "Add Stock Transfer", 55),
                 ("Inventory.StockTransfer.Approve", "Inventory", "StockTransfer", "Approve", "اعتماد تحويل مخزني", "Approve Stock Transfer", 56),
+                ("Inventory.Documents.ViewPrice", "Inventory", "Documents", "ViewPrice", "عرض الأسعار والإجمالي في مستندات المخازن", "View Prices & Totals in Inventory Documents", 57),
+                ("Inventory.Documents.ViewCost", "Inventory", "Documents", "ViewCost", "عرض سعر التكلفة في مستندات المخازن", "View Cost Price in Inventory Documents", 58),
 
                 // Accounting
                 ("Accounting.ChartOfAccounts.View", "Accounting", "ChartOfAccounts", "View", "عرض شجرة الحسابات", "View Chart of Accounts", 55),
@@ -215,6 +222,11 @@ namespace ERP.Infrastructure.Data
                 ("MasterData.Warehouses.Edit", "MasterData", "Warehouses", "Edit", "تعديل مخزن", "Edit Warehouse", 128),
                 ("MasterData.Warehouses.Delete", "MasterData", "Warehouses", "Delete", "حذف مخزن", "Delete Warehouse", 129),
 
+                ("MasterData.Banks.View", "MasterData", "Banks", "View", "عرض البنوك", "View Banks", 129),
+                ("MasterData.Banks.Add", "MasterData", "Banks", "Add", "إضافة بنك", "Add Bank", 129),
+                ("MasterData.Banks.Edit", "MasterData", "Banks", "Edit", "تعديل بنك", "Edit Bank", 129),
+                ("MasterData.Banks.Delete", "MasterData", "Banks", "Delete", "حذف بنك", "Delete Bank", 129),
+
                 // Cash & Bank Vouchers
                 ("Cash.ReceiptVoucher.View", "Cash", "ReceiptVoucher", "View", "عرض سندات القبض", "View Receipt Vouchers", 130),
                 ("Cash.ReceiptVoucher.Add", "Cash", "ReceiptVoucher", "Add", "إضافة سند قبض", "Add Receipt Voucher", 131),
@@ -233,6 +245,18 @@ namespace ERP.Infrastructure.Data
                 ("Cash.PaymentVoucher.Unpost", "Cash", "PaymentVoucher", "Unpost", "إلغاء ترحيل سند صرف", "Unpost Payment Voucher", 145),
                 ("Cash.PaymentVoucher.Cancel", "Cash", "PaymentVoucher", "Cancel", "إلغاء سند صرف", "Cancel Payment Voucher", 146),
                 ("Cash.PaymentVoucher.Print", "Cash", "PaymentVoucher", "Print", "طباعة سند صرف", "Print Payment Voucher", 147),
+
+                // Cheques Lifecycle (أوراق القبض)
+                ("Cash.Cheque.View", "Cash", "Cheque", "View", "عرض الشيكات", "View Cheques", 148),
+                ("Cash.Cheque.Receive", "Cash", "Cheque", "Receive", "استلام شيكات واردة", "Receive Incoming Cheques", 148),
+                ("Cash.Cheque.Deposit", "Cash", "Cheque", "Deposit", "إيداع شيك بالبنك", "Deposit Cheque", 148),
+                ("Cash.Cheque.Collect", "Cash", "Cheque", "Collect", "تحصيل شيك", "Collect Cheque", 148),
+                ("Cash.Cheque.PartialCollect", "Cash", "Cheque", "PartialCollect", "تحصيل جزئي للشيك", "Partial Collect Cheque", 148),
+                ("Cash.Cheque.Return", "Cash", "Cheque", "Return", "تسجيل شيك مرتجع", "Return Cheque", 149),
+                ("Cash.Cheque.Cancel", "Cash", "Cheque", "Cancel", "إلغاء شيك", "Cancel Cheque", 149),
+                ("Cash.Cheque.ViewHistory", "Cash", "Cheque", "ViewHistory", "عرض سجل الشيك", "View Cheque History", 149),
+                ("Cash.Cheque.Print", "Cash", "Cheque", "Print", "طباعة عمليات الشيكات", "Print Cheques", 149),
+                ("Cash.Cheque.Export", "Cash", "Cheque", "Export", "تصدير تقارير الشيكات", "Export Cheques", 149),
 
                 // Reports
                 ("Reports.GeneralReports.View", "Reports", "GeneralReports", "View", "عرض فهرس التقارير العامة", "View General Reports Index", 150),
@@ -509,15 +533,16 @@ namespace ERP.Infrastructure.Data
                 }
             }
 
-            // Assign Cash Voucher permissions to Cashier
-            var cashierRole = await GetRoleAsync("Cashier");
-            if (cashierRole != null)
+            // Helper to assign specific permission codes to a role idempotently
+            async Task AssignPermissionsByCodeAsync(ApplicationRole? role, string[] codes)
             {
+                if (role == null || codes.Length == 0) return;
+
                 var targetPerms = await context.Permissions
-                    .Where(p => p.Module == "Cash" && (p.Action == "View" || p.Action == "Add" || p.Action == "Print"))
+                    .Where(p => codes.Contains(p.Code))
                     .ToListAsync();
                 var existingRolePermIds = (await context.RolePermissions
-                    .Where(rp => rp.RoleId == cashierRole.Id)
+                    .Where(rp => rp.RoleId == role.Id)
                     .Select(rp => rp.PermissionId)
                     .ToListAsync()).ToHashSet();
 
@@ -525,7 +550,7 @@ namespace ERP.Infrastructure.Data
                     .Where(p => !existingRolePermIds.Contains(p.Id))
                     .Select(p => new RolePermission
                     {
-                        RoleId = cashierRole.Id,
+                        RoleId = role.Id,
                         PermissionId = p.Id,
                         IsGranted = true
                     })
@@ -537,6 +562,61 @@ namespace ERP.Infrastructure.Data
                     await context.SaveChangesAsync();
                 }
             }
+
+            // Assign Cash Voucher & Treasury permissions to Cashier
+            var cashierRole = await GetRoleAsync("Cashier");
+            await AssignPermissionsByCodeAsync(cashierRole, new[]
+            {
+                "Cash.ReceiptVoucher.View", "Cash.ReceiptVoucher.Add", "Cash.ReceiptVoucher.Edit", "Cash.ReceiptVoucher.Post", "Cash.ReceiptVoucher.Print",
+                "Cash.PaymentVoucher.View", "Cash.PaymentVoucher.Add", "Cash.PaymentVoucher.Edit", "Cash.PaymentVoucher.Post", "Cash.PaymentVoucher.Print",
+                "Reports.AccountStatement.View", "Reports.CustomerStatement.View", "Reports.VendorStatement.View"
+            });
+
+            // Assign Incoming Cheques (Notes Receivable) permissions to Cheque Officer
+            var chequeOfficerRole = await GetRoleAsync("Cheque Officer");
+            await AssignPermissionsByCodeAsync(chequeOfficerRole, new[]
+            {
+                "Cash.Cheque.View", "Cash.Cheque.Receive", "Cash.Cheque.Deposit",
+                "Cash.Cheque.Collect", "Cash.Cheque.PartialCollect", "Cash.Cheque.Return",
+                "Cash.Cheque.Cancel", "Cash.Cheque.ViewHistory", "Cash.Cheque.Print", "Cash.Cheque.Export",
+                "Reports.CustomerStatement.View", "Reports.AccountStatement.View"
+            });
+
+            // Assign Sales permissions to Sales User
+            var salesUserRole = await GetRoleAsync("Sales User");
+            await AssignPermissionsByCodeAsync(salesUserRole, new[]
+            {
+                "Sales.SalesInvoice.View", "Sales.SalesInvoice.Add", "Sales.SalesInvoice.Edit",
+                "Sales.SalesInvoice.Print", "Sales.SalesInvoice.Export", "Sales.SalesInvoice.Approve", "Sales.SalesInvoice.Post",
+                "MasterData.Customers.View", "MasterData.Customers.Add",
+                "MasterData.Salesmen.View", "MasterData.Items.View", "MasterData.Warehouses.View",
+                "Reports.SalesReports.View", "Reports.CustomerStatement.View", "Inventory.ReservedAndAvailable.View"
+            });
+
+            // Assign Purchase permissions to Purchase User
+            var purchaseUserRole = await GetRoleAsync("Purchase User");
+            await AssignPermissionsByCodeAsync(purchaseUserRole, new[]
+            {
+                "Purchases.PurchaseInvoice.View", "Purchases.PurchaseInvoice.Add", "Purchases.PurchaseInvoice.Edit",
+                "Purchases.PurchaseInvoice.Print", "Purchases.PurchaseInvoice.Approve", "Purchases.PurchaseInvoice.Post",
+                "MasterData.Vendors.View", "MasterData.Vendors.Add",
+                "MasterData.Items.View", "MasterData.Warehouses.View",
+                "Reports.PurchaseReports.View", "Reports.VendorStatement.View"
+            });
+
+            // Assign Inventory permissions to Inventory User
+            var inventoryUserRole = await GetRoleAsync("Inventory User");
+            await AssignPermissionsByCodeAsync(inventoryUserRole, new[]
+            {
+                "Inventory.Items.View", "Inventory.Items.Add", "Inventory.Items.Edit",
+                "Inventory.StockTransfer.View", "Inventory.StockTransfer.Add", "Inventory.StockTransfer.Approve",
+                "Inventory.StockBalances.View", "Inventory.ItemStockCard.View", "Inventory.InwardOutward.View",
+                "Inventory.WarehouseTransfers.View", "Inventory.ReservedAndAvailable.View",
+                "Inventory.ReorderLevelAlert.View", "Inventory.SerialNumbers.View",
+                "MasterData.Items.View", "MasterData.Items.Add", "MasterData.ItemGroups.View",
+                "MasterData.Units.View", "MasterData.ItemUnits.View", "MasterData.Warehouses.View",
+                "Reports.InventoryReports.View"
+            });
 
             // Assign Sales permissions to Sales Manager
             var salesManagerRole = await GetRoleAsync("Sales Manager");
@@ -661,6 +741,70 @@ namespace ERP.Infrastructure.Data
             {
                 typoPerm.NameAr = "عرض سندات القبض";
                 await context.SaveChangesAsync();
+            }
+
+            // One-time backfill: when ViewPrice / ViewCost permissions are newly introduced,
+            // grant them to existing roles that already hold the corresponding View permission
+            // so existing roles are not broken until an admin explicitly disables them.
+            var priceBackfillPairs = new (string ViewCode, string NewCode)[]
+            {
+                ("Sales.SalesInvoice.View", "Sales.SalesInvoice.ViewPrice"),
+                ("Sales.SalesInvoice.View", "Sales.SalesInvoice.ViewCost"),
+                ("Purchases.PurchaseInvoice.View", "Purchases.PurchaseInvoice.ViewPrice"),
+                ("Purchases.PurchaseInvoice.View", "Purchases.PurchaseInvoice.ViewCost"),
+                ("Inventory.StockTransfer.View", "Inventory.Documents.ViewPrice"),
+                ("Inventory.StockTransfer.View", "Inventory.Documents.ViewCost")
+            };
+
+            var newlyAddedCodes = priceBackfillPairs
+                .Select(x => x.NewCode)
+                .Distinct()
+                .Where(code => !existingPermCodes.Contains(code))
+                .ToHashSet();
+
+            if (newlyAddedCodes.Any())
+            {
+                var allPermsByCode = await context.Permissions
+                    .Where(p => newlyAddedCodes.Contains(p.Code) ||
+                                p.Code == "Sales.SalesInvoice.View" ||
+                                p.Code == "Purchases.PurchaseInvoice.View" ||
+                                p.Code == "Inventory.StockTransfer.View")
+                    .ToDictionaryAsync(p => p.Code, p => p.Id);
+
+                var addedRolePerms = new List<RolePermission>();
+                foreach (var (viewCode, newCode) in priceBackfillPairs)
+                {
+                    if (!newlyAddedCodes.Contains(newCode)) continue;
+                    if (!allPermsByCode.TryGetValue(viewCode, out var viewPermId) ||
+                        !allPermsByCode.TryGetValue(newCode, out var newPermId))
+                        continue;
+
+                    var roleIdsWithView = await context.RolePermissions
+                        .Where(rp => rp.PermissionId == viewPermId && rp.IsGranted)
+                        .Select(rp => rp.RoleId)
+                        .ToListAsync();
+
+                    var existingNewRoleIds = (await context.RolePermissions
+                        .Where(rp => rp.PermissionId == newPermId)
+                        .Select(rp => rp.RoleId)
+                        .ToListAsync()).ToHashSet();
+
+                    foreach (var rId in roleIdsWithView.Where(r => !existingNewRoleIds.Contains(r)))
+                    {
+                        addedRolePerms.Add(new RolePermission
+                        {
+                            RoleId = rId,
+                            PermissionId = newPermId,
+                            IsGranted = true
+                        });
+                    }
+                }
+
+                if (addedRolePerms.Any())
+                {
+                    context.RolePermissions.AddRange(addedRolePerms);
+                    await context.SaveChangesAsync();
+                }
             }
         }
     }

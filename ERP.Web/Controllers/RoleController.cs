@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using ERP.Application.DTOs;
 using ERP.Application.Interfaces;
 using ERP.Domain.Entities;
 using ERP.Infrastructure.Data;
@@ -23,6 +24,7 @@ namespace ERP.Web.Controllers
         private readonly ErpDbContext _context;
         private readonly ICurrentUserContext _userContext;
         private readonly IAuditService _audit;
+        private readonly ITransactionTypeService _ttService;
 
         // ─── Screen constants ─────────────────────────────────────────────────────
         private const string SC_Code   = "ROL001";
@@ -34,13 +36,15 @@ namespace ERP.Web.Controllers
             UserManager<ApplicationUser> userManager,
             ErpDbContext context,
             ICurrentUserContext userContext,
-            IAuditService audit)
+            IAuditService audit,
+            ITransactionTypeService ttService)
         {
             _roleManager = roleManager;
             _userManager = userManager;
             _context     = context;
             _userContext = userContext;
             _audit       = audit;
+            _ttService   = ttService;
         }
 
         // ─── GET: Role List ───────────────────────────────────────────────────────
@@ -267,13 +271,20 @@ namespace ERP.Web.Controllers
                         }).ToList()
                 }).ToList();
 
+            var ttPerms = await _ttService.GetRolePermissionMatrixAsync(roleId);
+            bool hasConfiguredTt = await _context.RoleTransactionTypePermissions
+                .AsNoTracking()
+                .AnyAsync(p => p.RoleId == roleId);
+
             var vm = new RolePermissionsMatrixViewModel
             {
                 RoleId = role.Id,
                 RoleName = role.LocalizedName,
                 RoleDescription = role.Description,
                 Modules = modules,
-                SelectedPermissionIds = grantedPermissionIds
+                SelectedPermissionIds = grantedPermissionIds,
+                HasConfiguredTransactionTypes = hasConfiguredTt,
+                TransactionTypePermissions = ttPerms
             };
 
             return View(vm);
@@ -283,7 +294,11 @@ namespace ERP.Web.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [HasPermission("Administration.Permissions.Edit")]
-        public async Task<IActionResult> SavePermissions(string roleId, List<int> selectedPermissionIds)
+        public async Task<IActionResult> SavePermissions(
+            string roleId,
+            List<int> selectedPermissionIds,
+            List<RoleTransactionTypePermissionInputDto>? transactionTypePermissions,
+            bool restrictTransactionTypes = false)
         {
             if (string.IsNullOrEmpty(roleId)) return NotFound();
 
@@ -320,6 +335,18 @@ namespace ERP.Web.Controllers
             }
 
             await _context.SaveChangesAsync();
+
+            // Save role-level transaction type permissions if configured, restricted, or any action is checked
+            bool hasAnyExistingTt = await _context.RoleTransactionTypePermissions
+                .AsNoTracking()
+                .AnyAsync(p => p.RoleId == roleId);
+            bool hasAnyCheckedTt = transactionTypePermissions != null && transactionTypePermissions.Any(t =>
+                t.CanView || t.CanCreate || t.CanEdit || t.CanDelete || t.CanPost || t.CanUnpost || t.CanConvert);
+
+            if (transactionTypePermissions != null && transactionTypePermissions.Any() && (restrictTransactionTypes || hasAnyExistingTt || hasAnyCheckedTt))
+            {
+                await _ttService.SaveRolePermissionsAsync(roleId, transactionTypePermissions);
+            }
 
             // Refresh security stamps for users in this role so permission changes take effect promptly
             if (!string.IsNullOrEmpty(role.Name))

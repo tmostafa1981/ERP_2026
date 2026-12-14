@@ -34,6 +34,7 @@ namespace ERP.Infrastructure.Data
 
             // ─── 0. ALWAYS Ensure Permissions and Roles are Synced (even on existing databases) ─────
             await EnsurePermissionsAndRolesAsync(context, roleManager);
+            await EnsureTestUsersAsync(context, userManager);
             await EnsurePartyGroupsSchemaAndCurrenciesAsync(context);
             await EnsureCurrencyDailyRatesSchemaAsync(context);
             await EnsureTaxRatesSchemaAndSeedAsync(context);
@@ -1006,7 +1007,11 @@ namespace ERP.Infrastructure.Data
                 ("MasterData.Warehouses.View", "MasterData", "Warehouses", "View", "عرض المخازن", "View Warehouses", 160),
                 ("MasterData.Warehouses.Add", "MasterData", "Warehouses", "Add", "إضافة مخزن", "Add Warehouse", 161),
                 ("MasterData.Warehouses.Edit", "MasterData", "Warehouses", "Edit", "تعديل مخزن", "Edit Warehouse", 162),
-                ("MasterData.Warehouses.Delete", "MasterData", "Warehouses", "Delete", "حذف مخزن", "Delete Warehouse", 163)
+                ("MasterData.Warehouses.Delete", "MasterData", "Warehouses", "Delete", "حذف مخزن", "Delete Warehouse", 163),
+                ("MasterData.Banks.View", "MasterData", "Banks", "View", "عرض البنوك", "View Banks", 164),
+                ("MasterData.Banks.Add", "MasterData", "Banks", "Add", "إضافة بنك", "Add Bank", 165),
+                ("MasterData.Banks.Edit", "MasterData", "Banks", "Edit", "تعديل بنك", "Edit Bank", 166),
+                ("MasterData.Banks.Delete", "MasterData", "Banks", "Delete", "حذف بنك", "Delete Bank", 167)
             };
 
             var advancedReportAndScreenPermissions = new (string Code, string Module, string Screen, string Action, string NameAr, string NameEn, string Description, int Sort)[]
@@ -1877,6 +1882,7 @@ namespace ERP.Infrastructure.Data
                 ("Governorate",      "GOV"),
                 ("City",             "CITY"),
                 ("Currency",         "CUR"),
+                ("Bank",             "BNK"),
                 ("Unit",             "UNT"),
                 ("ItemGroup",        "GRP"),
                 ("Item",             "ITM"),

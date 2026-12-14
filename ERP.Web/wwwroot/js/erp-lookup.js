@@ -203,7 +203,7 @@
 
         var q = $('#erpGlobalLookupSearchInput').val();
         var type = currentOptions.type;
-        var params = $.extend({}, currentOptions.filters || {}, {
+        var params = $.extend({}, currentOptions.filters || currentOptions.extraFilters || {}, {
             type: type,
             q: q,
             page: currentPage,

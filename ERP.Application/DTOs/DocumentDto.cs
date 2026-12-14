@@ -104,6 +104,7 @@ namespace ERP.Application.DTOs
         public string? WarehouseName { get; set; }
         public int? CostCenterId { get; set; }
         public string? CostCenterName { get; set; }
+        public int? SourceDocumentLineId { get; set; }
         public string? Notes { get; set; }
 
         public List<string> SerialNumbers { get; set; } = new();

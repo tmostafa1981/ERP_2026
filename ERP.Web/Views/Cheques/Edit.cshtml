@@ -11,35 +11,39 @@
 
 <link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
 
-<div class="container-fluid py-3">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div>
-            <h4 class="mb-0 fw-bold text-primary">
-                <i class="fa-solid fa-pen-to-square me-2"></i>@T("تعديل بيانات الشيك الوارد", "Edit Incoming Cheque")
-                <span class="badge bg-secondary font-monospace ms-1">@Model.ChequeNumber</span>
-            </h4>
-            <div class="text-muted small mt-1">
-                @T("العميل:", "Customer:") <strong>@(Model.CustomerCode != null ? $"{Model.CustomerCode} - {Model.CustomerName}" : "—")</strong> |
-                @T("الفرع:", "Branch:") <strong>@Model.BranchName</strong> |
-                @T("الحالة:", "Status:") <span class="badge bg-info text-dark">@Model.StatusText</span>
+<div class="md-workspace">
+    <!-- Header Bar -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-info fs-5"></i>
+                    <h4 class="md-header-title">@T("تعديل بيانات الشيك الوارد", "Edit Incoming Cheque") <span class="badge bg-secondary md-num ms-1">@Model.ChequeNumber</span></h4>
+                    <span class="badge bg-info text-dark" style="font-size: 0.72rem;">@Model.StatusText</span>
+                </div>
+                <div class="md-header-sub">
+                    @T("العميل:", "Customer:") <strong>@(Model.CustomerCode != null ? $"{Model.CustomerCode} - {Model.CustomerName}" : "—")</strong>
+                    <span class="mx-1">·</span>
+                    @T("الفرع:", "Branch:") <strong>@Model.BranchName</strong>
+                </div>
             </div>
-        </div>
-        <div class="d-flex gap-2">
-            @if (isFromVoucher)
-            {
-                <a asp-controller="CashBankVouchers" asp-action="Edit" asp-route-id="@Model.VoucherHeaderId" class="btn btn-outline-warning btn-sm">
-                    <i class="fa-solid fa-file-invoice me-1"></i>@T("تعديل سند القبض الأصلي", "Edit Original Receipt Voucher")
+            <div class="d-flex gap-2">
+                @if (isFromVoucher)
+                {
+                    <a asp-controller="CashBankVouchers" asp-action="Edit" asp-route-id="@Model.VoucherHeaderId" class="btn btn-outline-warning btn-sm">
+                        <i class="fa-solid fa-file-invoice me-1"></i>@T("تعديل سند القبض الأصلي", "Edit Original Receipt Voucher")
+                    </a>
+                }
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-light btn-sm">
+                    <i class="fa-solid fa-arrow-right me-1"></i>@T("رجوع لتفاصيل الشيك", "Back to Details")
                 </a>
-            }
-            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-sm">
-                <i class="fa-solid fa-arrow-right me-1"></i>@T("رجوع لتفاصيل الشيك", "Back to Details")
-            </a>
+            </div>
         </div>
     </div>
 
     @if (isFromVoucher)
     {
-        <div class="alert alert-info py-2 small">
+        <div class="alert alert-info py-2 small mb-2">
             <i class="fa-solid fa-circle-info me-1"></i>
             @T("هذا الشيك مستلم من خلال سند قبض. يمكنك هنا تعديل بيانات الشيك (رقم الشيك، البنك، التواريخ، الساحب، الملاحظات) وسيتم تحديث السند تلقائياً. لتعديل قيمة الشيك أو العميل يرجى تعديل سند القبض الأصلي.",
                "This cheque was received via a Receipt Voucher. You can edit cheque details here and the voucher line will sync automatically. To change the amount or customer, edit the original Receipt Voucher.")
@@ -47,46 +51,49 @@
     }
     else if (isFromReceipt)
     {
-        <div class="alert alert-info py-2 small">
+        <div class="alert alert-info py-2 small mb-2">
             <i class="fa-solid fa-circle-info me-1"></i>
             @T("عند تعديل قيمة الشيك سيتم تحديث إجمالي حركة الاستلام والقيد المحاسبي المرتبط بها تلقائياً (في الفترة المفتوحة وقبل أي إيداع أو تحصيل).",
                "Updating the cheque amount will automatically update the incoming receipt total and its linked journal entry (while the period is open and before any deposit or collection).")
         </div>
     }
 
-    <div id="editAlert" class="alert d-none"></div>
+    <div id="editAlert" class="alert d-none mb-2"></div>
 
-    <div class="card shadow-sm border-0">
-        <div class="card-body">
+    <div class="md-panel">
+        <div class="md-panel-header">
+            <span><i class="fa-solid fa-money-check text-primary me-1"></i> @T("بيانات الشيك", "Cheque Details")</span>
+        </div>
+        <div class="md-panel-body">
             @Html.AntiForgeryToken()
             <input type="hidden" id="chequeId" value="@Model.Id" />
-            <div class="row g-3">
+            <div class="row g-2">
                 <div class="col-md-3">
-                    <label class="form-label small fw-bold">@T("رقم الشيك", "Cheque Number") <span class="text-danger">*</span></label>
-                    <input type="text" id="chequeNumber" class="form-control form-control-sm font-monospace" value="@Model.ChequeNumber" />
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("رقم الشيك", "Cheque Number") <span class="text-danger">*</span></label>
+                    <input type="text" id="chequeNumber" class="form-control form-control-sm font-monospace md-num" value="@Model.ChequeNumber" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small fw-bold">@T("تاريخ الإصدار", "Issue Date")</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("تاريخ الإصدار", "Issue Date")</label>
                     <input type="date" id="chequeDate" class="form-control form-control-sm" value="@(Model.ChequeDate?.ToString("yyyy-MM-dd") ?? "")" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small fw-bold">@T("تاريخ الاستحقاق", "Due Date") <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("تاريخ الاستحقاق", "Due Date") <span class="text-danger">*</span></label>
                     <input type="date" id="dueDate" class="form-control form-control-sm" value="@Model.DueDate.ToString("yyyy-MM-dd")" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small fw-bold">@T("قيمة الشيك", "Amount") (@Model.CurrencyCode) <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("قيمة الشيك", "Amount") (@Model.CurrencyCode) <span class="text-danger">*</span></label>
                     @if (isFromVoucher)
                     {
-                        <input type="number" step="0.01" id="originalAmountForeign" class="form-control form-control-sm font-monospace bg-light" value="@Model.OriginalAmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" readonly />
+                        <input type="number" step="0.01" id="originalAmountForeign" class="form-control form-control-sm font-monospace md-num bg-light" value="@Model.OriginalAmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" readonly />
                     }
                     else
                     {
-                        <input type="number" step="0.01" min="0.01" id="originalAmountForeign" class="form-control form-control-sm font-monospace" value="@Model.OriginalAmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
+                        <input type="number" step="0.01" min="0.01" id="originalAmountForeign" class="form-control form-control-sm font-monospace md-num" value="@Model.OriginalAmountForeign.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
                     }
                 </div>
 
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold">@T("البنك المسحوب عليه", "Drawee Bank") <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("البنك المسحوب عليه", "Drawee Bank") <span class="text-danger">*</span></label>
                     <select id="bankId" class="form-select form-select-sm">
                         <option value="">@T("-- اختر من البنوك أو أدخل اسماً --", "-- Select Bank or Enter Name --")</option>
                         @foreach (var b in banks)
@@ -103,20 +110,20 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold">@T("اسم البنك (نصي)", "Bank Name (Text)")</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("اسم البنك (نصي)", "Bank Name (Text)")</label>
                     <input type="text" id="bankName" class="form-control form-control-sm" value="@Model.BankName" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold">@T("فرع البنك", "Bank Branch")</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("فرع البنك", "Bank Branch")</label>
                     <input type="text" id="bankBranchName" class="form-control form-control-sm" value="@Model.BankBranchName" />
                 </div>
 
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold">@T("اسم الساحب", "Drawer Name")</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("اسم الساحب", "Drawer Name")</label>
                     <input type="text" id="drawerName" class="form-control form-control-sm" value="@Model.DrawerName" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold">@T("حساب الاستلام (أوراق القبض)", "Received Account (Notes Receivable)") <span class="text-danger">*</span></label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("حساب الاستلام (أوراق القبض)", "Received Account (Notes Receivable)") <span class="text-danger">*</span></label>
                     @if (isFromVoucher)
                     {
                         <input type="text" class="form-control form-control-sm bg-light" value="@Model.ReceivedAccountName" readonly />
@@ -135,14 +142,14 @@
                     }
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-bold">@T("ملاحظات", "Notes")</label>
+                    <label class="form-label mb-1" style="font-size: 0.72rem; font-weight: 700; color: var(--md-muted);">@T("ملاحظات", "Notes")</label>
                     <input type="text" id="notes" class="form-control form-control-sm" value="@Model.Notes" />
                 </div>
             </div>
 
-            <div class="mt-4 d-flex justify-content-end gap-2">
+            <div class="mt-3 pt-2 border-top d-flex justify-content-end gap-2">
                 <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-sm px-3">@T("إلغاء", "Cancel")</a>
-                <button type="button" id="btnSaveEdit" class="btn btn-primary btn-sm px-4">
+                <button type="button" id="btnSaveEdit" class="btn btn-steel btn-sm px-4">
                     <i class="fa-solid fa-floppy-disk me-1"></i>@T("حفظ التعديلات", "Save Changes")
                 </button>
             </div>

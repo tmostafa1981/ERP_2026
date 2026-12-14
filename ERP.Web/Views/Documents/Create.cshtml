@@ -10,6 +10,8 @@
     var cashAccounts = ViewBag.CashAccounts as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     var allowedAdjustments = ViewBag.AllowedAdjustments as IEnumerable<ERP.Application.DTOs.DocumentAdjustmentDto> ?? Enumerable.Empty<ERP.Application.DTOs.DocumentAdjustmentDto>();
     var taxRates = ViewBag.TaxRates as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    bool canViewPrice = ViewBag.CanViewPrice as bool? ?? true;
+    bool canViewCost = ViewBag.CanViewCost as bool? ?? true;
 }
 
 <link rel="stylesheet" href="~/css/documents.css" asp-append-version="true" />
@@ -61,6 +63,8 @@
     </div>
 
     <!-- Live KPI Summary Strip -->
+    @if (canViewPrice)
+    {
     <div class="doc-kpi-strip">
         <div class="doc-kpi is-ink">
             <div>
@@ -91,6 +95,7 @@
             <span class="doc-kpi-icon"><i class="fa-solid fa-coins"></i></span>
         </div>
     </div>
+    }
 
     <!-- 1. Header Information Panel -->
     <div class="doc-panel">
@@ -280,10 +285,13 @@
                         <th style="min-width: 240px;">@T("الصنف", "Item")</th>
                         <th v-if="currentType.showLineNotes" style="min-width: 165px;">@T("ملاحظات البند", "Line Notes")</th>
                         <th style="width: 110px;">@T("الكمية", "Qty")</th>
-                        <th style="width: 115px;">@T("سعر الوحدة", "Unit Price")</th>
-                        <th style="width: 100px;">@T("الخصم", "Discount")</th>
-                        <th v-if="isTaxSupported" style="width: 90px;">@T("الضريبة %", "Tax %")</th>
-                        <th style="width: 125px;">@T("الإجمالي الصافي", "Net Total")</th>
+                        @if (canViewPrice)
+                        {
+                            <th style="width: 115px;">@T("سعر الوحدة", "Unit Price")</th>
+                            <th style="width: 100px;">@T("الخصم", "Discount")</th>
+                            <th v-if="isTaxSupported" style="width: 90px;">@T("الضريبة %", "Tax %")</th>
+                            <th style="width: 125px;">@T("الإجمالي الصافي", "Net Total")</th>
+                        }
                         <th v-if="currentType.inventoryEffect !== 0" style="width: 130px;">@T("السيريالات", "Serials")</th>
                         <th style="width: 45px;">@T("حذف", "Del")</th>
                     </tr>
@@ -356,6 +364,8 @@
                                        v-model.number="line.quantity" @@input="calcLine(line)" />
                             </td>
 
+                            @if (canViewPrice)
+                            {
                             <!-- Unit Price -->
                             <td>
                                 <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end font-monospace"
@@ -386,6 +396,7 @@
                             <td class="text-end fw-bold font-monospace text-primary bg-light">
                                 {{ formatNumber(line.lineTotal) }}
                             </td>
+                            }
 
                             <!-- Serials Button -->
                             <td v-if="currentType.inventoryEffect !== 0" class="text-center">
@@ -426,6 +437,8 @@
         </div>
     </div>
 
+    @if (canViewPrice)
+    {
     <!-- 3. Additional Charges & Discounts Panel -->
     <div class="doc-panel">
         <div class="doc-panel-head">
@@ -553,6 +566,13 @@
             </div>
         </div>
     </div>
+    }
+    else
+    {
+        <div class="alert alert-light border text-muted small mb-3">
+            <i class="fa-solid fa-eye-slash me-1"></i> الأسعار والخصومات والإجماليات المالية مخفية وفق صلاحيات الدور.
+        </div>
+    }
 
     <!-- Action Buttons -->
     <div class="doc-action-bar">

@@ -28,6 +28,14 @@
     var recentDocs = vm.RecentDocs;
     var recentVouchers = vm.RecentVouchers;
 
+    bool canViewSalesDocs = CurrentUserContext.HasPermission("Sales.SalesInvoice.View,Sales.Documents.View");
+    bool canViewPurchaseDocs = CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.View,Purchases.Documents.View");
+    bool canViewInventoryDocs = CurrentUserContext.HasPermission("Inventory.StockTransfer.View,Inventory.Items.View,Inventory.StockBalances.View,Inventory.Documents.View");
+    bool canViewInventoryKpi = CurrentUserContext.HasPermission("Inventory.Items.View,Inventory.StockBalances.View,Inventory.StockTransfer.View,Purchases.LandedCost.View");
+    bool canViewCash = CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View");
+    bool canViewAnyDocs = canViewSalesDocs || canViewPurchaseDocs || canViewInventoryDocs;
+    int defaultDocsModule = canViewSalesDocs ? 1 : (canViewPurchaseDocs ? 2 : 3);
+
     <div class="dash-workspace">
         <!-- Executive Hero Bar -->
         <div class="dash-hero">
@@ -47,7 +55,7 @@
                     </div>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
-                    @if (CurrentUserContext.HasPermission("Sales.Invoice.Add"))
+                    @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.Add"))
                     {
                         <a href="@Url.Action("Create", "Documents", new { module = 1 })" class="btn btn-sm btn-success fw-semibold">
                             <i class="fa-solid fa-plus me-1"></i>@T("فاتورة مبيعات", "Sales Invoice")
@@ -70,43 +78,58 @@
         </div>
 
         <!-- Live KPI Summary Strip -->
-        <div class="dash-kpi-strip">
-            <div class="dash-kpi is-sales">
-                <div>
-                    <span class="dash-kpi-label">@T("فواتير المبيعات المعتمدة", "Posted Sales Invoices")</span>
-                    <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(salesTotal)</span>
-                    <span class="dash-kpi-meta dash-num">@salesCount @T("فاتورة", "invoices")</span>
-                </div>
-                <span class="dash-kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></span>
-            </div>
+        @if (canViewSalesDocs || canViewPurchaseDocs || canViewCash || canViewInventoryKpi)
+        {
+            <div class="dash-kpi-strip">
+                @if (canViewSalesDocs)
+                {
+                    <div class="dash-kpi is-sales">
+                        <div>
+                            <span class="dash-kpi-label">@T("فواتير المبيعات المعتمدة", "Posted Sales Invoices")</span>
+                            <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(salesTotal)</span>
+                            <span class="dash-kpi-meta dash-num">@salesCount @T("فاتورة", "invoices")</span>
+                        </div>
+                        <span class="dash-kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                    </div>
+                }
 
-            <div class="dash-kpi is-purchase">
-                <div>
-                    <span class="dash-kpi-label">@T("فواتير المشتريات المعتمدة", "Posted Purchase Invoices")</span>
-                    <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(purchaseTotal)</span>
-                    <span class="dash-kpi-meta dash-num">@purchaseCount @T("فاتورة", "invoices")</span>
-                </div>
-                <span class="dash-kpi-icon"><i class="fa-solid fa-cart-shopping"></i></span>
-            </div>
+                @if (canViewPurchaseDocs)
+                {
+                    <div class="dash-kpi is-purchase">
+                        <div>
+                            <span class="dash-kpi-label">@T("فواتير المشتريات المعتمدة", "Posted Purchase Invoices")</span>
+                            <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(purchaseTotal)</span>
+                            <span class="dash-kpi-meta dash-num">@purchaseCount @T("فاتورة", "invoices")</span>
+                        </div>
+                        <span class="dash-kpi-icon"><i class="fa-solid fa-cart-shopping"></i></span>
+                    </div>
+                }
 
-            <div class="dash-kpi is-cash">
-                <div>
-                    <span class="dash-kpi-label">@T("سندات القبض والصرف المرحلة", "Posted Cash/Bank Vouchers")</span>
-                    <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(vouchersTotal)</span>
-                    <span class="dash-kpi-meta dash-num">@vouchersCount @T("سند", "vouchers")</span>
-                </div>
-                <span class="dash-kpi-icon"><i class="fa-solid fa-money-bill-transfer"></i></span>
-            </div>
+                @if (canViewCash)
+                {
+                    <div class="dash-kpi is-cash">
+                        <div>
+                            <span class="dash-kpi-label">@T("سندات القبض والصرف المرحلة", "Posted Cash/Bank Vouchers")</span>
+                            <span class="dash-kpi-val dash-num">@SystemFormat.FormatAmount(vouchersTotal)</span>
+                            <span class="dash-kpi-meta dash-num">@vouchersCount @T("سند", "vouchers")</span>
+                        </div>
+                        <span class="dash-kpi-icon"><i class="fa-solid fa-money-bill-transfer"></i></span>
+                    </div>
+                }
 
-            <div class="dash-kpi is-inv">
-                <div>
-                    <span class="dash-kpi-label">@T("الأصناف النشطة والشحنات", "Active Items & Shipments")</span>
-                    <span class="dash-kpi-val dash-num">@activeItemsCount</span>
-                    <span class="dash-kpi-meta dash-num">@shipmentsCount @T("شحنة استيراد", "import shipments")</span>
-                </div>
-                <span class="dash-kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
+                @if (canViewInventoryKpi)
+                {
+                    <div class="dash-kpi is-inv">
+                        <div>
+                            <span class="dash-kpi-label">@T("الأصناف النشطة والشحنات", "Active Items & Shipments")</span>
+                            <span class="dash-kpi-val dash-num">@activeItemsCount</span>
+                            <span class="dash-kpi-meta dash-num">@shipmentsCount @T("شحنة استيراد", "import shipments")</span>
+                        </div>
+                        <span class="dash-kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
+                    </div>
+                }
             </div>
-        </div>
+        }
 
         <!-- Fiori-Style Role-Aware Quick Launchpad -->
         <div class="dash-panel">
@@ -115,7 +138,7 @@
                 <span class="small text-muted">@T("اختصارات سريعة حسب صلاحياتك", "Role-based quick actions")</span>
             </div>
             <div class="dash-tile-grid">
-                @if (CurrentUserContext.HasPermission("Sales.Invoice.View"))
+                @if (canViewSalesDocs)
                 {
                     <a href="@Url.Action("Index", "Documents", new { module = 1 })" class="dash-tile">
                         <span class="dash-tile-icon text-success"><i class="fa-solid fa-file-invoice-dollar"></i></span>
@@ -125,7 +148,7 @@
                         </div>
                     </a>
                 }
-                @if (CurrentUserContext.HasPermission("Purchases.Invoice.View"))
+                @if (canViewPurchaseDocs)
                 {
                     <a href="@Url.Action("Index", "Documents", new { module = 2 })" class="dash-tile">
                         <span class="dash-tile-icon text-warning"><i class="fa-solid fa-cart-shopping"></i></span>
@@ -199,13 +222,17 @@
         </div>
 
         <!-- Recent Transactions Grid (Documents + Vouchers) -->
-        <div class="row g-2">
-            <div class="col-lg-6">
-                <div class="dash-panel mb-0 h-100">
-                    <div class="dash-panel-head">
-                        <h6 class="dash-panel-title"><i class="fa-solid fa-clock-rotate-left text-primary"></i>@T("أحدث المستندات والفواتير", "Recent Documents")</h6>
-                        <a href="@Url.Action("Index", "Documents", new { module = 1 })" class="small text-decoration-none fw-semibold">@T("عرض الكل", "View All")</a>
-                    </div>
+        @if (canViewAnyDocs || canViewCash)
+        {
+            <div class="row g-2">
+                @if (canViewAnyDocs)
+                {
+                    <div class="@(canViewCash ? "col-lg-6" : "col-12")">
+                        <div class="dash-panel mb-0 h-100">
+                            <div class="dash-panel-head">
+                                <h6 class="dash-panel-title"><i class="fa-solid fa-clock-rotate-left text-primary"></i>@T("أحدث المستندات والفواتير", "Recent Documents")</h6>
+                                <a href="@Url.Action("Index", "Documents", new { module = defaultDocsModule })" class="small text-decoration-none fw-semibold">@T("عرض الكل", "View All")</a>
+                            </div>
                     <div class="table-responsive">
                         <table class="table dash-table table-hover">
                             <thead>
@@ -244,57 +271,62 @@
                     </div>
                 </div>
             </div>
+                }
 
-            <div class="col-lg-6">
-                <div class="dash-panel mb-0 h-100">
-                    <div class="dash-panel-head">
-                        <h6 class="dash-panel-title"><i class="fa-solid fa-money-check-dollar text-success"></i>@T("أحدث سندات القبض والصرف", "Recent Cash/Bank Vouchers")</h6>
-                        <a href="@Url.Action("Index", "CashBankVouchers")" class="small text-decoration-none fw-semibold">@T("عرض الكل", "View All")</a>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table dash-table table-hover">
-                            <thead>
-                                <tr>
-                                    <th>@T("رقم السند", "Voucher #")</th>
-                                    <th>@T("النوع", "Type")</th>
-                                    <th>@T("التاريخ", "Date")</th>
-                                    <th class="text-end">@T("المبلغ المحلي", "Local Amt")</th>
-                                    <th class="text-center">@T("الحالة", "Status")</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @if (!recentVouchers.Any())
-                                {
-                                    <tr><td colspan="5" class="text-center text-muted py-3">@T("لا توجد سندات مسجلة في هذا الفرع بعد.", "No vouchers recorded in this branch yet.")</td></tr>
-                                }
-                                else
-                                {
-                                    foreach (var v in recentVouchers)
-                                    {
-                                        bool isRec = v.VoucherType == VoucherType.Receipt;
+                @if (canViewCash)
+                {
+                    <div class="@(canViewAnyDocs ? "col-lg-6" : "col-12")">
+                        <div class="dash-panel mb-0 h-100">
+                            <div class="dash-panel-head">
+                                <h6 class="dash-panel-title"><i class="fa-solid fa-money-check-dollar text-success"></i>@T("أحدث سندات القبض والصرف", "Recent Cash/Bank Vouchers")</h6>
+                                <a href="@Url.Action("Index", "CashBankVouchers")" class="small text-decoration-none fw-semibold">@T("عرض الكل", "View All")</a>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table dash-table table-hover">
+                                    <thead>
                                         <tr>
-                                            <td class="fw-bold"><a href="@Url.Action("Details", "CashBankVouchers", new { id = v.Id })" class="text-decoration-none">@v.VoucherNumber</a></td>
-                                            <td>
-                                                <span class="badge @(isRec ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
-                                                    @(isRec ? T("قبض", "Receipt") : T("صرف", "Payment"))
-                                                </span>
-                                            </td>
-                                            <td class="dash-num text-muted">@SystemFormat.FormatDate(v.VoucherDate)</td>
-                                            <td class="text-end fw-semibold dash-num">@SystemFormat.FormatAmount(v.TotalAmountLocal)</td>
-                                            <td class="text-center">
-                                                <span class="badge @(v.Status == VoucherStatus.Posted ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-dark border")">
-                                                    @(v.Status == VoucherStatus.Posted ? T("مرحل", "Posted") : v.Status.ToString())
-                                                </span>
-                                            </td>
+                                            <th>@T("رقم السند", "Voucher #")</th>
+                                            <th>@T("النوع", "Type")</th>
+                                            <th>@T("التاريخ", "Date")</th>
+                                            <th class="text-end">@T("المبلغ المحلي", "Local Amt")</th>
+                                            <th class="text-center">@T("الحالة", "Status")</th>
                                         </tr>
-                                    }
-                                }
-                            </tbody>
-                        </table>
+                                    </thead>
+                                    <tbody>
+                                        @if (!recentVouchers.Any())
+                                        {
+                                            <tr><td colspan="5" class="text-center text-muted py-3">@T("لا توجد سندات مسجلة في هذا الفرع بعد.", "No vouchers recorded in this branch yet.")</td></tr>
+                                        }
+                                        else
+                                        {
+                                            foreach (var v in recentVouchers)
+                                            {
+                                                bool isRec = v.VoucherType == VoucherType.Receipt;
+                                                <tr>
+                                                    <td class="fw-bold"><a href="@Url.Action("Details", "CashBankVouchers", new { id = v.Id })" class="text-decoration-none">@v.VoucherNumber</a></td>
+                                                    <td>
+                                                        <span class="badge @(isRec ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
+                                                            @(isRec ? T("قبض", "Receipt") : T("صرف", "Payment"))
+                                                        </span>
+                                                    </td>
+                                                    <td class="dash-num text-muted">@SystemFormat.FormatDate(v.VoucherDate)</td>
+                                                    <td class="text-end fw-semibold dash-num">@SystemFormat.FormatAmount(v.TotalAmountLocal)</td>
+                                                    <td class="text-center">
+                                                        <span class="badge @(v.Status == VoucherStatus.Posted ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-dark border")">
+                                                            @(v.Status == VoucherStatus.Posted ? T("مرحل", "Posted") : v.Status.ToString())
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
-                </div>
+                }
             </div>
-        </div>
+        }
     </div>
 }
 else

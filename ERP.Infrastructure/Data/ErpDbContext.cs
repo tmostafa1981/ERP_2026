@@ -82,6 +82,7 @@ namespace ERP.Infrastructure.Data
         // ─── Phase 7 – Universal Transaction Types & Document Engine ───────────────
         public DbSet<TransactionType> TransactionTypes { get; set; } = null!;
         public DbSet<UserTransactionTypePermission> UserTransactionTypePermissions { get; set; } = null!;
+        public DbSet<RoleTransactionTypePermission> RoleTransactionTypePermissions { get; set; } = null!;
         public DbSet<TransactionTypeConversion> TransactionTypeConversions { get; set; } = null!;
         public DbSet<ItemSerialNumber> ItemSerialNumbers { get; set; } = null!;
         public DbSet<ItemSerialMovement> ItemSerialMovements { get; set; } = null!;
@@ -527,7 +528,7 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(iu => iu.Item)
                     .WithMany(i => i.ItemUnits)
                     .HasForeignKey(iu => iu.ItemId)
-                    .OnDelete(DeleteBehavior.Cascade);
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne(iu => iu.Unit)
                     .WithMany(u => u.ItemUnits)
@@ -1150,7 +1151,7 @@ namespace ERP.Infrastructure.Data
 
                 b.HasOne(c => c.Branch).WithMany().HasForeignKey(c => c.BranchId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.FiscalYear).WithMany().HasForeignKey(c => c.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
-                b.HasOne(c => c.OutgoingChequeIssue).WithMany(i => i.Cheques).HasForeignKey(c => c.OutgoingChequeIssueId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(c => c.OutgoingChequeIssue).WithMany(i => i.Cheques).HasForeignKey(c => c.OutgoingChequeIssueId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.Vendor).WithMany().HasForeignKey(c => c.VendorId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.VendorAccount).WithMany().HasForeignKey(c => c.VendorAccountId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.NotesPayableAccount).WithMany().HasForeignKey(c => c.NotesPayableAccountId).OnDelete(DeleteBehavior.Restrict);
@@ -1198,6 +1199,19 @@ namespace ERP.Infrastructure.Data
 
                 b.HasOne(p => p.TransactionType)
                     .WithMany(t => t.UserPermissions)
+                    .HasForeignKey(p => p.TransactionTypeId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<RoleTransactionTypePermission>(b =>
+            {
+                b.ToTable("RoleTransactionTypePermissions");
+                b.HasKey(p => p.Id);
+                b.Property(p => p.RoleId).HasMaxLength(450).IsRequired();
+                b.HasIndex(p => new { p.RoleId, p.TransactionTypeId }).IsUnique().HasDatabaseName("IX_RoleTransactionTypePermissions_Role_Type");
+
+                b.HasOne(p => p.TransactionType)
+                    .WithMany(t => t.RolePermissions)
                     .HasForeignKey(p => p.TransactionTypeId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
@@ -1263,7 +1277,7 @@ namespace ERP.Infrastructure.Data
                     .WithMany(s => s.Movements)
                     .HasForeignKey(m => m.ItemSerialNumberId)
                     .IsRequired(false)
-                    .OnDelete(DeleteBehavior.Cascade);
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne(m => m.Item).WithMany().HasForeignKey(m => m.ItemId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(m => m.FromBranch).WithMany().HasForeignKey(m => m.FromBranchId).OnDelete(DeleteBehavior.Restrict);
@@ -1427,7 +1441,7 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(p => p.FiscalYear)
                     .WithMany(y => y.Periods)
                     .HasForeignKey(p => p.FiscalYearId)
-                    .OnDelete(DeleteBehavior.Cascade);
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ─── Global Query Filters for IMustHaveBranch ──────────────────────
@@ -1846,7 +1860,7 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(t => t.Asset)
                     .WithMany(a => a.Transactions)
                     .HasForeignKey(t => t.AssetId)
-                    .OnDelete(DeleteBehavior.Cascade);
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne(t => t.FromBranch)
                     .WithMany()
@@ -2051,7 +2065,7 @@ namespace ERP.Infrastructure.Data
 
                 b.HasOne(a => a.Branch).WithMany().HasForeignKey(a => a.BranchId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(a => a.FiscalYear).WithMany().HasForeignKey(a => a.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
-                b.HasOne(a => a.ImportShipment).WithMany(s => s.Allocations).HasForeignKey(a => a.ImportShipmentId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(a => a.ImportShipment).WithMany(s => s.Allocations).HasForeignKey(a => a.ImportShipmentId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(a => a.CapitalizationJournalEntry).WithMany().HasForeignKey(a => a.CapitalizationJournalEntryId).OnDelete(DeleteBehavior.Restrict);
             });
 

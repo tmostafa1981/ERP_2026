@@ -106,20 +106,26 @@ namespace ERP.Infrastructure.Services
 
             var docs = await query.OrderByDescending(h => h.DocumentDate).ToListAsync();
 
+            var customerIds = docs.Where(d => d.PartyType == DocumentPartyType.Customer && d.PartyId.HasValue).Select(d => d.PartyId!.Value).Distinct().ToList();
+            var vendorIds = docs.Where(d => d.PartyType == DocumentPartyType.Vendor && d.PartyId.HasValue).Select(d => d.PartyId!.Value).Distinct().ToList();
+
+            var customerMap = customerIds.Any()
+                ? (await _context.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id)).ToListAsync())
+                    .ToDictionary(c => c.Id, c => c.LocalizedName)
+                : new Dictionary<int, string>();
+            var vendorMap = vendorIds.Any()
+                ? (await _context.Vendors.AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToListAsync())
+                    .ToDictionary(v => v.Id, v => v.LocalizedName)
+                : new Dictionary<int, string>();
+
             var result = new List<AvailableForConversionDocumentDto>();
             foreach (var doc in docs)
             {
                 string partyName = "";
-                if (doc.PartyType == DocumentPartyType.Customer && doc.PartyId.HasValue)
-                {
-                    var cust = await _context.Customers.FindAsync(doc.PartyId.Value);
-                    partyName = cust?.LocalizedName ?? "";
-                }
-                else if (doc.PartyType == DocumentPartyType.Vendor && doc.PartyId.HasValue)
-                {
-                    var vend = await _context.Vendors.FindAsync(doc.PartyId.Value);
-                    partyName = vend?.LocalizedName ?? "";
-                }
+                if (doc.PartyType == DocumentPartyType.Customer && doc.PartyId.HasValue && customerMap.TryGetValue(doc.PartyId.Value, out var cName))
+                    partyName = cName;
+                else if (doc.PartyType == DocumentPartyType.Vendor && doc.PartyId.HasValue && vendorMap.TryGetValue(doc.PartyId.Value, out var vName))
+                    partyName = vName;
 
                 var availableLines = doc.Lines
                     .Where(l => l.RemainingQuantity > 0)
@@ -362,6 +368,7 @@ namespace ERP.Infrastructure.Services
                     TaxRate = resolvedTaxRate,
                     WarehouseId = chosenWarehouseId ?? sl.WarehouseId,
                     CostCenterId = sl.CostCenterId,
+                    SourceDocumentLineId = sl.Id,
                     SerialNumbers = selection.SerialNumbers ?? new List<string>()
                 });
             }
@@ -441,26 +448,35 @@ namespace ERP.Infrastructure.Services
 
                 var targetLine = targetDocLines[targetLineIdx++];
 
-                _context.DocumentLineLinks.Add(new DocumentLineLink
+                bool linkExists = await _context.DocumentLineLinks
+                    .AnyAsync(ll => ll.SourceDocumentLineId == sl.Id && ll.TargetDocumentLineId == targetLine.Id);
+                if (!linkExists)
                 {
-                    SourceDocumentLineId = sl.Id,
-                    TargetDocumentLineId = targetLine.Id,
-                    ItemId = sl.ItemId,
-                    ConvertedQuantity = selection.QuantityToConvert,
-                    CreatedAt = DateTime.UtcNow
-                });
+                    _context.DocumentLineLinks.Add(new DocumentLineLink
+                    {
+                        SourceDocumentLineId = sl.Id,
+                        TargetDocumentLineId = targetLine.Id,
+                        ItemId = sl.ItemId,
+                        ConvertedQuantity = selection.QuantityToConvert,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
 
                 // Update source line converted qty
                 sl.ConvertedQuantity += selection.QuantityToConvert;
             }
 
-            // Update source headers conversion status
+            // Update source headers conversion status (batched)
+            var sourceHeaderIds = sourceHeaders.Select(sh => sh.Id).ToList();
+            var linesByHeader = (await _context.DocumentLines
+                .Where(l => sourceHeaderIds.Contains(l.DocumentHeaderId))
+                .ToListAsync())
+                .GroupBy(l => l.DocumentHeaderId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
             foreach (var sh in sourceHeaders)
             {
-                var allLinesForHeader = await _context.DocumentLines
-                    .Where(l => l.DocumentHeaderId == sh.Id)
-                    .ToListAsync();
-
+                var allLinesForHeader = linesByHeader.TryGetValue(sh.Id, out var hLines) ? hLines : new List<DocumentLine>();
                 bool allFullyConverted = allLinesForHeader.All(l => l.RemainingQuantity == 0);
                 sh.ConversionStatus = allFullyConverted
                     ? DocumentConversionStatus.FullyConverted
@@ -486,36 +502,38 @@ namespace ERP.Infrastructure.Services
             if (!hasAllBranches && allowedBranchId.HasValue && allowedBranchId.Value > 0 && rootDoc.BranchId != allowedBranchId.Value)
                 return null;
 
-            // Load all conversion links for BFS traversal
-            var allLinks = await _context.DocumentConversionLinks
-                .AsNoTracking()
-                .Select(l => new
-                {
-                    l.SourceDocumentId,
-                    l.TargetDocumentId,
-                    l.ConversionDate,
-                    l.Notes
-                })
-                .ToListAsync();
-
+            // Bounded iterative BFS over DocumentConversionLinks in SQL (avoids full-table scan)
             var visited = new HashSet<int> { documentId };
-            var queue = new Queue<int>();
-            queue.Enqueue(documentId);
+            var frontier = new HashSet<int> { documentId };
+            var allLinks = new List<(int SourceDocumentId, int TargetDocumentId, DateTime ConversionDate, string? Notes)>();
+            var seenLinkPairs = new HashSet<(int, int)>();
 
-            while (queue.Count > 0)
+            for (int hop = 0; hop < 20 && frontier.Count > 0; hop++)
             {
-                int curr = queue.Dequeue();
-                foreach (var link in allLinks)
+                var batchIds = frontier.ToList();
+                var hopLinks = await _context.DocumentConversionLinks
+                    .AsNoTracking()
+                    .Where(l => batchIds.Contains(l.SourceDocumentId) || batchIds.Contains(l.TargetDocumentId))
+                    .Select(l => new
+                    {
+                        l.SourceDocumentId,
+                        l.TargetDocumentId,
+                        l.ConversionDate,
+                        l.Notes
+                    })
+                    .ToListAsync();
+
+                var nextFrontier = new HashSet<int>();
+                foreach (var link in hopLinks)
                 {
-                    if (link.SourceDocumentId == curr && visited.Add(link.TargetDocumentId))
+                    if (seenLinkPairs.Add((link.SourceDocumentId, link.TargetDocumentId)))
                     {
-                        queue.Enqueue(link.TargetDocumentId);
+                        allLinks.Add((link.SourceDocumentId, link.TargetDocumentId, link.ConversionDate, link.Notes));
                     }
-                    else if (link.TargetDocumentId == curr && visited.Add(link.SourceDocumentId))
-                    {
-                        queue.Enqueue(link.SourceDocumentId);
-                    }
+                    if (visited.Add(link.TargetDocumentId)) nextFrontier.Add(link.TargetDocumentId);
+                    if (visited.Add(link.SourceDocumentId)) nextFrontier.Add(link.SourceDocumentId);
                 }
+                frontier = nextFrontier;
             }
 
             var docsQuery = _context.DocumentHeaders

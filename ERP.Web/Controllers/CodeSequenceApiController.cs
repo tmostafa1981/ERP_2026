@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using ERP.Application.Interfaces;
+using ERP.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,6 +21,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet("config")]
+        [HasPermission("Accounting.JournalVoucher.Add,Cash.ReceiptVoucher.Add,Cash.PaymentVoucher.Add,Sales.SalesInvoice.Add,Purchases.PurchaseInvoice.Add,MasterData.Customers.Add,MasterData.Vendors.Add,MasterData.Items.Add,Administration.Users.Add")]
         public async Task<IActionResult> GetConfig([FromQuery] string entity, [FromQuery] int? branchId)
         {
             if (string.IsNullOrWhiteSpace(entity))
@@ -33,6 +35,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet("preview")]
+        [HasPermission("Accounting.JournalVoucher.Add,Cash.ReceiptVoucher.Add,Cash.PaymentVoucher.Add,Sales.SalesInvoice.Add,Purchases.PurchaseInvoice.Add,MasterData.Customers.Add,MasterData.Vendors.Add,MasterData.Items.Add,Administration.Users.Add")]
         public async Task<IActionResult> Preview([FromQuery] string entity, [FromQuery] int? branchId)
         {
             if (string.IsNullOrWhiteSpace(entity))

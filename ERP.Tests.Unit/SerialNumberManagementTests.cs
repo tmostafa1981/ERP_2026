@@ -696,7 +696,7 @@ namespace ERP.Tests.Unit
                 documentId: 1003, docType: "PINV", itemId: 10, warehouseId: 2, branchId: 2,
                 serialNumbers: new[] { "SN-REBUY-001" }, partyId: 2, partyName: "المورد الثاني", docNumber: "PO-1003");
 
-            var serial = await db.ItemSerialNumbers.FirstAsync(s => s.ItemId == 10 && s.SerialNumber == "SN-REBUY-001");
+            var serial = await db.ItemSerialNumbers.IgnoreQueryFilters().FirstAsync(s => s.ItemId == 10 && s.SerialNumber == "SN-REBUY-001");
             Assert.Equal(ItemSerialStatus.Available, serial.Status);
             Assert.Equal(2, serial.BranchId);
             Assert.Equal(2, serial.WarehouseId);
@@ -725,7 +725,7 @@ namespace ERP.Tests.Unit
                 documentId: 1004, docType: "SINV", itemId: 10, warehouseId: 2, branchId: 2,
                 serialNumbers: new[] { "SN-REBUY-001" }, partyId: 60, partyName: "العميل الثاني", docNumber: "SI-1004");
 
-            var resold = await db.ItemSerialNumbers.FirstAsync(s => s.Id == serial.Id);
+            var resold = await db.ItemSerialNumbers.IgnoreQueryFilters().FirstAsync(s => s.Id == serial.Id);
             Assert.Equal(ItemSerialStatus.Sold, resold.Status);
             Assert.Equal(1004, resold.OutDocId);
         }

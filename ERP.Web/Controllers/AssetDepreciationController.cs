@@ -64,6 +64,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("FixedAssets.Depreciation.Run,FixedAssets.Depreciation.View")]
         public async Task<IActionResult> Preview([FromBody] RunDepreciationFilterDto filter)
         {

@@ -231,8 +231,8 @@
                             if (r.remainingAmountForeign > 0 && (r.status === 1 || r.status === 2 || r.status === 3 || r.status === 4)) {
                                 btns += `<a href="@Url.Action("Collect", "Cheques")/${id}" class="btn btn-sm btn-outline-success me-1" title="تحصيل"><i class="fa-solid fa-hand-holding-dollar"></i></a>`;
                             }
-                            if (r.status !== 7 && (r.collectedAmountForeign > 0 || r.status === 2 || r.status === 3)) {
-                                btns += `<a href="@Url.Action("Return", "Cheques")/${id}" class="btn btn-sm btn-outline-danger me-1" title="مرتجع"><i class="fa-solid fa-rotate-left"></i></a>`;
+                            if (r.status !== 7 && (r.collectedAmountForeign > 0 || r.status === 1 || r.status === 2 || r.status === 3)) {
+                                btns += `<a href="@Url.Action("Return", "Cheques")/${id}" class="btn btn-sm btn-outline-danger me-1" title="رد الشيك"><i class="fa-solid fa-rotate-left"></i></a>`;
                             }
                             if (r.incomingChequeReceiptId) {
                                 btns += `<a href="@Url.Action("PrintReceipt", "Cheques")/${r.incomingChequeReceiptId}" target="_blank" class="btn btn-sm btn-outline-dark" title="طباعة إيصال الاستلام"><i class="fa-solid fa-print"></i></a>`;

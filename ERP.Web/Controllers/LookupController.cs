@@ -38,7 +38,13 @@ namespace ERP.Web.Controllers
             var query = _context.Customers.AsNoTracking().Where(c => c.IsActive);
 
             // Single-Active-Branch Session Rule: Always isolate by active branch
-            int targetBranchId = (branchId.HasValue && branchId.Value > 0) ? branchId.Value : _currentUser.BranchId;
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
+            {
+                return Forbid();
+            }
+            int targetBranchId = _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : (branchId.HasValue && branchId.Value > 0 && _currentUser.CanAccessBranch(branchId.Value) ? branchId.Value : 0);
             if (targetBranchId > 0)
             {
                 query = query.Where(c => c.BranchId == targetBranchId);
@@ -101,7 +107,13 @@ namespace ERP.Web.Controllers
             var query = _context.Vendors.AsNoTracking().Where(v => v.IsActive);
 
             // Single-Active-Branch Session Rule: Always isolate by active branch
-            int targetBranchId = (branchId.HasValue && branchId.Value > 0) ? branchId.Value : _currentUser.BranchId;
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
+            {
+                return Forbid();
+            }
+            int targetBranchId = _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : (branchId.HasValue && branchId.Value > 0 && _currentUser.CanAccessBranch(branchId.Value) ? branchId.Value : 0);
             if (targetBranchId > 0)
             {
                 query = query.Where(v => v.BranchId == targetBranchId);

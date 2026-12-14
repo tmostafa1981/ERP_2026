@@ -1,133 +1,233 @@
 @model ERP.Web.Models.RolePermissionsMatrixViewModel
 @using System.Globalization
+@using ERP.Domain.Enums
 @using Microsoft.Extensions.Localization
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
 
 @{
     ViewData["Title"] = Localizer["RolePermissions"] + " - " + Model.RoleName;
     var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    var ttIndexMap = Model.TransactionTypePermissions
+        .Select((tt, index) => new { tt.Id, index })
+        .ToDictionary(x => x.Id, x => x.index);
 }
 
-<!-- Page Header -->
-<div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
-    <div>
-        <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark); font-size: 18px;">
-            <i class="fa-solid fa-key text-warning me-2 ms-0"></i> @Localizer["RolePermissions"]: <span class="text-primary">@Model.RoleName</span>
-        </h4>
-        <span class="text-muted" style="font-size: 12.5px;">@Localizer["MatrixPermissionsSubtitle"]</span>
-    </div>
-    <a href="@Url.Action("Index", "Role")" class="btn btn-outline-secondary btn-sm px-3">
-        <i class="fa-solid fa-arrow-left me-1 ms-0"></i> @Localizer["BackToRoles"]
-    </a>
-</div>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
 
-<!-- Success Alerts -->
-@if (TempData["SuccessMessage"] != null)
-{
-    <div class="alert alert-success alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
-        <i class="fa-solid fa-circle-check me-2 ms-0"></i> @TempData["SuccessMessage"]
-        <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
-    </div>
-}
-
-<form asp-action="SavePermissions" method="post">
-    @Html.AntiForgeryToken()
-    <input type="hidden" name="roleId" value="@Model.RoleId" />
-
-    <!-- Action Toolbar -->
-    <div class="erp-card mb-3 p-3 d-flex align-items-center justify-content-between bg-light border">
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-outline-success" onclick="toggleAllCheckboxes(true)">
-                <i class="fa-solid fa-check-double me-1 ms-0"></i> @Localizer["GrantAllPermissions"]
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-danger" onclick="toggleAllCheckboxes(false)">
-                <i class="fa-solid fa-xmark me-1 ms-0"></i> @Localizer["RevokeAllPermissions"]
-            </button>
+<div class="md-workspace">
+    <!-- Page Header -->
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-key text-warning fs-5"></i>
+                    <h4 class="md-header-title">@Localizer["RolePermissions"]: <span class="text-info">@Model.RoleName</span></h4>
+                </div>
+                <div class="md-header-sub">@Localizer["MatrixPermissionsSubtitle"]</div>
+            </div>
+            <a href="@Url.Action("Index", "Role")" class="btn btn-outline-light btn-sm px-3">
+                <i class="fa-solid fa-arrow-left me-1 ms-0"></i> @Localizer["BackToRoles"]
+            </a>
         </div>
-        <button type="submit" class="btn btn-erp-primary px-4 fw-semibold">
-            <i class="fa-solid fa-floppy-disk me-1 ms-0"></i> @Localizer["SavePermissions"]
-        </button>
     </div>
 
-    <!-- Category Tabs Navigation -->
-    <div class="erp-card">
-        <div class="erp-card-header bg-white p-0 border-bottom">
-            <ul class="nav nav-tabs erp-matrix-tabs border-0" id="moduleTabs" role="tablist">
-                @if (Model.Modules != null && Model.Modules.Any())
-                {
-                    int idx = 0;
-                    foreach (var mod in Model.Modules)
-                    {
-                        var tabId = "tab_" + mod.ModuleName.Replace(" ", "_");
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link @(idx == 0 ? "active" : "") fw-bold px-3 py-2" id="@tabId-tab" data-bs-toggle="tab" data-bs-target="#@tabId" type="button" role="tab" style="font-size: 13px;">
-                                <i class="fa-solid fa-cubes me-1 ms-0 text-primary"></i> @Localizer[mod.ModuleName]
-                                <span class="badge bg-secondary rounded-pill ms-1">@mod.Screens.Sum(s => s.Actions.Count)</span>
-                            </button>
-                        </li>
-                        idx++;
-                    }
-                }
-            </ul>
+    <!-- Success Alerts -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show py-2 px-3 mb-2" role="alert" style="font-size: 0.8rem;">
+            <i class="fa-solid fa-circle-check me-2 ms-0"></i> @TempData["SuccessMessage"]
+            <button type="button" class="btn-close p-2" data-bs-dismiss="alert"></button>
         </div>
+    }
 
-        <div class="erp-card-body p-3">
-            <div class="tab-content" id="moduleTabsContent">
-                @if (Model.Modules != null && Model.Modules.Any())
-                {
-                    int mIdx = 0;
-                    foreach (var mod in Model.Modules)
-                    {
-                        var tabId = "tab_" + mod.ModuleName.Replace(" ", "_");
-                        <div class="tab-pane fade @(mIdx == 0 ? "show active" : "")" id="@tabId" role="tabpanel">
+    <form asp-action="SavePermissions" method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="roleId" value="@Model.RoleId" />
 
-                            <!-- Module Header & Quick Select -->
-                            <div class="d-flex align-items-center justify-content-between p-2 mb-3 bg-light rounded border">
-                                <span class="fw-bold text-dark" style="font-size: 13.5px;"><i class="fa-solid fa-folder-open text-primary me-2 ms-0"></i>@Localizer[mod.ModuleName] @Localizer["CategoryPermissions"]</span>
-                                <div class="form-check form-switch mb-0">
-                                    <input class="form-check-input module-toggle" type="checkbox" id="mod_toggle_@tabId" onchange="toggleModulePermissions('@tabId', this.checked)" />
-                                    <label class="form-check-label fw-semibold" for="mod_toggle_@tabId" style="font-size: 12px;">@Localizer["SelectAllInModule"]</label>
-                                </div>
-                            </div>
-
-                            <!-- Screen Matrices -->
-                            @foreach (var scr in mod.Screens)
-                            {
-                                <div class="border rounded p-3 mb-3 bg-white hover-shadow">
-                                    <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
-                                        <div class="fw-bold text-secondary" style="font-size: 13.5px;">
-                                            <i class="fa-solid fa-desktop text-info me-2 ms-0"></i>@(!string.IsNullOrEmpty(scr.ScreenTitleAr) && isRtl ? scr.ScreenTitleAr : Localizer[scr.ScreenName])
-                                        </div>
-                                        <button type="button" class="btn btn-link text-decoration-none btn-sm p-0 fw-semibold text-primary" onclick="toggleScreenPermissions(this)" style="font-size: 11.5px;">
-                                            <i class="fa-solid fa-check-square me-1"></i> @Localizer["ToggleScreen"]
-                                        </button>
-                                    </div>
-
-                                    <!-- Action Checkboxes Grid -->
-                                    <div class="row g-2">
-                                        @foreach (var act in scr.Actions)
-                                        {
-                                            <div class="col-6 col-md-4 col-lg-3">
-                                                <label class="erp-action-checkbox-card d-flex align-items-center gap-2 p-2 rounded border @(act.IsGranted ? "granted" : "")">
-                                                    <input type="checkbox" name="selectedPermissionIds" value="@act.PermissionId" class="form-check-input perm-checkbox" @(act.IsGranted ? "checked" : "") onchange="onActionCheckboxChange(this)" />
-                                                    <div class="lh-1">
-                                                        <span class="d-block fw-semibold" style="font-size: 12.5px;">@(isRtl ? act.NameAr : act.NameEn)</span>
-                                                        <span class="text-muted" style="font-size: 10.5px;">@act.Action</span>
-                                                    </div>
-                                                </label>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                        mIdx++;
-                    }
-                }
+        <!-- Action Toolbar -->
+        <div class="md-panel">
+            <div class="md-panel-body d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: #f8fafc;">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success" onclick="toggleAllCheckboxes(true)">
+                        <i class="fa-solid fa-check-double me-1 ms-0"></i> @Localizer["GrantAllPermissions"]
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="toggleAllCheckboxes(false)">
+                        <i class="fa-solid fa-xmark me-1 ms-0"></i> @Localizer["RevokeAllPermissions"]
+                    </button>
+                    <div class="form-check form-switch ms-2 mb-0 d-flex align-items-center gap-1">
+                        <input class="form-check-input" type="checkbox" id="restrictTransactionTypes" name="restrictTransactionTypes" value="true" @(Model.HasConfiguredTransactionTypes ? "checked" : "") />
+                        <label class="form-check-label fw-semibold text-dark" for="restrictTransactionTypes" style="font-size: 0.78rem;">
+                            تقييد أنواع الحركات حسب المحدد للدور
+                        </label>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-steel btn-sm px-4 fw-semibold">
+                    <i class="fa-solid fa-floppy-disk me-1 ms-0"></i> @Localizer["SavePermissions"]
+                </button>
             </div>
         </div>
-    </div>
-</form>
+
+        <!-- Category Tabs Navigation -->
+        <div class="md-panel mb-0">
+            <div class="md-panel-body p-0 border-bottom" style="background: #f8fafc;">
+                <ul class="nav nav-tabs erp-matrix-tabs border-0 px-2" id="moduleTabs" role="tablist">
+                    @if (Model.Modules != null && Model.Modules.Any())
+                    {
+                        int idx = 0;
+                        foreach (var mod in Model.Modules)
+                        {
+                            var tabId = "tab_" + mod.ModuleName.Replace(" ", "_");
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link @(idx == 0 ? "active" : "") fw-bold px-3 py-2" id="@tabId-tab" data-bs-toggle="tab" data-bs-target="#@tabId" type="button" role="tab" style="font-size: 0.8rem;">
+                                    <i class="fa-solid fa-cubes me-1 ms-0 text-primary"></i> @Localizer[mod.ModuleName]
+                                    <span class="badge bg-secondary-subtle text-dark border rounded-pill ms-1 md-num">@mod.Screens.Sum(s => s.Actions.Count)</span>
+                                </button>
+                            </li>
+                            idx++;
+                        }
+                    }
+                </ul>
+            </div>
+
+            <div class="md-panel-body p-2">
+                <div class="tab-content" id="moduleTabsContent">
+                    @if (Model.Modules != null && Model.Modules.Any())
+                    {
+                        int mIdx = 0;
+                        foreach (var mod in Model.Modules)
+                        {
+                            var tabId = "tab_" + mod.ModuleName.Replace(" ", "_");
+                            <div class="tab-pane fade @(mIdx == 0 ? "show active" : "")" id="@tabId" role="tabpanel">
+
+                                <!-- Module Header & Quick Select -->
+                                <div class="d-flex align-items-center justify-content-between p-2 mb-2 bg-light rounded border">
+                                    <span class="fw-bold text-dark" style="font-size: 0.82rem;"><i class="fa-solid fa-folder-open text-primary me-2 ms-0"></i>@Localizer[mod.ModuleName] @Localizer["CategoryPermissions"]</span>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input module-toggle" type="checkbox" id="mod_toggle_@tabId" onchange="toggleModulePermissions('@tabId', this.checked)" />
+                                        <label class="form-check-label fw-semibold" for="mod_toggle_@tabId" style="font-size: 0.76rem;">@Localizer["SelectAllInModule"]</label>
+                                    </div>
+                                </div>
+
+                                <!-- Screen Matrices -->
+                                @foreach (var scr in mod.Screens)
+                                {
+                                    <div class="border rounded p-2 mb-2 bg-white">
+                                        <div class="d-flex align-items-center justify-content-between pb-1 mb-2 border-bottom">
+                                            <div class="fw-bold text-secondary" style="font-size: 0.82rem;">
+                                                <i class="fa-solid fa-desktop text-info me-2 ms-0"></i>@(!string.IsNullOrEmpty(scr.ScreenTitleAr) && isRtl ? scr.ScreenTitleAr : Localizer[scr.ScreenName])
+                                            </div>
+                                            <button type="button" class="btn btn-link text-decoration-none btn-sm p-0 fw-semibold text-primary" onclick="toggleScreenPermissions(this)" style="font-size: 0.74rem;">
+                                                <i class="fa-solid fa-check-square me-1"></i> @Localizer["ToggleScreen"]
+                                            </button>
+                                        </div>
+
+                                        <!-- Action Checkboxes Grid -->
+                                        <div class="row g-2">
+                                            @foreach (var act in scr.Actions)
+                                            {
+                                                bool isPriceOrCostPerm = act.Action == "ViewPrice" || act.Action == "ViewCost";
+                                                <div class="col-6 col-md-4 col-lg-3">
+                                                    <label class="erp-action-checkbox-card d-flex align-items-center gap-2 p-2 rounded border @(act.IsGranted ? "granted" : "") @(isPriceOrCostPerm ? "border-warning" : "")">
+                                                        <input type="checkbox" name="selectedPermissionIds" value="@act.PermissionId" class="form-check-input perm-checkbox" @(act.IsGranted ? "checked" : "") onchange="onActionCheckboxChange(this)" />
+                                                        <div class="lh-1">
+                                                            <span class="d-block fw-semibold" style="font-size: 0.78rem;">
+                                                                @if (isPriceOrCostPerm)
+                                                                {
+                                                                    <i class="fa-solid fa-eye-slash text-warning me-1"></i>
+                                                                }
+                                                                @(isRtl ? act.NameAr : act.NameEn)
+                                                            </span>
+                                                            <span class="text-muted" style="font-size: 0.68rem;">
+                                                                @(isPriceOrCostPerm ? "إلغاء التحديد = إخفاء الحقل" : act.Action)
+                                                            </span>
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+
+                                @{
+                                    var moduleTransactionTypes = mod.ModuleName switch
+                                    {
+                                        "Sales" => Model.TransactionTypePermissions.Where(t => t.Module == TransactionModule.Sales).ToList(),
+                                        "Purchases" => Model.TransactionTypePermissions.Where(t => t.Module == TransactionModule.Purchase).ToList(),
+                                        "Inventory" => Model.TransactionTypePermissions.Where(t => t.Module == TransactionModule.Inventory || t.Module == TransactionModule.Transfer).ToList(),
+                                        _ => new List<ERP.Application.DTOs.TransactionTypeDto>()
+                                    };
+                                }
+                                @if (moduleTransactionTypes.Any())
+                                {
+                                    <div class="border rounded p-2 mt-3 bg-white">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
+                                            <div class="fw-bold text-primary" style="font-size: 0.84rem;">
+                                                <i class="fa-solid fa-list-check me-2 ms-0"></i> أنواع الحركات المسموحة في هذا الموديول
+                                                @if (!Model.HasConfiguredTransactionTypes)
+                                                {
+                                                    <span class="badge bg-warning-subtle text-dark border ms-2" style="font-size: 0.7rem;">غير مقيد حالياً (مسموح بالكل افتراضياً حتى يتم التحديد والحفظ)</span>
+                                                }
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="toggleTabTransactionTypes('@tabId', true)">تحديد كل الحركات</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="toggleTabTransactionTypes('@tabId', false)">إلغاء الكل</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="table-responsive">
+                                            <table class="table table-sm table-bordered table-hover align-middle mb-0" style="font-size: 0.78rem;">
+                                                <thead class="table-light text-center">
+                                                    <tr>
+                                                        <th class="text-start">نوع الحركة</th>
+                                                        <th>الكود</th>
+                                                        <th>عرض</th>
+                                                        <th>إنشاء</th>
+                                                        <th>تعديل</th>
+                                                        <th>حذف</th>
+                                                        <th>ترحيل</th>
+                                                        <th>إلغاء ترحيل</th>
+                                                        <th>تحويل</th>
+                                                        <th>الكل</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var tt in moduleTransactionTypes)
+                                                    {
+                                                        var ttIdx = ttIndexMap[tt.Id];
+                                                        <tr>
+                                                            <td class="fw-semibold">
+                                                                @tt.LocalizedName
+                                                                <input type="hidden" name="transactionTypePermissions[@ttIdx].TransactionTypeId" value="@tt.Id" />
+                                                            </td>
+                                                            <td class="text-center text-muted font-monospace">@tt.Code</td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanView" value="true" @(tt.CanView ? "checked" : "") /></td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanCreate" value="true" @(tt.CanCreate ? "checked" : "") /></td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanEdit" value="true" @(tt.CanEdit ? "checked" : "") /></td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanDelete" value="true" @(tt.CanDelete ? "checked" : "") /></td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanPost" value="true" @(tt.CanPost ? "checked" : "") /></td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanUnpost" value="true" @(tt.CanUnpost ? "checked" : "") /></td>
+                                                            <td class="text-center"><input type="checkbox" class="form-check-input tt-checkbox" name="transactionTypePermissions[@ttIdx].CanConvert" value="true" @(tt.CanConvert ? "checked" : "") /></td>
+                                                            <td class="text-center">
+                                                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="toggleRowTransactionTypes(this)" title="تحديد / إلغاء الصف">
+                                                                    <i class="fa-solid fa-check-double"></i>
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            mIdx++;
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
 
 @section Scripts {
 <style>
@@ -171,6 +271,23 @@
             onActionCheckboxChange(this);
         });
         $('.module-toggle').prop('checked', isChecked);
+    }
+
+    function toggleTabTransactionTypes(tabId, isChecked) {
+        $('#' + tabId + ' .tt-checkbox').prop('checked', isChecked);
+        if (isChecked) {
+            $('#restrictTransactionTypes').prop('checked', true);
+        }
+    }
+
+    function toggleRowTransactionTypes(btn) {
+        var row = $(btn).closest('tr');
+        var boxes = row.find('.tt-checkbox');
+        var allChecked = boxes.length === boxes.filter(':checked').length;
+        boxes.prop('checked', !allChecked);
+        if (!allChecked) {
+            $('#restrictTransactionTypes').prop('checked', true);
+        }
     }
 </script>
 }

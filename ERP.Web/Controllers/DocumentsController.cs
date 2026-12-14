@@ -53,7 +53,32 @@ namespace ERP.Web.Controllers
             _cache = cache;
         }
 
+        private bool CanViewDocumentModule(TransactionModule module) => module switch
+        {
+            TransactionModule.Sales => _currentUser.HasPermission("Sales.SalesInvoice.View,Sales.Documents.View"),
+            TransactionModule.Purchase => _currentUser.HasPermission("Purchases.PurchaseInvoice.View,Purchases.Documents.View"),
+            TransactionModule.Inventory or TransactionModule.Transfer => _currentUser.HasPermission("Inventory.StockTransfer.View,Inventory.Items.View,Inventory.StockBalances.View,Inventory.Documents.View"),
+            _ => false
+        };
+
+        private bool CanViewPriceForModule(TransactionModule module) => module switch
+        {
+            TransactionModule.Sales => _currentUser.HasPermission("Sales.SalesInvoice.ViewPrice"),
+            TransactionModule.Purchase => _currentUser.HasPermission("Purchases.PurchaseInvoice.ViewPrice"),
+            TransactionModule.Inventory or TransactionModule.Transfer => _currentUser.HasPermission("Inventory.Documents.ViewPrice"),
+            _ => false
+        };
+
+        private bool CanViewCostForModule(TransactionModule module) => module switch
+        {
+            TransactionModule.Sales => _currentUser.HasPermission("Sales.SalesInvoice.ViewCost"),
+            TransactionModule.Purchase => _currentUser.HasPermission("Purchases.PurchaseInvoice.ViewCost"),
+            TransactionModule.Inventory or TransactionModule.Transfer => _currentUser.HasPermission("Inventory.Documents.ViewCost"),
+            _ => false
+        };
+
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View,Inventory.StockBalances.View")]
         public async Task<IActionResult> Index(
             TransactionModule? module,
             int? transactionTypeId,
@@ -62,6 +87,11 @@ namespace ERP.Web.Controllers
             int? currencyId,
             string? searchTerm)
         {
+            if (module.HasValue && !CanViewDocumentModule(module.Value))
+            {
+                return Forbid();
+            }
+
             int branchId = _currentUser.BranchId;
             if (branchId <= 0)
             {
@@ -70,7 +100,9 @@ namespace ERP.Web.Controllers
             }
 
             // Filter dropdown types and creatable types by module when a specific module is selected
-            var allowedTypes = await _ttService.GetAllowedTypesAsync(_currentUser.UserId ?? "", branchId, module);
+            var allowedTypes = (await _ttService.GetAllowedTypesAsync(_currentUser.UserId ?? "", branchId, module))
+                .Where(t => CanViewDocumentModule(t.Module))
+                .ToList();
             ViewBag.AllCreatableTypes = allowedTypes.Where(t => t.CanCreate).OrderBy(t => t.Module).ThenBy(t => t.Code).ToList();
             ViewBag.AllowedTypes = allowedTypes;
             ViewBag.SelectedModule = module;
@@ -108,6 +140,21 @@ namespace ERP.Web.Controllers
                 ).ToList();
             }
 
+            ViewBag.CanViewPriceByModule = new Dictionary<TransactionModule, bool>
+            {
+                [TransactionModule.Sales] = CanViewPriceForModule(TransactionModule.Sales),
+                [TransactionModule.Purchase] = CanViewPriceForModule(TransactionModule.Purchase),
+                [TransactionModule.Inventory] = CanViewPriceForModule(TransactionModule.Inventory),
+                [TransactionModule.Transfer] = CanViewPriceForModule(TransactionModule.Transfer)
+            };
+            ViewBag.CanViewCostByModule = new Dictionary<TransactionModule, bool>
+            {
+                [TransactionModule.Sales] = CanViewCostForModule(TransactionModule.Sales),
+                [TransactionModule.Purchase] = CanViewCostForModule(TransactionModule.Purchase),
+                [TransactionModule.Inventory] = CanViewCostForModule(TransactionModule.Inventory),
+                [TransactionModule.Transfer] = CanViewCostForModule(TransactionModule.Transfer)
+            };
+
             return View(docs);
         }
 
@@ -141,6 +188,8 @@ namespace ERP.Web.Controllers
             ViewBag.AllowedTypes = allowedTypes;
             ViewBag.SelectedType = selectedType;
             ViewBag.Module = module;
+            ViewBag.CanViewPrice = CanViewPriceForModule(selectedType.Module);
+            ViewBag.CanViewCost = CanViewCostForModule(selectedType.Module);
             ViewBag.CurrentBranchName = _currentUser.BranchName;
             ViewBag.CurrentBranchId = branchId;
 
@@ -224,6 +273,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Add,Purchases.PurchaseInvoice.Add")]
         public async Task<IActionResult> Create([FromBody] DocumentHeaderDto model, [FromQuery] bool postImmediately = true)
         {
             if (model == null)
@@ -231,7 +281,11 @@ namespace ERP.Web.Controllers
 
             try
             {
-                if (_currentUser.BranchId > 0 && (!_currentUser.HasAllBranches || model.BranchId <= 0 || !_currentUser.CanAccessBranch(model.BranchId)))
+                if (model.BranchId > 0 && !_currentUser.CanAccessBranch(model.BranchId))
+                {
+                    return Forbid();
+                }
+                if (_currentUser.BranchId > 0)
                 {
                     model.BranchId = _currentUser.BranchId;
                 }
@@ -256,6 +310,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View,Inventory.StockBalances.View")]
         public async Task<IActionResult> Details(int id)
         {
             var doc = await _docService.GetDocumentByIdAsync(id);
@@ -267,6 +322,16 @@ namespace ERP.Web.Controllers
 
             // Single-Active-Branch isolation check
             if ((_currentUser.BranchId > 0 && doc.BranchId != _currentUser.BranchId) || !_currentUser.CanAccessBranch(doc.BranchId))
+            {
+                return Forbid();
+            }
+
+            // Module-level RBAC check
+            var docModule = await _context.TransactionTypes.AsNoTracking()
+                .Where(t => t.Id == doc.TransactionTypeId)
+                .Select(t => (TransactionModule?)t.Module)
+                .FirstOrDefaultAsync();
+            if (docModule.HasValue && !CanViewDocumentModule(docModule.Value))
             {
                 return Forbid();
             }
@@ -381,6 +446,8 @@ namespace ERP.Web.Controllers
                 };
             }).ToList();
             ViewBag.LinkedShipments = linkedShipmentsList;
+            ViewBag.CanViewPrice = !docModule.HasValue || CanViewPriceForModule(docModule.Value);
+            ViewBag.CanViewCost = !docModule.HasValue || CanViewCostForModule(docModule.Value);
 
             return View(doc);
         }
@@ -492,11 +559,15 @@ namespace ERP.Web.Controllers
                 .Select(t => new { t.Id, t.Code, Name = t.LocalizedName, t.Rate, t.IsDefault })
                 .ToListAsync();
 
+            ViewBag.CanViewPrice = CanViewPriceForModule(targetTT.Module);
+            ViewBag.CanViewCost = CanViewCostForModule(targetTT.Module);
+
             return View(targetTT);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Edit,Purchases.PurchaseInvoice.Edit")]
         public async Task<IActionResult> Edit(int id, [FromBody] DocumentHeaderDto model)
         {
             if (model == null)
@@ -505,7 +576,11 @@ namespace ERP.Web.Controllers
             try
             {
                 model.Id = id;
-                if (_currentUser.BranchId > 0 && (!_currentUser.HasAllBranches || model.BranchId <= 0 || !_currentUser.CanAccessBranch(model.BranchId)))
+                if (model.BranchId > 0 && !_currentUser.CanAccessBranch(model.BranchId))
+                {
+                    return Forbid();
+                }
+                if (_currentUser.BranchId > 0)
                 {
                     model.BranchId = _currentUser.BranchId;
                 }
@@ -530,6 +605,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Post,Purchases.PurchaseInvoice.Post")]
         public async Task<IActionResult> Post(int id)
         {
             var res = await _docService.PostDocumentAsync(id, _currentUser.UserId ?? "");
@@ -538,6 +614,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Post,Purchases.PurchaseInvoice.Post,Sales.SalesInvoice.Edit,Purchases.PurchaseInvoice.Edit")]
         public async Task<IActionResult> Unpost(int id)
         {
             var res = await _docService.UnpostDocumentAsync(id, _currentUser.UserId ?? "");
@@ -546,6 +623,7 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Delete,Purchases.PurchaseInvoice.Delete")]
         public async Task<IActionResult> Delete(int id)
         {
             var res = await _docService.DeleteDocumentAsync(id, _currentUser.UserId ?? "");
@@ -589,6 +667,8 @@ namespace ERP.Web.Controllers
 
             ViewBag.TargetType = targetTT;
             ViewBag.PreSelectedSourceId = sourceId;
+            ViewBag.CanViewPrice = CanViewPriceForModule(targetTT.Module);
+            ViewBag.CanViewCost = CanViewCostForModule(targetTT.Module);
             ViewBag.Warehouses = await _context.Warehouses
                 .Where(w => w.IsActive && w.BranchId == branchId)
                 .OrderBy(w => w.Code)
@@ -822,6 +902,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View,Inventory.StockBalances.View")]
         public async Task<IActionResult> RelationshipMap(int? id, string? documentNumber)
         {
             int branchId = _currentUser.BranchId;
@@ -832,7 +913,7 @@ namespace ERP.Web.Controllers
                 var term = documentNumber.Trim();
                 var docQuery = _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
                     .Where(d => d.DocumentNumber == term);
-                if (!_currentUser.HasAllBranches && branchId > 0)
+                if (branchId > 0)
                 {
                     docQuery = docQuery.Where(d => d.BranchId == branchId);
                 }
@@ -850,11 +931,17 @@ namespace ERP.Web.Controllers
                 return View(null);
             }
 
-            var rootTtId = await _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
+            var rootTtInfo = await _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
                 .Where(d => d.Id == targetDocId.Value)
-                .Select(d => (int?)d.TransactionTypeId)
+                .Select(d => new
+                {
+                    d.TransactionTypeId,
+                    Module = d.TransactionType != null ? (TransactionModule?)d.TransactionType.Module : null
+                })
                 .FirstOrDefaultAsync();
-            if (rootTtId.HasValue && !await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", rootTtId.Value, "view"))
+            if (rootTtInfo != null &&
+                ((rootTtInfo.Module.HasValue && !CanViewDocumentModule(rootTtInfo.Module.Value)) ||
+                 !await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", rootTtInfo.TransactionTypeId, "view")))
             {
                 ViewBag.NotFoundMessage = "المستند غير موجود أو ليس لديك صلاحية لعرضه.";
                 return View(null);
@@ -909,18 +996,23 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Add,Sales.SalesInvoice.Edit,Purchases.PurchaseInvoice.Add,Purchases.PurchaseInvoice.Edit")]
         public async Task<IActionResult> ValidateSerialsBatchApi([FromBody] SerialBatchValidationRequestDto req)
         {
             req ??= new SerialBatchValidationRequestDto();
-            if (req.BranchId <= 0)
+            if (req.BranchId > 0 && !_currentUser.CanAccessBranch(req.BranchId))
             {
-                req.BranchId = _currentUser.BranchId;
+                return Forbid();
             }
+            req.BranchId = _currentUser.BranchId > 0 ? _currentUser.BranchId : req.BranchId;
             var res = await _serialService.ValidateBatchForReceiveAsync(req);
             return Json(new { success = true, data = res });
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Sales.SalesInvoice.Add,Sales.SalesInvoice.Edit,Purchases.PurchaseInvoice.Add,Purchases.PurchaseInvoice.Edit")]
         public async Task<IActionResult> ValidateSerialForIssueApi([FromBody] SerialValidationRequestDto req)
         {
             int branchId = _currentUser.BranchId;

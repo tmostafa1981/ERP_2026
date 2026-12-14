@@ -695,7 +695,7 @@ namespace ERP.Tests.Unit
                 NameEn = "No Code Branch",
                 CompanyId = 1
             };
-            await controller.Create(branchEmptyCode);
+            await controller.Create(branchEmptyCode, isManualCode: true);
             Assert.False(controller.ModelState.IsValid);
             Assert.True(controller.ModelState.ContainsKey("BranchCode"));
 

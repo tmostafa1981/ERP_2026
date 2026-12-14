@@ -6,6 +6,7 @@
 @inject ERP.Infrastructure.Data.ErpDbContext DbContext
 @inject IMemoryCache MemoryCache
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 
 @{
     var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
@@ -265,7 +266,8 @@
                      CurrentUserContext.HasPermission("MasterData.ItemGroups.View") ||
                      CurrentUserContext.HasPermission("MasterData.Items.View") ||
                      CurrentUserContext.HasPermission("MasterData.ItemUnits.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Warehouses.View"))
+                     CurrentUserContext.HasPermission("MasterData.Warehouses.View") ||
+                     CurrentUserContext.HasPermission("MasterData.Banks.View"))
                 {
                     <li class="erp-nav-item">
                         <a href="#menuMasterData" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuMasterData">
@@ -289,6 +291,10 @@
                             @if (CurrentUserContext.HasPermission("MasterData.Currencies.View"))
                             {
                                 <li><a href="@Url.Action("Index", "Currency")" class="erp-nav-link"><i class="fa-solid fa-coins nav-icon"></i><span class="nav-text">@Localizer["Currencies"]</span></a></li>
+                            }
+                            @if (CurrentUserContext.HasPermission("MasterData.Banks.View"))
+                            {
+                                <li><a href="@Url.Action("Index", "Banks")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon"></i><span class="nav-text">@(isRtl ? "البنوك" : "Banks")</span></a></li>
                             }
                             @if (CurrentUserContext.HasPermission("MasterData.CustomerCategories.View"))
                             {
@@ -462,8 +468,8 @@
                     </li>
                 }
 
-                <!-- Cash & Banks (سندات القبض والصرف) -->
-                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View"))
+                <!-- Cash & Banks (سندات القبض والصرف والشيكات) -->
+                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Cash.Cheque.View,Cash.Cheque.Receive,Cash.Cheque.Deposit,Cash.Cheque.Collect,Cash.Cheque.PartialCollect,Cash.OutgoingCheque.View,Cash.OutgoingCheque.Issue"))
                 {
                     <li class="erp-nav-item">
                         <a href="#menuCashBank" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuCashBank">
@@ -472,7 +478,10 @@
                             <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
                         </a>
                         <ul class="collapse erp-submenu" id="menuCashBank">
-                            <li><a href="@Url.Action("Index", "CashBankVouchers")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">سندات القبض والصرف</span></a></li>
+                            @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View"))
+                            {
+                                <li><a href="@Url.Action("Index", "CashBankVouchers")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">سندات القبض والصرف</span></a></li>
+                            }
                             @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
                             {
                                 <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Receipt" })" class="erp-nav-link"><i class="fa-solid fa-arrow-down nav-icon text-success"></i><span class="nav-text">سند قبض جديد</span></a></li>
@@ -988,6 +997,36 @@
     </script>
     <script src="~/js/erp-format.js" asp-append-version="true"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        (function () {
+            var erpCsrfToken = '@Antiforgery.GetAndStoreTokens(Context).RequestToken';
+            if (window.jQuery && erpCsrfToken) {
+                $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+                    var method = (options.type || options.method || 'GET').toUpperCase();
+                    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+                        jqXHR.setRequestHeader('RequestVerificationToken', erpCsrfToken);
+                    }
+                });
+            }
+            if (window.fetch && erpCsrfToken) {
+                var origFetch = window.fetch;
+                window.fetch = function (input, init) {
+                    init = init || {};
+                    var method = (init.method || 'GET').toUpperCase();
+                    var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+                    var isSameOrigin = !url || url.startsWith('/') || url.startsWith(window.location.origin);
+                    if (isSameOrigin && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+                        if (init.headers instanceof Headers) {
+                            if (!init.headers.has('RequestVerificationToken')) init.headers.set('RequestVerificationToken', erpCsrfToken);
+                        } else {
+                            init.headers = Object.assign({}, init.headers || {}, { 'RequestVerificationToken': erpCsrfToken });
+                        }
+                    }
+                    return origFetch.call(this, input, init);
+                };
+            }
+        })();
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>

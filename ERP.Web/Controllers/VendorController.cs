@@ -1416,7 +1416,12 @@ namespace ERP.Web.Controllers
             string? excludePartyType = "Vendor",
             int? excludePartyId = null)
         {
-            int effectiveBranchId = branchId > 0 ? branchId : _currentUser.BranchId;
+            if (branchId > 0 && !_currentUser.CanAccessBranch(branchId))
+                return Forbid();
+
+            int effectiveBranchId = _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : (branchId > 0 ? branchId : 0);
             var list = await _partyGroupService.SearchPartiesForLinkingAsync(
                 searchPartyType,
                 term,

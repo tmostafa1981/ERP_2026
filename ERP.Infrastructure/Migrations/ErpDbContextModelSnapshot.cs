@@ -4868,6 +4868,60 @@ namespace ERP.Infrastructure.Migrations
                     b.ToTable("RolePermissions");
                 });
 
+            modelBuilder.Entity("ERP.Domain.Entities.RoleTransactionTypePermission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CanConvert")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanCreate")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanDelete")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanEdit")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanPost")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanUnpost")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanView")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RoleId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("TransactionTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransactionTypeId");
+
+                    b.HasIndex("RoleId", "TransactionTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RoleTransactionTypePermissions_Role_Type");
+
+                    b.ToTable("RoleTransactionTypePermissions", (string)null);
+                });
+
             modelBuilder.Entity("ERP.Domain.Entities.Salesman", b =>
                 {
                     b.Property<int>("Id")
@@ -6431,7 +6485,7 @@ namespace ERP.Infrastructure.Migrations
                     b.HasOne("ERP.Domain.Entities.FixedAsset", "Asset")
                         .WithMany("Transactions")
                         .HasForeignKey("AssetId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("ERP.Domain.Entities.Branch", "FromBranch")
@@ -7211,7 +7265,7 @@ namespace ERP.Infrastructure.Migrations
                     b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
                         .WithMany("Periods")
                         .HasForeignKey("FiscalYearId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("FiscalYear");
@@ -7622,7 +7676,7 @@ namespace ERP.Infrastructure.Migrations
                     b.HasOne("ERP.Domain.Entities.ItemSerialNumber", "ItemSerialNumber")
                         .WithMany("Movements")
                         .HasForeignKey("ItemSerialNumberId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERP.Domain.Entities.Branch", "ToBranch")
                         .WithMany()
@@ -7679,7 +7733,7 @@ namespace ERP.Infrastructure.Migrations
                     b.HasOne("ERP.Domain.Entities.Item", "Item")
                         .WithMany("ItemUnits")
                         .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("ERP.Domain.Entities.Unit", "Unit")
@@ -7802,7 +7856,7 @@ namespace ERP.Infrastructure.Migrations
                     b.HasOne("ERP.Domain.Entities.ImportShipment", "ImportShipment")
                         .WithMany("Allocations")
                         .HasForeignKey("ImportShipmentId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Branch");
@@ -7934,7 +7988,7 @@ namespace ERP.Infrastructure.Migrations
                     b.HasOne("ERP.Domain.Entities.OutgoingChequeIssue", "OutgoingChequeIssue")
                         .WithMany("Cheques")
                         .HasForeignKey("OutgoingChequeIssueId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("ERP.Domain.Entities.JournalEntryHeader", "ReturnJournalEntry")
@@ -8168,6 +8222,17 @@ namespace ERP.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Permission");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.RoleTransactionTypePermission", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.TransactionType", "TransactionType")
+                        .WithMany("RolePermissions")
+                        .HasForeignKey("TransactionTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TransactionType");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.Salesman", b =>
@@ -8724,6 +8789,8 @@ namespace ERP.Infrastructure.Migrations
             modelBuilder.Entity("ERP.Domain.Entities.TransactionType", b =>
                 {
                     b.Navigation("AllowedAdjustments");
+
+                    b.Navigation("RolePermissions");
 
                     b.Navigation("SourceConversions");
 

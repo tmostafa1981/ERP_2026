@@ -8,29 +8,34 @@
     bool onlyIssues = ViewBag.OnlyIssues ?? false;
 }
 
-<div class="container-fluid px-4 py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
-        <div>
-            <h4 class="fw-bold mb-1 text-danger">
-                <i class="fa-solid fa-wrench me-2"></i> صيانة وإعادة توليد القيود المحاسبية (للمبرمج / مدير النظام)
-            </h4>
-            <span class="text-muted small">فحص المستندات والسندات التي بدون قيود أو غير المتزنة، وإعادة توليد قيود المستندات مع الحفاظ على أرقام القيود</span>
-        </div>
-        <div class="d-flex gap-2">
-            <a asp-controller="JournalEntries" asp-action="Index" class="btn btn-outline-primary btn-sm fw-bold">
-                <i class="fa-solid fa-book me-1"></i> سجل القيود اليومية
-            </a>
+<link rel="stylesheet" href="~/css/master-data.css" asp-append-version="true" />
+
+<div class="md-workspace">
+    <div class="md-header-bar">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-wrench text-warning fs-5"></i>
+                    <h4 class="md-header-title">صيانة وإعادة توليد القيود المحاسبية (للمبرمج / مدير النظام)</h4>
+                </div>
+                <div class="md-header-sub">فحص المستندات والسندات التي بدون قيود أو غير المتزنة، وإعادة توليد قيود المستندات مع الحفاظ على أرقام القيود</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a asp-controller="JournalEntries" asp-action="Index" class="btn btn-outline-light btn-sm fw-semibold">
+                    <i class="fa-solid fa-book me-1"></i> سجل القيود اليومية
+                </a>
+            </div>
         </div>
     </div>
 
-    <!-- Filter Card -->
-    <div class="card shadow-sm border-0 mb-3 bg-light">
-        <div class="card-body p-3">
+    <!-- Filter Panel -->
+    <div class="md-panel">
+        <div class="md-panel-body">
             <form method="get" asp-action="Index">
                 <input type="hidden" name="submitted" value="true" />
                 <div class="row g-2 align-items-end">
                     <div class="col-md-2">
-                        <label class="form-label small fw-bold mb-1">نطاق الفحص</label>
+                        <label class="form-label small fw-bold mb-1" style="font-size: 0.72rem;">نطاق الفحص</label>
                         <select name="scope" class="form-select form-select-sm" id="scopeSelect">
                             <option value="Documents" selected="@(scope == "Documents")">المستندات والحركات</option>
                             <option value="Vouchers" selected="@(scope == "Vouchers")">سندات القبض والصرف</option>
@@ -38,19 +43,19 @@
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-bold mb-1">السنة المالية</label>
+                        <label class="form-label small fw-bold mb-1" style="font-size: 0.72rem;">السنة المالية</label>
                         <select name="fiscalYearId" class="form-select form-select-sm" asp-items="ViewBag.FiscalYears">
                             <option value="">-- الكل --</option>
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-bold mb-1">الفرع</label>
+                        <label class="form-label small fw-bold mb-1" style="font-size: 0.72rem;">الفرع</label>
                         <select name="branchId" class="form-select form-select-sm" asp-items="ViewBag.Branches">
                             <option value="">-- كل الفروع --</option>
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-bold mb-1">القسم (للمستندات)</label>
+                        <label class="form-label small fw-bold mb-1" style="font-size: 0.72rem;">القسم (للمستندات)</label>
                         <select name="module" class="form-select form-select-sm">
                             <option value="">-- الكل --</option>
                             <option value="@((int)TransactionModule.Sales)" selected="@(selectedModule == TransactionModule.Sales)">المبيعات</option>
@@ -62,11 +67,11 @@
                     <div class="col-md-2">
                         <div class="form-check mb-1">
                             <input class="form-check-input" type="checkbox" name="onlyIssues" value="true" id="onlyIssuesCheck" @(onlyIssues ? "checked" : "") />
-                            <label class="form-check-label small fw-bold" for="onlyIssuesCheck">المشاكل فقط (بدون قيد/غير متزن)</label>
+                            <label class="form-check-label fw-bold" style="font-size: 0.74rem;" for="onlyIssuesCheck">المشاكل فقط (بدون قيد/غير متزن)</label>
                         </div>
                     </div>
                     <div class="col-md-2">
-                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
+                        <button type="submit" class="btn btn-steel btn-sm w-100 fw-bold">
                             <i class="fa-solid fa-magnifying-glass me-1"></i> فحص ومعاينة
                         </button>
                     </div>
@@ -77,33 +82,73 @@
 
     @if (!isScanned)
     {
-        <div class="alert alert-info text-center py-5 shadow-sm border-0">
-            <i class="fa-solid fa-screwdriver-wrench fa-3x text-primary mb-3 d-block"></i>
-            <h5 class="fw-bold">اختر نطاق الفحص والسنة المالية ثم اضغط "فحص ومعاينة"</h5>
-            <p class="text-muted small mb-0">لن يتم تعديل أي بيانات إلا بعد اختيار المستندات والضغط على زر إعادة التوليد.</p>
+        <div class="md-panel mb-0">
+            <div class="md-panel-body text-center py-5">
+                <i class="fa-solid fa-screwdriver-wrench fa-2x text-primary mb-2 d-block"></i>
+                <h6 class="fw-bold text-dark mb-1">اختر نطاق الفحص والسنة المالية ثم اضغط "فحص ومعاينة"</h6>
+                <p class="text-muted small mb-0">لن يتم تعديل أي بيانات إلا بعد اختيار المستندات والضغط على زر إعادة التوليد.</p>
+            </div>
         </div>
     }
     else if (!Model.Items.Any())
     {
-        <div class="alert alert-success text-center py-4 shadow-sm border-0">
-            <i class="fa-solid fa-circle-check fa-2x mb-2 d-block"></i>
-            لا توجد سجلات مطابقة أو مشاكل مكتشفة في النطاق المحدد.
+        <div class="md-panel mb-0">
+            <div class="md-panel-body text-center py-4 text-success">
+                <i class="fa-solid fa-circle-check fa-2x mb-2 d-block"></i>
+                <span class="fw-semibold">لا توجد سجلات مطابقة أو مشاكل مكتشفة في النطاق المحدد.</span>
+            </div>
         </div>
     }
     else
     {
-        <div class="card shadow-sm border-0 mb-3">
-            <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="fw-bold small">
+        var totalScanned = Model.Items.Count;
+        var issueCount = Model.Items.Count(x => x.HasIssue);
+        var rebuildCount = Model.Items.Count(x => x.CanRebuild);
+        var healthyCount = totalScanned - issueCount;
+
+        <div class="md-kpi-strip">
+            <div class="md-kpi is-ink">
+                <div>
+                    <span class="md-kpi-label">إجمالي السجلات</span>
+                    <span class="md-kpi-val md-num">@totalScanned</span>
+                </div>
+                <span class="md-kpi-icon"><i class="fa-solid fa-list-check"></i></span>
+            </div>
+            <div class="md-kpi is-amber">
+                <div>
+                    <span class="md-kpi-label">بها مشاكل</span>
+                    <span class="md-kpi-val md-num">@issueCount</span>
+                </div>
+                <span class="md-kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
+            </div>
+            <div class="md-kpi">
+                <div>
+                    <span class="md-kpi-label">قابلة لإعادة التوليد</span>
+                    <span class="md-kpi-val md-num">@rebuildCount</span>
+                </div>
+                <span class="md-kpi-icon"><i class="fa-solid fa-rotate"></i></span>
+            </div>
+            <div class="md-kpi is-teal">
+                <div>
+                    <span class="md-kpi-label">سليمة</span>
+                    <span class="md-kpi-val md-num">@healthyCount</span>
+                </div>
+                <span class="md-kpi-icon"><i class="fa-solid fa-circle-check"></i></span>
+            </div>
+        </div>
+
+        <div class="md-panel mb-0">
+            <div class="md-panel-body border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 py-2" style="background: #f8fafc;">
+                <div class="fw-bold" style="font-size: 0.8rem;">
                     <i class="fa-solid fa-list-check me-1 text-primary"></i>
-                    نتائج الفحص (@Model.Items.Count سجل — بها مشاكل: @Model.Items.Count(x => x.HasIssue))
+                    نتائج الفحص (<span class="md-num">@totalScanned</span> سجل — بها مشاكل: <span class="md-num text-danger">@issueCount</span>)
                 </div>
                 @if (Model.Items.Any(x => x.CanRebuild))
                 {
-                    <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <div class="form-check mb-0">
                             <input class="form-check-input" type="checkbox" id="allowClosedPeriodCheck" />
-                            <label class="form-check-label small fw-bold text-danger" for="allowClosedPeriodCheck">
+                            <label class="form-check-label fw-bold text-danger" style="font-size: 0.74rem;" for="allowClosedPeriodCheck">
                                 تجاوز حماية الفترات/السنوات المغلقة (للمبرمج فقط)
                             </label>
                         </div>
@@ -119,15 +164,15 @@
             <div id="rebuildProgressBox" class="px-3 py-2 border-bottom bg-light d-none">
                 <div class="d-flex justify-content-between align-items-center small fw-bold mb-1">
                     <span id="rebuildProgressText">جاري إعادة توليد القيود...</span>
-                    <span id="rebuildProgressStats" class="font-monospace">0 / 0</span>
+                    <span id="rebuildProgressStats" class="md-num">0 / 0</span>
                 </div>
                 <div class="progress" style="height: 8px;">
                     <div id="rebuildProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-danger" role="progressbar" style="width: 0%"></div>
                 </div>
             </div>
-            <div class="table-responsive">
-                <table class="table table-bordered table-hover table-sm align-middle mb-0 small">
-                    <thead class="table-dark text-center">
+            <div class="md-table-wrap">
+                <table class="table md-table table-bordered table-hover align-middle mb-0">
+                    <thead class="text-center">
                         <tr>
                             <th style="width: 40px;">
                                 <input type="checkbox" class="form-check-input" id="selectAllRows" />
@@ -153,7 +198,7 @@
                                         <input type="checkbox" class="form-check-input row-check" value="@item.SourceId" />
                                     }
                                 </td>
-                                <td class="font-monospace fw-bold">
+                                <td class="md-num fw-bold">
                                     @if (item.SourceType == "Document")
                                     {
                                         <a asp-controller="Documents" asp-action="Details" asp-route-id="@item.SourceId" target="_blank">@item.DocumentNumber</a>
@@ -167,24 +212,24 @@
                                         @item.DocumentNumber
                                     }
                                 </td>
-                                <td class="text-center font-monospace">@SystemFormat.FormatDate(item.DocumentDate)</td>
+                                <td class="text-center md-num">@SystemFormat.FormatDate(item.DocumentDate)</td>
                                 <td>@item.TypeName</td>
                                 <td>@item.BranchName</td>
-                                <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatAmount(item.ExpectedAmountLocal)</td>
-                                <td class="text-center font-monospace">
+                                <td class="text-end md-num dir-ltr">@SystemFormat.FormatAmount(item.ExpectedAmountLocal)</td>
+                                <td class="text-center md-num">
                                     @if (item.JournalEntryId.HasValue)
                                     {
                                         <a asp-controller="JournalEntries" asp-action="Details" asp-route-id="@item.JournalEntryId.Value" target="_blank">@item.JournalEntryNumber</a>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-danger">بدون قيد</span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">بدون قيد</span>
                                     }
                                 </td>
-                                <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatAmount(item.JournalDebit)</td>
-                                <td class="text-end font-monospace dir-ltr">@SystemFormat.FormatAmount(item.JournalCredit)</td>
+                                <td class="text-end md-num dir-ltr">@SystemFormat.FormatAmount(item.JournalDebit)</td>
+                                <td class="text-end md-num dir-ltr">@SystemFormat.FormatAmount(item.JournalCredit)</td>
                                 <td class="text-center">
-                                    <span class="badge @(item.HasIssue ? "bg-danger" : "bg-success")">@item.StatusLabel</span>
+                                    <span class="badge @(item.HasIssue ? "bg-danger-subtle text-danger border border-danger-subtle" : "bg-success-subtle text-success border border-success-subtle")">@item.StatusLabel</span>
                                 </td>
                             </tr>
                         }

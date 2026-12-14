@@ -40,9 +40,34 @@ namespace ERP.Infrastructure.Services
             int pageSize = Math.Clamp(request.PageSize, 1, 100);
             string? query = request.Query?.Trim();
 
-            int? activeBranchId = (request.BranchId.HasValue && request.BranchId.Value > 0)
-                ? request.BranchId
-                : (_currentUser?.BranchId > 0 ? _currentUser.BranchId : (_currentUserContext?.BranchId > 0 ? _currentUserContext.BranchId : null));
+            int? requestedBranchId = request.BranchId;
+            if (request.Filters != null && request.Filters.TryGetValue("branchId", out var bVal) && int.TryParse(bVal, out var parsedB) && parsedB > 0)
+            {
+                requestedBranchId = parsedB;
+            }
+
+            int? sessionBranchId = _currentUserContext?.BranchId > 0
+                ? _currentUserContext.BranchId
+                : (_currentUser?.BranchId > 0 ? _currentUser.BranchId : null);
+
+            int? activeBranchId = sessionBranchId;
+            if (requestedBranchId.HasValue && requestedBranchId.Value > 0)
+            {
+                bool canAccess = _currentUserContext != null
+                    ? _currentUserContext.CanAccessBranch(requestedBranchId.Value)
+                    : (_currentUser == null || _currentUser.IsSuperAdmin || _currentUser.BranchId == requestedBranchId.Value);
+
+                if (!canAccess)
+                    return new LookupPagedResult<LookupResultDto> { Page = page, PageSize = pageSize };
+
+                bool hasAll = _currentUserContext?.HasAllBranches ?? _currentUser?.IsSuperAdmin ?? false;
+                activeBranchId = (hasAll || !sessionBranchId.HasValue || requestedBranchId.Value == sessionBranchId.Value)
+                    ? requestedBranchId.Value
+                    : sessionBranchId.Value;
+
+                if (request.Filters != null && request.Filters.ContainsKey("branchId") && activeBranchId.HasValue)
+                    request.Filters["branchId"] = activeBranchId.Value.ToString();
+            }
 
             return entityType switch
             {
@@ -1780,6 +1805,8 @@ namespace ERP.Infrastructure.Services
                     collectedAmountForeign = c.CollectedAmountForeign,
                     remainingAmountForeign = c.RemainingAmountForeign,
                     currencyCode = c.Currency?.Code ?? "EGP",
+                    isBaseCurrency = c.Currency != null && c.Currency.IsBaseCurrency,
+                    exchangeRate = c.ExchangeRate,
                     status = (int)c.Status,
                     statusText = ChequeService.GetStatusTextAr(c.Status),
                     dueDate = c.DueDate.ToString("yyyy-MM-dd")

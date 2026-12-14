@@ -156,6 +156,7 @@ namespace ERP.Web.Controllers
 
         // ─── POST: LoadTableData (DataTables Server-side Processing) ──────────
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Accounting.ChartOfAccounts.View")]
         public async Task<IActionResult> LoadTableData()
         {
@@ -1113,6 +1114,7 @@ namespace ERP.Web.Controllers
 
         // ─── GET: Select2 AJAX Search for Accounts ───────────────────────────
         [HttpGet]
+        [HasPermission("Accounting.ChartOfAccounts.View,Accounting.JournalVoucher.View,Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Reports.GeneralReports.View")]
         public async Task<IActionResult> SearchAccounts(string? q, int page = 1, int? currencyId = null, bool transactionalOnly = true, int? branchId = null)
         {
             int pageSize = 20;
@@ -1124,8 +1126,14 @@ namespace ERP.Web.Controllers
             if (transactionalOnly)
                 query = query.Where(a => !a.IsGroup);
 
-            var targetBranchId = branchId ?? _currentUser.BranchId;
-            if (!_currentUser.HasAllBranches || branchId.HasValue)
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
+                return Forbid();
+
+            var targetBranchId = _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : (branchId.HasValue && branchId.Value > 0 ? branchId.Value : 0);
+
+            if (targetBranchId > 0)
             {
                 query = query.Where(a => a.BranchId == null || a.BranchId == targetBranchId);
             }

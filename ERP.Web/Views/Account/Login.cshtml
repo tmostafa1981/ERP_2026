@@ -37,23 +37,25 @@
             background: radial-gradient(circle at 20% 20%, #1e293b 0%, #0f172a 55%, #090d16 100%);
             min-height: 100vh;
             display: flex;
-            align-items: center;
+            flex-direction: column;
             justify-content: center;
-            padding: 0.75rem;
+            padding: 1rem;
+            overflow-y: auto;
         }
         .login-card {
             width: 100%;
-            max-width: 940px;
+            max-width: 920px;
             background: #ffffff;
-            border-radius: 10px;
+            border-radius: 12px;
             overflow: hidden;
             box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.45);
             border: 1px solid rgba(255, 255, 255, 0.08);
+            margin: auto;
         }
         .login-banner {
             background: linear-gradient(155deg, #1e293b 0%, #0f172a 65%, #090d16 100%);
             color: #ffffff;
-            padding: 2rem;
+            padding: 1.5rem 1.75rem;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
@@ -71,7 +73,7 @@
             color: #ffffff;
         }
         .login-form-pane {
-            padding: 1.75rem 2rem;
+            padding: 1.35rem 1.75rem;
         }
         .step-badge {
             display: inline-flex;
@@ -119,12 +121,80 @@
             background-color: #f1f5f9;
         }
         @@media (max-width: 767px) {
-            .login-form-pane { padding: 1.25rem; }
+            body { padding: 0.5rem; }
+            .login-form-pane { padding: 1.15rem; }
+        }
+        .saved-accounts-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 0.5rem 0.65rem;
+            margin-bottom: 0.75rem;
+        }
+        .saved-accounts-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+            gap: 0.4rem;
+            max-height: 112px;
+            overflow-y: auto;
+        }
+        .saved-account-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.4rem;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 0.35rem 0.5rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            min-width: 0;
+        }
+        .saved-account-item:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+        .saved-account-item.is-active {
+            border-color: #2563eb;
+            background: #eff6ff;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+        }
+        .saved-account-avatar {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: #1e3a8a;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+        .saved-account-remove {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.15s ease;
+        }
+        .saved-account-remove:hover {
+            background: #fee2e2;
+            color: #dc2626;
         }
     </style>
 </head>
 <body>
-    <div class="container p-0">
+    <div class="container p-0 my-auto">
         <div class="login-card mx-auto">
             <div class="row g-0">
 
@@ -175,7 +245,7 @@
                         <span class="fw-bold fs-5 text-dark">@Localizer["AppName"]</span>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-start mb-3">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
                         <div>
                             <h5 class="fw-bold mb-1" style="color: var(--erp-text-dark);">@Localizer["SignIn"]</h5>
                             <span class="text-muted" style="font-size: 12px;">@Localizer["LoginSubtitle"]</span>
@@ -207,6 +277,26 @@
                                 </ul>
                             </div>
                         </form>
+                    </div>
+
+                    <!-- Saved Accounts (Gmail-style quick switcher & remove) -->
+                    <div id="savedAccountsSection" class="saved-accounts-box d-none">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="fw-semibold text-dark" style="font-size: 12px;">
+                                <i class="fa-solid fa-user-check text-primary me-1"></i>
+                                @(isRtl ? "الحسابات المحفوظة" : "Saved Accounts")
+                            </span>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" id="btnUseAnotherAccount" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 11px;">
+                                    <i class="fa-solid fa-user-plus me-1"></i>@(isRtl ? "حساب آخر" : "Use another")
+                                </button>
+                                <span class="text-muted" style="font-size: 11px;">|</span>
+                                <button type="button" id="btnClearAllSaved" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" style="font-size: 11px;">
+                                    <i class="fa-regular fa-trash-can me-1"></i>@(isRtl ? "مسح الكل" : "Clear all")
+                                </button>
+                            </div>
+                        </div>
+                        <div id="savedAccountsList" class="saved-accounts-list"></div>
                     </div>
 
                     <form asp-action="Login" method="post" id="loginForm">
@@ -270,7 +360,7 @@
                         </div>
 
                         <!-- Step 5: Password with Show/Hide Toggle -->
-                        <div class="mb-3">
+                        <div class="mb-2">
                             <label asp-for="Password" class="erp-form-label">
                                 <span class="step-badge" id="formBadge5">5</span>
                                 <i class="fa-solid fa-lock me-1 text-primary"></i>
@@ -286,6 +376,14 @@
                                 </button>
                             </div>
                             <span asp-validation-for="Password" class="text-danger" style="font-size: 11px;"></span>
+                        </div>
+
+                        <!-- Save Credentials Option -->
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" role="switch" id="chkSaveCredentials" />
+                            <label class="form-check-label text-muted" for="chkSaveCredentials" style="font-size: 12px; cursor: pointer;">
+                                @(isRtl ? "حفظ بيانات الدخول وكلمة المرور للدخول السريع" : "Save login credentials & password for quick sign-in")
+                            </label>
                         </div>
 
                         <!-- Submit -->
@@ -309,6 +407,149 @@
             var selectBranchText  = '@Html.Raw(Localizer["SelectBranch"].Value)';
             var noBranchText      = '@Html.Raw(Localizer["NoBranchAccess"].Value)';
             var loadingText       = '...';
+            var forgetTooltipText = '@Html.Raw(isRtl ? "إزالة الحساب المحفوظ" : "Forget saved account")';
+            var STORAGE_KEY       = 'erp_saved_logins_v1';
+            var MAX_SAVED         = 5;
+
+            function encodeSecret(str) {
+                if (!str) return '';
+                try {
+                    var bytes = new TextEncoder().encode(str);
+                    var bin = '';
+                    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+                    return btoa(bin);
+                } catch (e) {
+                    return '';
+                }
+            }
+
+            function decodeSecret(str) {
+                if (!str) return '';
+                try {
+                    var bin = atob(str);
+                    var bytes = new Uint8Array(bin.length);
+                    for (var i = 0; i < bin.length; i++) {
+                        bytes[i] = bin.charCodeAt(i);
+                    }
+                    return new TextDecoder().decode(bytes);
+                } catch (e) {
+                    return '';
+                }
+            }
+
+            function getSavedAccounts() {
+                try {
+                    var raw = localStorage.getItem(STORAGE_KEY);
+                    var list = raw ? JSON.parse(raw) : [];
+                    return Array.isArray(list) ? list : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+
+            function setSavedAccounts(list) {
+                try {
+                    if (!list || list.length === 0) {
+                        localStorage.removeItem(STORAGE_KEY);
+                    } else {
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, MAX_SAVED)));
+                    }
+                } catch (e) { }
+            }
+
+            function buildAccountKey(empCode, companyId, branchId) {
+                return [
+                    (empCode || '').trim().toUpperCase(),
+                    String(companyId || ''),
+                    String(branchId || '')
+                ].join('|');
+            }
+
+            function renderSavedAccounts() {
+                var accounts = getSavedAccounts();
+                var $section = $('#savedAccountsSection');
+                var $list = $('#savedAccountsList');
+                $list.empty();
+
+                if (!accounts.length) {
+                    $section.addClass('d-none');
+                    return;
+                }
+
+                $section.removeClass('d-none');
+                var activeKey = buildAccountKey($('#EmployeeCode').val(), $('#CompanyId').val(), $('#BranchId').val());
+
+                accounts.forEach(function (acc, index) {
+                    var accKey = buildAccountKey(acc.employeeCode, acc.companyId, acc.branchId);
+                    var isActive = accKey === activeKey;
+                    var initials = (acc.employeeCode || 'U').trim().substring(0, 2).toUpperCase();
+                    var subText = [acc.companyName, acc.branchName].filter(Boolean).join(' • ');
+
+                    var $item = $('<div>')
+                        .addClass('saved-account-item' + (isActive ? ' is-active' : ''))
+                        .attr('data-index', index);
+
+                    var $left = $('<div>').addClass('d-flex align-items-center gap-2 overflow-hidden');
+                    $left.append($('<span>').addClass('saved-account-avatar').text(initials));
+
+                    var $meta = $('<div>').addClass('overflow-hidden');
+                    $meta.append($('<div>').addClass('fw-semibold text-dark text-truncate').css('font-size', '12px').text(acc.employeeCode));
+                    if (subText) {
+                        $meta.append($('<div>').addClass('text-muted text-truncate').css('font-size', '10.5px').text(subText));
+                    }
+                    $left.append($meta);
+
+                    var $removeBtn = $('<button>')
+                        .attr('type', 'button')
+                        .addClass('saved-account-remove')
+                        .attr('title', forgetTooltipText)
+                        .attr('aria-label', forgetTooltipText)
+                        .html('<i class="fa-solid fa-xmark"></i>');
+
+                    $removeBtn.on('click', function (e) {
+                        e.stopPropagation();
+                        removeSavedAccount(index);
+                    });
+
+                    $item.on('click', function () {
+                        applySavedAccount(acc);
+                    });
+
+                    $item.append($left).append($removeBtn);
+                    $list.append($item);
+                });
+            }
+
+            function applySavedAccount(acc) {
+                if (!acc) return;
+                if (acc.fiscalYearId && $('#FiscalYearId option[value="' + acc.fiscalYearId + '"]').length > 0) {
+                    $('#FiscalYearId').val(acc.fiscalYearId);
+                }
+                $('#EmployeeCode').val(acc.employeeCode || '');
+                $('#Password').val(decodeSecret(acc.passwordEnc));
+                $('#chkSaveCredentials').prop('checked', true);
+                syncStepProgress();
+                loadCompanies(acc.companyId, acc.branchId);
+            }
+
+            function removeSavedAccount(index) {
+                var accounts = getSavedAccounts();
+                var removed = accounts[index];
+                if (!removed) return;
+
+                accounts.splice(index, 1);
+                setSavedAccounts(accounts);
+
+                var currentKey = buildAccountKey($('#EmployeeCode').val(), $('#CompanyId').val(), $('#BranchId').val());
+                var removedKey = buildAccountKey(removed.employeeCode, removed.companyId, removed.branchId);
+                if (currentKey === removedKey || ($('#EmployeeCode').val().trim().toUpperCase() === (removed.employeeCode || '').trim().toUpperCase())) {
+                    $('#Password').val('');
+                    $('#chkSaveCredentials').prop('checked', false);
+                    syncStepProgress();
+                }
+
+                renderSavedAccounts();
+            }
 
             function syncStepProgress() {
                 var s1 = !!$('#FiscalYearId').val();
@@ -344,7 +585,7 @@
                 syncStepProgress();
             }
 
-            function loadCompanies() {
+            function loadCompanies(preferredCompanyId, preferredBranchId) {
                 var empCode = $('#EmployeeCode').val().trim();
                 if (!empCode) { resetCompany(); return; }
 
@@ -363,11 +604,15 @@
                             $.each(res.companies, function (i, c) {
                                 $cmp.append($('<option>').val(c.id).text(c.code + ' - ' + c.name));
                             });
-                            if (res.companies.length === 1) {
+                            if (preferredCompanyId && $cmp.find('option[value="' + preferredCompanyId + '"]').length > 0) {
+                                $cmp.val(String(preferredCompanyId));
+                                loadBranches(preferredBranchId);
+                            } else if (res.companies.length === 1) {
                                 $cmp.val(res.companies[0].id);
-                                loadBranches();
+                                loadBranches(preferredBranchId);
                             }
                             syncStepProgress();
+                            renderSavedAccounts();
                         } else {
                             $('#employeeStatus').html('<span class="text-danger" style="font-size:11px;"><i class="fa-solid fa-circle-xmark me-1"></i>' + (res.message || 'Employee not found') + '</span>');
                             syncStepProgress();
@@ -379,7 +624,7 @@
                 });
             }
 
-            function loadBranches() {
+            function loadBranches(preferredBranchId) {
                 var empCode   = $('#EmployeeCode').val().trim();
                 var companyId = $('#CompanyId').val();
                 if (!empCode || !companyId) { resetBranch(); return; }
@@ -397,24 +642,30 @@
                             $.each(res.branches, function (i, b) {
                                 $br.append($('<option>').val(b.id).text(b.code + ' - ' + b.name));
                             });
-                            if (res.branches.length === 1) {
+                            if (preferredBranchId && $br.find('option[value="' + preferredBranchId + '"]').length > 0) {
+                                $br.val(String(preferredBranchId));
+                            } else if (res.branches.length === 1) {
                                 $br.val(res.branches[0].id);
                             }
                         } else {
                             $br.append($('<option>').val('').text(noBranchText));
                         }
                         syncStepProgress();
+                        renderSavedAccounts();
                     }
                 });
             }
 
-            $('#FiscalYearId, #BranchId').on('change', syncStepProgress);
+            $('#FiscalYearId, #BranchId').on('change', function () {
+                syncStepProgress();
+                renderSavedAccounts();
+            });
             $('#Password').on('input', syncStepProgress);
 
             $('#EmployeeCode').on('input', function () {
                 syncStepProgress();
                 clearTimeout(empTimer);
-                empTimer = setTimeout(loadCompanies, 450);
+                empTimer = setTimeout(function () { loadCompanies(); }, 450);
             });
 
             $('#CompanyId').on('change', function () {
@@ -422,14 +673,80 @@
                 loadBranches();
             });
 
+            $('#btnUseAnotherAccount').on('click', function () {
+                $('#EmployeeCode').val('');
+                $('#Password').val('');
+                $('#employeeStatus').empty();
+                $('#chkSaveCredentials').prop('checked', false);
+                resetCompany();
+                renderSavedAccounts();
+                $('#EmployeeCode').focus();
+            });
+
+            $('#btnClearAllSaved').on('click', function () {
+                setSavedAccounts([]);
+                $('#Password').val('');
+                $('#chkSaveCredentials').prop('checked', false);
+                syncStepProgress();
+                renderSavedAccounts();
+            });
+
             $('#loginForm').on('submit', function () {
+                var empCode   = $('#EmployeeCode').val().trim();
+                var companyId = $('#CompanyId').val();
+                var branchId  = $('#BranchId').val();
+                var password  = $('#Password').val();
+                var fiscalId  = $('#FiscalYearId').val();
+                var accounts  = getSavedAccounts();
+                var key       = buildAccountKey(empCode, companyId, branchId);
+
+                if ($('#chkSaveCredentials').is(':checked')) {
+                    if (empCode && companyId && branchId && password) {
+                        var companyName = $('#CompanyId option:selected').text();
+                        var branchName  = $('#BranchId option:selected').text();
+                        accounts = accounts.filter(function (a) {
+                            return buildAccountKey(a.employeeCode, a.companyId, a.branchId) !== key;
+                        });
+                        accounts.unshift({
+                            fiscalYearId: fiscalId,
+                            employeeCode: empCode,
+                            companyId: companyId,
+                            companyName: companyName,
+                            branchId: branchId,
+                            branchName: branchName,
+                            passwordEnc: encodeSecret(password),
+                            updatedAt: new Date().toISOString()
+                        });
+                        setSavedAccounts(accounts);
+                    }
+                } else {
+                    accounts = accounts.filter(function (a) {
+                        return buildAccountKey(a.employeeCode, a.companyId, a.branchId) !== key;
+                    });
+                    setSavedAccounts(accounts);
+                }
+
                 var $btn = $('#btnLoginSubmit');
                 $btn.prop('disabled', true);
                 $btn.html('<span class="spinner-border spinner-border-sm me-2"></span>' + $btn.text().trim());
             });
 
+            var savedList = getSavedAccounts();
+            renderSavedAccounts();
+
             if ($('#EmployeeCode').val()) {
-                loadCompanies();
+                var currentEmp = $('#EmployeeCode').val().trim().toUpperCase();
+                var matched = savedList.find(function (a) {
+                    return (a.employeeCode || '').trim().toUpperCase() === currentEmp;
+                });
+                if (matched) {
+                    $('#chkSaveCredentials').prop('checked', true);
+                    loadCompanies(matched.companyId, matched.branchId);
+                } else {
+                    loadCompanies();
+                }
+            } else if (savedList.length > 0) {
+                applySavedAccount(savedList[0]);
             }
             syncStepProgress();
         });

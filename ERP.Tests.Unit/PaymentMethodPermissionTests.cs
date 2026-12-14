@@ -57,11 +57,12 @@ namespace ERP.Tests.Unit
 
             var result = await service.GetPermissionsAsync("unconfigured-user", VoucherType.Receipt);
 
-            Assert.Equal(4, result.Count);
+            Assert.Equal(5, result.Count);
             Assert.True(result[VoucherPaymentMethod.Cash].CanCreate);
             Assert.True(result[VoucherPaymentMethod.Cheque].CanCreate);
             Assert.True(result[VoucherPaymentMethod.BankTransfer].CanCreate);
             Assert.True(result[VoucherPaymentMethod.Other].CanCreate);
+            Assert.True(result[VoucherPaymentMethod.BankDeposit].CanCreate);
         }
 
         [Fact]
@@ -218,7 +219,7 @@ namespace ERP.Tests.Unit
             // Check Matrix retrieval
             var matrix = await service.GetUserMatrixAsync("user-save", VoucherType.Receipt);
             Assert.NotNull(matrix);
-            Assert.Equal(4, matrix.Permissions.Count);
+            Assert.Equal(5, matrix.Permissions.Count);
             var chequePerm = matrix.Permissions.First(p => p.PaymentMethod == VoucherPaymentMethod.Cheque);
             Assert.True(chequePerm.CanCreate);
             Assert.False(chequePerm.CanDelete);

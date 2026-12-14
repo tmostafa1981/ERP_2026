@@ -508,6 +508,17 @@ namespace ERP.Infrastructure.Services
                         bankUsesBase = bCurr != null && bCurr.IsBaseCurrency;
                     }
 
+                    var notesPayableAcc = await _context.GLAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == cheque.NotesPayableAccountId);
+                    bool npUsesBase = false;
+                    if (notesPayableAcc != null && notesPayableAcc.CurrencyId.HasValue && notesPayableAcc.CurrencyId.Value != cheque.CurrencyId)
+                    {
+                        var npCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == notesPayableAcc.CurrencyId.Value);
+                        if (npCurr != null && npCurr.IsBaseCurrency)
+                            npUsesBase = true;
+                        else
+                            return Fail($"حساب أوراق الدفع ({notesPayableAcc.Code}) مقيد بعملة تختلف عن عملة الشيك.");
+                    }
+
                     var jvHeader = new JournalEntryHeader
                     {
                         BranchId = cheque.BranchId,
@@ -532,9 +543,9 @@ namespace ERP.Infrastructure.Services
                                 LineNumber = 1,
                                 AccountId = cheque.NotesPayableAccountId,
                                 SubLedgerType = SubLedgerType.None,
-                                CurrencyId = cheque.CurrencyId,
-                                ExchangeRate = cheque.ExchangeRate,
-                                DebitForeign = cheque.AmountForeign,
+                                CurrencyId = npUsesBase ? notesPayableAcc!.CurrencyId!.Value : cheque.CurrencyId,
+                                ExchangeRate = npUsesBase ? 1.0m : cheque.ExchangeRate,
+                                DebitForeign = npUsesBase ? cheque.AmountLocal : cheque.AmountForeign,
                                 DebitLocal = cheque.AmountLocal,
                                 CreditForeign = 0,
                                 CreditLocal = 0,

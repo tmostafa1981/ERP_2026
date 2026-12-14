@@ -74,18 +74,43 @@ namespace ERP.Web.Controllers
                 .ToListAsync();
             ViewBag.Currencies = new SelectList(currencies, "Id", "Code", filter.CurrencyId);
 
-            // 4. Accounts (leaf / posting accounts)
-            var accounts = await _context.GLAccounts
+            // Validate requested BranchId against user's authorized branches
+            if (filter.BranchId.HasValue && filter.BranchId.Value > 0 && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+            {
+                filter.BranchId = _currentUser.BranchId > 0 ? _currentUser.BranchId : null;
+            }
+
+            List<int> userAllowedBranchIds = new List<int>();
+            if (!_currentUser.HasAllBranches)
+            {
+                userAllowedBranchIds = await _context.UserBranches
+                    .Where(ub => ub.UserId == _currentUser.UserId && ub.Branch.IsActive)
+                    .Select(ub => ub.BranchId)
+                    .ToListAsync();
+            }
+
+            // 4. Accounts (leaf / posting accounts - scoped to enterprise or authorized branches)
+            var accountsQuery = _context.GLAccounts
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .Where(a => a.IsActive && !a.IsGroup)
+                .Where(a => a.IsActive && !a.IsGroup);
+
+            if (!_currentUser.HasAllBranches)
+            {
+                if (userAllowedBranchIds.Any())
+                    accountsQuery = accountsQuery.Where(a => a.BranchId == null || userAllowedBranchIds.Contains(a.BranchId.Value));
+                else if (_currentUser.BranchId > 0)
+                    accountsQuery = accountsQuery.Where(a => a.BranchId == null || a.BranchId == _currentUser.BranchId);
+            }
+
+            var accounts = await accountsQuery
                 .OrderBy(a => a.Code)
                 .Select(a => new { a.Id, Display = a.Code + " - " + a.NameAr })
                 .ToListAsync();
             ViewBag.Accounts = new SelectList(accounts, "Id", "Display", filter.AccountId);
             ViewBag.AccountsTo = new SelectList(accounts, "Id", "Display", filter.AccountIdTo);
 
-            // 5. Customers (Filtered by selected Branch or user's authorized branches)
+            // 5. Customers (Filtered by selected authorized Branch or user's authorized branches)
             var customersQuery = _context.Customers
                 .IgnoreQueryFilters()
                 .AsNoTracking()
@@ -97,14 +122,9 @@ namespace ERP.Web.Controllers
             }
             else if (!_currentUser.HasAllBranches)
             {
-                var allowedBranchIds = await _context.UserBranches
-                    .Where(ub => ub.UserId == _currentUser.UserId && ub.Branch.IsActive)
-                    .Select(ub => ub.BranchId)
-                    .ToListAsync();
-
-                if (allowedBranchIds.Any())
+                if (userAllowedBranchIds.Any())
                 {
-                    customersQuery = customersQuery.Where(c => allowedBranchIds.Contains(c.BranchId));
+                    customersQuery = customersQuery.Where(c => userAllowedBranchIds.Contains(c.BranchId));
                 }
                 else if (_currentUser.BranchId > 0)
                 {

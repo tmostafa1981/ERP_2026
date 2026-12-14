@@ -8,6 +8,8 @@
     var requiresSerials = targetType != null && targetType.SerialTrackingPolicy != SerialTrackingPolicy.Disabled;
     var isReceiveMode = targetType != null && targetType.InventoryEffect == InventoryEffect.ReceiveStock;
     var defaultWarehouseId = targetType?.DefaultWarehouseId ?? (warehouses.FirstOrDefault()?.Id);
+    bool canViewPrice = ViewBag.CanViewPrice is bool cvp ? cvp : true;
+    int outerColSpan = canViewPrice ? 6 : 5;
 }
 
 <div class="container-fluid px-4 py-3" id="convApp" v-cloak>
@@ -91,14 +93,17 @@
                             <th style="width: 100px;">التاريخ</th>
                             <th>نوع الحركة</th>
                             <th>الطرف (عميل / مورد)</th>
-                            <th class="text-end" style="width: 130px;">الإجمالي الصافي</th>
+                            @if (canViewPrice)
+                            {
+                                <th class="text-end" style="width: 130px;">الإجمالي الصافي</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
                         @if (!Model.Any())
                         {
                             <tr>
-                                <td colspan="6" class="text-center py-4 text-muted">
+                                <td colspan="@outerColSpan" class="text-center py-4 text-muted">
                                     <i class="fa-solid fa-inbox fs-3 d-block mb-2 text-secondary"></i>
                                     لا توجد مستندات مصدر متاحة للتحويل إلى هذا النوع حالياً.
                                 </td>
@@ -114,10 +119,13 @@
                                 <td>@SystemFormat.FormatDate(doc.DocumentDate)</td>
                                 <td>@doc.TransactionTypeName</td>
                                 <td>@(string.IsNullOrWhiteSpace(doc.PartyName) ? "-" : doc.PartyName)</td>
-                                <td class="text-end font-monospace fw-bold">@SystemFormat.FormatAmount(doc.TotalAmountNet)</td>
+                                @if (canViewPrice)
+                                {
+                                    <td class="text-end font-monospace fw-bold">@SystemFormat.FormatAmount(doc.TotalAmountNet)</td>
+                                }
                             </tr>
                             <tr v-if="selectedDocIds.includes(@doc.DocumentId)">
-                                <td colspan="6" class="p-0 bg-white">
+                                <td colspan="@outerColSpan" class="p-0 bg-white">
                                     <table class="table table-sm table-bordered mb-0 align-middle small" style="font-size: 0.8rem;">
                                         <thead class="table-secondary">
                                             <tr>
@@ -127,7 +135,10 @@
                                                 <th class="text-end" style="width: 90px;">المحولة مسبقاً</th>
                                                 <th class="text-end" style="width: 90px;">المتبقية</th>
                                                 <th class="text-end" style="width: 120px;">الكمية للتحويل</th>
-                                                <th class="text-end" style="width: 95px;">السعر</th>
+                                                @if (canViewPrice)
+                                                {
+                                                    <th class="text-end" style="width: 95px;">السعر</th>
+                                                }
                                                 @if (requiresSerials)
                                                 {
                                                     <th class="text-center" style="width: 185px;">السيريالات</th>
@@ -160,7 +171,10 @@
                                                                v-model.number="lineQuantities[@line.LineId]"
                                                                @@change="onQuantityChange(@line.LineId)" />
                                                     </td>
-                                                    <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.UnitPrice)</td>
+                                                    @if (canViewPrice)
+                                                    {
+                                                        <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.UnitPrice)</td>
+                                                    }
                                                     @if (requiresSerials)
                                                     {
                                                         <td class="text-center">

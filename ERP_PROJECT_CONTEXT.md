@@ -535,4 +535,39 @@ Each voucher line can target:
 * تسجيل نتائج الاختبارات التي تم تشغيلها فعلياً فقط؛ ويُمنع تسجيل أي اختبار كناجح ما لم يتم تشغيله وملاحظة نتائجه فعلياً.
 
 ---
+
+## 19. ERP Engineering & Audit Skills Pack (`.agents/skills/`)
+
+تم تثبيت حزمة مهارات هندسية ومراجعة متخصصة داخل مجلد المشروع `.agents/skills/` وفق تنسيق Antigravity القياسي (`SKILL.md` مع Progressive Disclosure)، مع الحفاظ على مهارات التصميم والاختبار العالمية المثبتة مسبقاً (`frontend-design`, `impeccable`, `ui-ux-pro-max`, `webapp-testing`, `code-review`) دون تكرار:
+
+| التخصص | اسم المهارة | المسار | المصدر | متى تُستخدم؟ |
+|---|---|---|---|---|
+| Software Architecture | `architecture-patterns` | `.agents/skills/architecture-patterns/SKILL.md` | `sickn33/antigravity-awesome-skills` | عند تصميم وحدات جديدة أو مراجعة حدود الطبقات (Clean Architecture / DDD). |
+| Requirements Analysis | `erp-requirements-analysis` | `.agents/skills/erp-requirements-analysis/SKILL.md` | محلي مخصص لـ ERP 2026 | قبل البدء في أي شاشة أو تقرير أو تعديل منطق عمل لضبط عزل الفروع والصلاحيات والقيود المحاسبية. |
+| Database Schema Design | `database-design` | `.agents/skills/database-design/SKILL.md` | `sickn33/antigravity-awesome-skills` | عند تصميم الجداول والعلاقات والفهارس والـ Migrations في SQL Server. |
+| Database & EF Core Audit | `optimizing-ef-core-queries` | `.agents/skills/optimizing-ef-core-queries/SKILL.md` | `dotnet/skills` (Microsoft) | عند مراجعة استعلامات EF Core ومعالجة مشاكل N+1 و`AsNoTracking` والـ Projections. |
+| Dotnet Architect | `csharp-expert` | `.agents/skills/csharp-expert/SKILL.md` | `dotnet/skills` (Microsoft) | عند كتابة أو مراجعة كود C# 12 / .NET 8 والأنماط غير المتزامنة والـ DI. |
+| Integration Testing | `test-authoring` | `.agents/skills/test-authoring/SKILL.md` | `dotnet/skills` (Microsoft) | عند كتابة أو توسيع اختبارات الوحدة والتكامل في `ERP.Tests.Unit`. |
+| Playwright / E2E Testing | `playwright-dotnet-e2e` | `.agents/skills/playwright-dotnet-e2e/SKILL.md` | محلي مخصص لـ `ERP.Tests.E2E` | عند كتابة أو إصلاح اختبارات Playwright .NET لواجهات Razor/Bootstrap/Vue وعزل الفروع. |
+| RBAC / Application Security | `backend-security-coder` | `.agents/skills/backend-security-coder/SKILL.md` | `sickn33/antigravity-awesome-skills` | عند مراجعة الصلاحيات (`[HasPermission]`) وأمان المدخلات والتحقق على الخادم. |
+| Performance Engineering | `analyzing-dotnet-performance` | `.agents/skills/analyzing-dotnet-performance/SKILL.md` | `dotnet/skills` (Microsoft) | عند تحليل اختناقات الأداء واستهلاك الذاكرة ووقت الاستجابة في .NET 8. |
+| Code Review | `code-review-excellence` | `.agents/skills/code-review-excellence/SKILL.md` | `sickn33/antigravity-awesome-skills` | عند إجراء مراجعة شاملة لجودة الكود وقابلية الصيانة قبل الاعتماد أو الدمج. |
+| Architecture Documentation | `architecture-decision-records` | `.agents/skills/architecture-decision-records/SKILL.md` | `sickn33/antigravity-awesome-skills` | عند توثيق القرارات المعمارية الهامة (ADRs) وتحديث الوثائق الهندسية. |
+| Architecture Documentation | `architecture-documentation` | `.agents/skills/architecture-documentation/SKILL.md` | `0xzahed/antigravity-skills` | عند إعداد أو تحديث وثائق المعمارية الشاملة للنظام. |
+| C4 Architecture Diagrams | `c4-architecture-c4-architecture` | `.agents/skills/c4-architecture-c4-architecture/SKILL.md` | `rmyndharis/antigravity-skills` | عند رسم مخططات C4 (Context, Container, Component, Code). |
+| Business Logic Security | `business-logic-security` | `.agents/skills/business-logic-security/SKILL.md` | `0xzahed/antigravity-skills` | عند فحص ثغرات منطق الأعمال (تجاوز الاعتماد أو الترحيل المزدوج أو عزل الفروع). |
+| Acceptance Criteria | `acceptance-criteria` | `.agents/skills/acceptance-criteria/SKILL.md` | `0xzahed/antigravity-skills` | عند صياغة معايير القبول التفصيلية (Given/When/Then) قبل التطوير والاختبار. |
+| Accounting & Inventory Integration | `erp-accounting-inventory-integration` | `.agents/skills/erp-accounting-inventory-integration/SKILL.md` | محلي مخصص لـ ERP 2026 | عند بناء أو تدقيق القيود الآلية، حسابات المراقبة، تعدد العملات، إقفال السنة المالية، المخزون، الشيكات، وتكلفة الاستيراد. |
+| Branch Isolation & RBAC Audit | `erp-branch-rbac-audit` | `.agents/skills/erp-branch-rbac-audit/SKILL.md` | محلي مخصص لـ ERP 2026 | عند تدقيق عزل الفروع (`IMustHaveBranch`)، صلاحيات `[HasPermission]` ووسائل الدفع، وأمان البحث الموحد (`erp-lookup.js`). |
+| Data Integrity & Concurrency | `erp-data-integrity-concurrency` | `.agents/skills/erp-data-integrity-concurrency/SKILL.md` | محلي مخصص لـ ERP 2026 | عند مراجعة العلاقات، التزامن التفاؤلي (`RowVersion`)، الترقيم التسلسلي (`UPDLOCK, ROWLOCK`)، وسلامة الـ Migrations. |
+| .NET 8 Architect | `erp-dotnet-architect` | `.agents/skills/erp-dotnet-architect/SKILL.md` | محلي مخصص لـ ERP 2026 | عند تصميم أو مراجعة Controllers وServices وDI وAsync/Await وClean Architecture في ASP.NET Core 8 MVC. |
+
+### 19.1 كيفية تشغيل واستخدام المهارات الأساسية الأربع
+تُفعّل المهارات تلقائياً بواسطة Antigravity (Progressive Disclosure) بمجرد ذكر المهمة، أو باستدعائها صراحةً بالاسم في الطلب:
+1. **Requirements Analysis (`erp-requirements-analysis`)**: اكتب *"استخدم مهارة `erp-requirements-analysis` لتحليل متطلبات شاشة/ميزة كذا"*.
+2. **Software Architecture (`architecture-patterns`)**: اكتب *"استخدم مهارة `architecture-patterns` لتصميم حدود الطبقات لوحدة كذا"*.
+3. **Database Audit (`optimizing-ef-core-queries`)**: اكتب *"استخدم مهارة `optimizing-ef-core-queries` لفحص استعلامات EF Core في خدمة كذا"*.
+4. **.NET Architect (`erp-dotnet-architect`)**: اكتب *"استخدم مهارة `erp-dotnet-architect` لتصميم أو مراجعة Controller/Service كذا"*.
+
+---
 *This document is the official authoritative architectural blueprint for ERP 2026. All new modules, entities, endpoints, and database migrations must strictly adhere to the rules, naming conventions, and security patterns set forth herein.*

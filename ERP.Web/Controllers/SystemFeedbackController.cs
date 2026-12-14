@@ -6,6 +6,7 @@ using ERP.Application.Interfaces;
 using ERP.Domain.Entities;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Web.Authorization;
 using ERP.Web.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -250,6 +251,7 @@ namespace ERP.Web.Controllers
         // ─── POST: Reply (رد المبرمج وتحديث حالة الطلب) ──────────────────────────
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Administration.SystemFeedback.Reply")]
         public async Task<IActionResult> Reply([FromForm] FeedbackReplyViewModel model)
         {
             bool isSuperAdmin = _currentUser.IsSuperAdmin();
@@ -289,6 +291,7 @@ namespace ERP.Web.Controllers
         // ─── POST: QuickStatus (تحديث سريع للحالة: جاري العمل / تحت التنفيذ / إغلاق) ───
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Administration.SystemFeedback.Reply")]
         public async Task<IActionResult> QuickStatus(int id, FeedbackStatus status, string? responseText)
         {
             bool canReply = _currentUser.HasPermission("Administration.SystemFeedback.Reply")

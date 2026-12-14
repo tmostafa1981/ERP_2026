@@ -42,6 +42,7 @@ namespace ERP.Application.DTOs
         public DateTime? ChequeDate { get; set; }
         public DateTime DueDate { get; set; }
         public string CurrencyCode { get; set; } = "EGP";
+        public bool IsBaseCurrency { get; set; }
         public decimal ExchangeRate { get; set; }
         public decimal OriginalAmountForeign { get; set; }
         public decimal OriginalAmountLocal { get; set; }
@@ -75,6 +76,7 @@ namespace ERP.Application.DTOs
         public DateTime DueDate { get; set; }
         public int CurrencyId { get; set; }
         public string CurrencyCode { get; set; } = "EGP";
+        public bool IsBaseCurrency { get; set; }
         public decimal ExchangeRate { get; set; }
         public decimal OriginalAmountForeign { get; set; }
         public decimal OriginalAmountLocal { get; set; }
@@ -185,6 +187,7 @@ namespace ERP.Application.DTOs
         public int TargetAccountId { get; set; }
         public string? BankReferenceNumber { get; set; }
         public decimal AmountForeign { get; set; }
+        public decimal? ExchangeRate { get; set; }
         public string? Notes { get; set; }
     }
 
@@ -192,6 +195,7 @@ namespace ERP.Application.DTOs
     {
         public int ChequeId { get; set; }
         public decimal AmountForeign { get; set; }
+        public decimal? ExchangeRate { get; set; }
     }
 
     public class BatchCollectChequesDto
@@ -227,6 +231,7 @@ namespace ERP.Application.DTOs
         public int? FeeBankAccountId { get; set; }
         public string? AttachmentPath { get; set; }
         public bool ReopenChequeBalance { get; set; } = true;
+        public bool ReturnToCustomer { get; set; } = false;
         public string? Notes { get; set; }
     }
 
@@ -252,6 +257,7 @@ namespace ERP.Application.DTOs
         public DateTime? ChequeDate { get; set; }
         public DateTime DueDate { get; set; }
         public decimal AmountForeign { get; set; }
+        public decimal? ExchangeRate { get; set; }
         public string? Notes { get; set; }
         public string? AttachmentPath { get; set; }
     }

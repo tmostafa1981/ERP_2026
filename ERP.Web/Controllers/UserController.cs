@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using ERP.Application.Interfaces;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace ERP.Web.Controllers
 {
@@ -23,6 +25,7 @@ namespace ERP.Web.Controllers
         private readonly ErpDbContext _context;
         private readonly ICurrentUserContext _userContext;
         private readonly IAuditService _audit;
+        private readonly IStringLocalizer<ERP.Web.Resources.SharedResource> _localizer;
 
         // ─── Screen constants ─────────────────────────────────────────────────────
         private const string SC_Code   = "USR001";
@@ -34,13 +37,15 @@ namespace ERP.Web.Controllers
             RoleManager<ApplicationRole> roleManager,
             ErpDbContext context,
             ICurrentUserContext userContext,
-            IAuditService audit)
+            IAuditService audit,
+            IStringLocalizer<ERP.Web.Resources.SharedResource> localizer)
         {
             _userManager = userManager;
             _roleManager = roleManager;
             _context     = context;
             _userContext = userContext;
             _audit       = audit;
+            _localizer   = localizer;
         }
 
         // ─── GET: User List (Paginated, Searchable, Filterable) ───────────────────
@@ -441,6 +446,167 @@ namespace ERP.Web.Controllers
 
             TempData["ErrorMessage"] = string.Join(" | ", result.Errors.Select(e => e.Description));
             return RedirectToAction(nameof(Index));
+        }
+
+        // ─── GET: Live Roles Permissions Summary (AJAX for User Create/Edit Modal) ──
+        [HttpGet]
+        [HasPermission("Administration.Users.View")]
+        public async Task<IActionResult> GetRolesPermissionsSummary([FromQuery] List<string>? roleIds)
+        {
+            var distinctRoleIds = (roleIds ?? new List<string>())
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct()
+                .ToList();
+
+            if (!distinctRoleIds.Any())
+            {
+                return Json(new { totalGranted = 0, permissions = Array.Empty<object>() });
+            }
+
+            var rows = await BuildUserPermissionsRowsAsync(distinctRoleIds);
+            var granted = rows
+                .Where(r => r.IsGranted)
+                .Select(r => new
+                {
+                    r.PermissionId,
+                    r.Code,
+                    r.Module,
+                    r.ModuleDisplay,
+                    r.Screen,
+                    r.ScreenDisplay,
+                    r.Action,
+                    r.NameAr,
+                    r.NameEn,
+                    r.GrantedByRoles
+                })
+                .ToList();
+
+            return Json(new { totalGranted = granted.Count, permissions = granted });
+        }
+
+        // ─── GET: User Permissions Inquiry / Report (All Screens & Actions in One View) ──
+        [HttpGet]
+        [HasPermission("Administration.Users.View")]
+        public async Task<IActionResult> PermissionsReport(string? userId)
+        {
+            var allUsers = await _userManager.Users
+                .AsNoTracking()
+                .OrderBy(u => u.EmployeeCode)
+                .Select(u => new UserLookupItem
+                {
+                    Id = u.Id,
+                    EmployeeCode = u.EmployeeCode,
+                    UserName = u.UserName ?? string.Empty,
+                    DisplayName = !string.IsNullOrWhiteSpace(u.FullNameAr)
+                        ? $"{u.EmployeeCode} - {u.FullNameAr} ({u.UserName})"
+                        : $"{u.EmployeeCode} - {u.UserName}"
+                })
+                .ToListAsync();
+
+            var vm = new UserPermissionsReportViewModel
+            {
+                AllUsers = allUsers,
+                SelectedUserId = userId
+            };
+
+            if (string.IsNullOrWhiteSpace(userId) && allUsers.Any())
+            {
+                userId = allUsers.First().Id;
+                vm.SelectedUserId = userId;
+            }
+
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                var user = await _userManager.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+                if (user != null)
+                {
+                    vm.EmployeeCode = user.EmployeeCode;
+                    vm.UserName = user.UserName ?? string.Empty;
+                    vm.FullName = !string.IsNullOrWhiteSpace(user.FullNameAr) ? user.FullNameAr : (user.FullNameEn ?? user.UserName ?? string.Empty);
+                    vm.IsActive = user.IsActive;
+                    vm.HasAllBranches = user.HasAllBranches;
+
+                    var userRoles = await (from ur in _context.UserRoles.AsNoTracking()
+                                           join r in _context.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                           where ur.UserId == user.Id
+                                           select new { r.Id, Name = r.Name ?? string.Empty, r.NameAr })
+                                           .ToListAsync();
+
+                    vm.AssignedRoles = userRoles.Select(r => !string.IsNullOrWhiteSpace(r.NameAr) ? r.NameAr : r.Name).ToList();
+                    var roleIds = userRoles.Select(r => r.Id).ToList();
+                    vm.Permissions = await BuildUserPermissionsRowsAsync(roleIds);
+                }
+            }
+
+            return View(vm);
+        }
+
+        private async Task<List<UserPermissionRowViewModel>> BuildUserPermissionsRowsAsync(List<string> roleIds)
+        {
+            bool isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+
+            var allPermissions = await _context.Permissions
+                .AsNoTracking()
+                .OrderBy(p => p.SortOrder)
+                .ThenBy(p => p.Module)
+                .ThenBy(p => p.Screen)
+                .ThenBy(p => p.Id)
+                .ToListAsync();
+
+            var rolePermMap = new Dictionary<int, List<string>>();
+            if (roleIds.Any())
+            {
+                var grantedPairs = await (from rp in _context.RolePermissions.AsNoTracking()
+                                          join r in _context.Roles.AsNoTracking() on rp.RoleId equals r.Id
+                                          where roleIds.Contains(rp.RoleId) && rp.IsGranted
+                                          select new
+                                          {
+                                              rp.PermissionId,
+                                              RoleLabel = isRtl && !string.IsNullOrWhiteSpace(r.NameAr) ? r.NameAr : (r.Name ?? string.Empty)
+                                          })
+                                          .ToListAsync();
+
+                rolePermMap = grantedPairs
+                    .GroupBy(x => x.PermissionId)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.RoleLabel).Distinct().ToList());
+            }
+
+            // Compute screen title fallback per Screen within each Module
+            var screenTitleMap = allPermissions
+                .GroupBy(p => new { p.Module, p.Screen })
+                .ToDictionary(
+                    g => (g.Key.Module, g.Key.Screen),
+                    g =>
+                    {
+                        var desc = g.Select(x => x.Description).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d));
+                        if (isRtl && !string.IsNullOrWhiteSpace(desc))
+                            return desc!;
+                        var loc = _localizer[g.Key.Screen];
+                        return loc.ResourceNotFound ? g.Key.Screen : loc.Value;
+                    });
+
+            return allPermissions.Select(p =>
+            {
+                var modLoc = _localizer[p.Module];
+                var modDisplay = modLoc.ResourceNotFound ? p.Module : modLoc.Value;
+                var scrDisplay = screenTitleMap.TryGetValue((p.Module, p.Screen), out var sDisp) ? sDisp : p.Screen;
+                var grantedBy = rolePermMap.TryGetValue(p.Id, out var rList) ? rList : new List<string>();
+
+                return new UserPermissionRowViewModel
+                {
+                    PermissionId = p.Id,
+                    Code = p.Code,
+                    Module = p.Module,
+                    ModuleDisplay = modDisplay,
+                    Screen = p.Screen,
+                    ScreenDisplay = scrDisplay,
+                    Action = p.Action,
+                    NameAr = p.NameAr,
+                    NameEn = p.NameEn,
+                    IsGranted = grantedBy.Any(),
+                    GrantedByRoles = grantedBy
+                };
+            }).ToList();
         }
     }
 }

@@ -140,6 +140,7 @@ namespace ERP.Web.Controllers
         // ─── Transaction Type Configuration APIs ─────────────────────────────────
 
         [HttpGet]
+        [HasPermission("Inventory.DocumentAdjustments.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> GetConfig(int transactionTypeId)
         {
             var config = await _adjustmentService.GetTransactionTypeAdjustmentConfigAsync(transactionTypeId);
@@ -166,6 +167,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Inventory.DocumentAdjustments.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Sales.SalesInvoice.Add,Purchases.PurchaseInvoice.Add")]
         public async Task<IActionResult> GetAllowed(int transactionTypeId)
         {
             var items = await _adjustmentService.GetAllowedAdjustmentsByTransactionTypeAsync(transactionTypeId);

@@ -19,6 +19,7 @@ namespace ERP.Infrastructure.Services
         private readonly IJournalEntryValidationService _validationService;
         private readonly IAuditService _audit;
         private readonly ICurrentUserContext _currentUser;
+        private readonly ICodeSequenceService? _codeSequence;
 
         private static readonly SemaphoreSlim _depRunLock = new(1, 1);
 
@@ -31,13 +32,15 @@ namespace ERP.Infrastructure.Services
             IFiscalPeriodService fiscalPeriodService,
             IJournalEntryValidationService validationService,
             IAuditService audit,
-            ICurrentUserContext currentUser)
+            ICurrentUserContext currentUser,
+            ICodeSequenceService? codeSequence = null)
         {
             _context = context;
             _fiscalPeriodService = fiscalPeriodService;
             _validationService = validationService;
             _audit = audit;
             _currentUser = currentUser;
+            _codeSequence = codeSequence;
         }
 
         public decimal CalculatePeriodDepreciation(FixedAsset asset, DateTime runDate, DateTime periodStartDate, DateTime periodEndDate)
@@ -750,6 +753,11 @@ namespace ERP.Infrastructure.Services
 
         private async Task<string> GenerateNextRunNumberAsync(int? branchId, int fiscalYearId, string fyYear)
         {
+            if (_codeSequence != null)
+            {
+                return await _codeSequence.GetNextCodeAsync("AssetDepreciationRun", branchId);
+            }
+
             string prefix = branchId.HasValue ? $"DEP-{branchId.Value}-{fyYear}-" : $"DEP-ALL-{fyYear}-";
 
             var existingNumbers = await _context.AssetDepreciationRuns

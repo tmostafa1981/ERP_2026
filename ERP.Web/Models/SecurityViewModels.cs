@@ -149,6 +149,9 @@ namespace ERP.Web.Models
 
         public List<PermissionModuleGroupViewModel> Modules { get; set; } = new List<PermissionModuleGroupViewModel>();
         public List<int> SelectedPermissionIds { get; set; } = new List<int>();
+
+        public bool HasConfiguredTransactionTypes { get; set; }
+        public List<ERP.Application.DTOs.TransactionTypeDto> TransactionTypePermissions { get; set; } = new List<ERP.Application.DTOs.TransactionTypeDto>();
     }
 
     public class PermissionModuleGroupViewModel
@@ -173,5 +176,44 @@ namespace ERP.Web.Models
         public string NameAr { get; set; } = string.Empty;
         public string NameEn { get; set; } = string.Empty;
         public bool IsGranted { get; set; }
+    }
+
+    // ─── User Permissions Inquiry / Report ViewModels ────────────────────────
+    public class UserPermissionsReportViewModel
+    {
+        public string? SelectedUserId { get; set; }
+        public string EmployeeCode { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+        public bool HasAllBranches { get; set; }
+        public List<string> AssignedRoles { get; set; } = new List<string>();
+        public List<UserLookupItem> AllUsers { get; set; } = new List<UserLookupItem>();
+        public List<UserPermissionRowViewModel> Permissions { get; set; } = new List<UserPermissionRowViewModel>();
+        public int TotalPermissionsCount => Permissions.Count;
+        public int GrantedPermissionsCount => Permissions.Count(p => p.IsGranted);
+    }
+
+    public class UserLookupItem
+    {
+        public string Id { get; set; } = string.Empty;
+        public string EmployeeCode { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    public class UserPermissionRowViewModel
+    {
+        public int PermissionId { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Module { get; set; } = string.Empty;
+        public string ModuleDisplay { get; set; } = string.Empty;
+        public string Screen { get; set; } = string.Empty;
+        public string ScreenDisplay { get; set; } = string.Empty;
+        public string Action { get; set; } = string.Empty;
+        public string NameAr { get; set; } = string.Empty;
+        public string NameEn { get; set; } = string.Empty;
+        public bool IsGranted { get; set; }
+        public List<string> GrantedByRoles { get; set; } = new List<string>();
     }
 }

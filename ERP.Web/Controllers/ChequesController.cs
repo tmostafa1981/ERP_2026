@@ -46,6 +46,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Cash.Cheque.View")]
         public async Task<IActionResult> LoadTableData()
         {
@@ -272,11 +273,15 @@ namespace ERP.Web.Controllers
             if (dto == null)
                 return Json(new { success = false, message = "بيانات التحصيل غير صالحة." });
 
-            var cheque = await _chequeService.GetChequeDetailsAsync(dto.ChequeId);
-            if (cheque == null)
+            var chequeInfo = await _context.Cheques
+                .AsNoTracking()
+                .Where(c => c.Id == dto.ChequeId)
+                .Select(c => new { c.BranchId, c.RemainingAmountForeign })
+                .FirstOrDefaultAsync();
+            if (chequeInfo == null || (_currentUser.BranchId > 0 && chequeInfo.BranchId != _currentUser.BranchId))
                 return Json(new { success = false, message = "الشيك غير موجود أو غير مصرح لك بالوصول إليه." });
 
-            bool isPartial = dto.AmountForeign < cheque.RemainingAmountForeign;
+            bool isPartial = dto.AmountForeign < chequeInfo.RemainingAmountForeign;
             if (isPartial && !_currentUser.HasPermission("Cash.Cheque.PartialCollect"))
                 return Json(new { success = false, message = "غير مصرح لك بتحصيل جزء من قيمة الشيك (التحصيل الجزئي)." });
 
@@ -304,6 +309,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         [HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect")]
         public async Task<IActionResult> LoadCollectibleCheques([FromBody] ChequeListFilterDto? filter)
         {
@@ -420,6 +426,33 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> Cancel(int id, string reason)
         {
             var result = await _chequeService.CancelChequeAsync(id, reason);
+            return Json(new { success = result.Success, message = result.Message });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Cash.Cheque.Cancel")]
+        public async Task<IActionResult> CancelReceipt(int id, string reason)
+        {
+            var result = await _chequeService.CancelIncomingReceiptAsync(id, reason);
+            return Json(new { success = result.Success, message = result.Message, journalEntryHeaderId = result.JournalEntryHeaderId });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Cash.Cheque.Cancel")]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var result = await _chequeService.DeleteChequeAsync(id);
+            return Json(new { success = result.Success, message = result.Message });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("Cash.Cheque.Cancel")]
+        public async Task<IActionResult> DeleteReceipt(int id)
+        {
+            var result = await _chequeService.DeleteIncomingReceiptAsync(id);
             return Json(new { success = result.Success, message = result.Message });
         }
 

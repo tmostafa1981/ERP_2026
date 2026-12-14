@@ -2,6 +2,8 @@
 @using ERP.Domain.Enums
 @{
     ViewData["Title"] = $"{Model.TransactionTypeName} - {Model.DocumentNumber}";
+    bool canViewPrice = ViewBag.CanViewPrice as bool? ?? true;
+    bool canViewCost = ViewBag.CanViewCost as bool? ?? true;
 }
 
 <div class="container-fluid py-3">
@@ -287,14 +289,17 @@
                         <th class="text-end">الكمية</th>
                         <th class="text-end">محول</th>
                         <th class="text-end">متبقي</th>
-                        <th class="text-end">سعر الوحدة</th>
-                        <th class="text-end">الخصم</th>
-                        @if (Model.TaxAmount > 0 || Model.Lines.Any(l => l.TaxRate > 0 || l.TaxAmount > 0))
+                        @if (canViewPrice)
                         {
-                            <th class="text-end">ض.ق.م (%)</th>
-                            <th class="text-end">قيمة الضريبة</th>
+                            <th class="text-end">سعر الوحدة</th>
+                            <th class="text-end">الخصم</th>
+                            @if (Model.TaxAmount > 0 || Model.Lines.Any(l => l.TaxRate > 0 || l.TaxAmount > 0))
+                            {
+                                <th class="text-end">ض.ق.م (%)</th>
+                                <th class="text-end">قيمة الضريبة</th>
+                            }
+                            <th class="text-end">الإجمالي الصافي</th>
                         }
-                        <th class="text-end">الإجمالي الصافي</th>
                         <th>المستودع</th>
                         <th>مركز التكلفة</th>
                     </tr>
@@ -350,14 +355,17 @@
                             <td class="text-end font-monospace fw-bold">@SystemFormat.FormatAmount(line.Quantity)</td>
                             <td class="text-end font-monospace text-muted">@SystemFormat.FormatAmount(line.ConvertedQuantity)</td>
                             <td class="text-end font-monospace text-primary fw-bold">@SystemFormat.FormatAmount(line.RemainingQuantity)</td>
-                            <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.UnitPrice)</td>
-                            <td class="text-end font-monospace text-danger">@SystemFormat.FormatAmount(line.DiscountAmount)</td>
-                            @if (Model.TaxAmount > 0 || Model.Lines.Any(l => l.TaxRate > 0 || l.TaxAmount > 0))
+                            @if (canViewPrice)
                             {
-                                <td class="text-end font-monospace">@line.TaxRate.ToString("N0")%</td>
-                                <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.TaxAmount)</td>
+                                <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.UnitPrice)</td>
+                                <td class="text-end font-monospace text-danger">@SystemFormat.FormatAmount(line.DiscountAmount)</td>
+                                @if (Model.TaxAmount > 0 || Model.Lines.Any(l => l.TaxRate > 0 || l.TaxAmount > 0))
+                                {
+                                    <td class="text-end font-monospace">@line.TaxRate.ToString("N0")%</td>
+                                    <td class="text-end font-monospace">@SystemFormat.FormatAmount(line.TaxAmount)</td>
+                                }
+                                <td class="text-end font-monospace fw-bold text-success">@SystemFormat.FormatAmount(line.LineTotal)</td>
                             }
-                            <td class="text-end font-monospace fw-bold text-success">@SystemFormat.FormatAmount(line.LineTotal)</td>
                             <td>@(string.IsNullOrWhiteSpace(line.WarehouseName) ? "—" : line.WarehouseName)</td>
                             <td>@(string.IsNullOrWhiteSpace(line.CostCenterName) ? "—" : line.CostCenterName)</td>
                         </tr>
@@ -368,7 +376,7 @@
     </div>
 
     <!-- Additional Charges & Discounts Details (If any) -->
-    @if (Model.Adjustments != null && Model.Adjustments.Any())
+    @if (canViewPrice && Model.Adjustments != null && Model.Adjustments.Any())
     {
         <div class="card shadow-sm border-0 mb-3">
             <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
@@ -446,6 +454,8 @@
     }
 
     <!-- Financial Totals Summary -->
+    @if (canViewPrice)
+    {
     <div class="row justify-content-end mb-4">
         <div class="col-md-5">
             <div class="card shadow-sm border-0">
@@ -478,9 +488,16 @@
             </div>
         </div>
     </div>
+    }
+    else
+    {
+        <div class="alert alert-light border text-muted small mb-4">
+            <i class="fa-solid fa-eye-slash me-1"></i> الأسعار والخصومات والإجماليات المالية مخفية وفق صلاحيات الدور.
+        </div>
+    }
 
     <!-- Journal Entry Details Card (If Posted and Generated) -->
-    @if (Model.JournalEntryHeaderId.HasValue && Model.JournalEntryLines.Any())
+    @if (canViewPrice && Model.JournalEntryHeaderId.HasValue && Model.JournalEntryLines.Any())
     {
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-dark text-white py-2 d-flex justify-content-between align-items-center">
