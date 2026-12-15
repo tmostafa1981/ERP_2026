@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using ERP.Application.DTOs;
@@ -13,6 +14,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace ERP.Web.Controllers
 {
@@ -25,6 +27,7 @@ namespace ERP.Web.Controllers
         private readonly ICurrentUserContext _userContext;
         private readonly IAuditService _audit;
         private readonly ITransactionTypeService _ttService;
+        private readonly IStringLocalizer<ERP.Web.Resources.SharedResource> _localizer;
 
         // ─── Screen constants ─────────────────────────────────────────────────────
         private const string SC_Code   = "ROL001";
@@ -37,7 +40,8 @@ namespace ERP.Web.Controllers
             ErpDbContext context,
             ICurrentUserContext userContext,
             IAuditService audit,
-            ITransactionTypeService ttService)
+            ITransactionTypeService ttService,
+            IStringLocalizer<ERP.Web.Resources.SharedResource> localizer)
         {
             _roleManager = roleManager;
             _userManager = userManager;
@@ -45,6 +49,7 @@ namespace ERP.Web.Controllers
             _userContext = userContext;
             _audit       = audit;
             _ttService   = ttService;
+            _localizer   = localizer;
         }
 
         // ─── GET: Role List ───────────────────────────────────────────────────────
@@ -366,6 +371,437 @@ namespace ERP.Web.Controllers
 
             TempData["SuccessMessage"] = $"Permissions updated for role '{role.Name}' successfully.";
             return RedirectToAction(nameof(Permissions), new { roleId });
+        }
+
+        // ─── Localization Helpers for Read-Only Screens Explorer ────────────────
+        private string LocalizeModule(string mod, bool isRtl)
+        {
+            var loc = _localizer[mod];
+            if (!loc.ResourceNotFound) return loc.Value;
+            return mod switch
+            {
+                "FixedAssets" => isRtl ? "الأصول الثابتة" : "Fixed Assets",
+                _ => mod
+            };
+        }
+
+        private string LocalizeScreen(string scr, string? desc, bool isRtl)
+        {
+            if (isRtl && !string.IsNullOrWhiteSpace(desc))
+                return desc!;
+            var loc = _localizer[scr];
+            if (!loc.ResourceNotFound) return loc.Value;
+            return scr switch
+            {
+                "StockTransfer" => isRtl ? "التحويلات المخزنية" : "Stock Transfer",
+                "PaymentMethodPermissions" => isRtl ? "صلاحيات وسائل الدفع" : "Payment Method Permissions",
+                "SystemFeedback" => isRtl ? "ملاحظات واقتراحات النظام" : "System Feedback",
+                "UserBranch" => isRtl ? "ربط المستخدمين بالفروع" : "User Branches",
+                "UserCompany" => isRtl ? "ربط المستخدمين بالشركات" : "User Companies",
+                "Documents" => isRtl ? "المستندات المخزنية" : "Inventory Documents",
+                _ => scr
+            };
+        }
+
+        private string LocalizeAction(string action, bool isRtl)
+        {
+            if (!isRtl) return action;
+            return action switch
+            {
+                "View" => "عرض",
+                "Add" => "إضافة",
+                "Create" => "إنشاء",
+                "Edit" => "تعديل",
+                "Delete" => "حذف",
+                "Print" => "طباعة",
+                "Approve" => "اعتماد",
+                "Cancel" => "إلغاء",
+                "Post" => "ترحيل",
+                "Unpost" => "فك ترحيل",
+                "Export" => "تصدير",
+                "ViewPrice" => "عرض السعر",
+                "Receive" => "استلام",
+                "Deposit" => "إيداع",
+                "Collect" => "تحصيل",
+                "PartialCollect" => "تحصيل جزئي",
+                "Return" => "مرتجع",
+                "Clear" => "صرف",
+                "Issue" => "إصدار",
+                "Reverse" => "عكس",
+                "Manage" => "إدارة",
+                "AddExpense" => "إضافة مصروف",
+                "EditExpense" => "تعديل مصروف",
+                "Reallocate" => "إعادة توزيع",
+                _ => action
+            };
+        }
+
+        private static string GetRoleDisplayName(ApplicationRole r, bool isRtl) =>
+            isRtl
+                ? (!string.IsNullOrWhiteSpace(r.NameAr) ? r.NameAr! : (r.Name ?? string.Empty))
+                : (!string.IsNullOrWhiteSpace(r.NameEn) ? r.NameEn! : (r.Name ?? string.Empty));
+
+        // ─── GET: Role Screens Report (Read-Only Inquiry) ───────────────────────
+        [HttpGet]
+        [HasPermission("Administration.Roles.View")]
+        public async Task<IActionResult> ScreensReport(string? roleId = null, string? userId = null, string? module = null, bool includeInactive = false)
+        {
+            bool isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+
+            var allRolesRaw = await _roleManager.Roles
+                .AsNoTracking()
+                .OrderBy(r => r.Name)
+                .ToListAsync();
+
+            var allUsersRaw = await _context.Users
+                .AsNoTracking()
+                .OrderBy(u => u.FullName)
+                .ThenBy(u => u.UserName)
+                .Select(u => new UserSummaryItemViewModel
+                {
+                    Id = u.Id,
+                    UserName = u.UserName ?? string.Empty,
+                    FullName = !string.IsNullOrWhiteSpace(u.FullName) ? u.FullName : (u.UserName ?? string.Empty),
+                    IsActive = u.IsActive
+                })
+                .ToListAsync();
+
+            var activeUserIdSet = allUsersRaw
+                .Where(u => includeInactive || u.IsActive)
+                .Select(u => u.Id)
+                .ToHashSet();
+
+            var userRolesRaw = await _context.UserRoles
+                .AsNoTracking()
+                .ToListAsync();
+
+            var userIdsByRole = userRolesRaw
+                .Where(ur => activeUserIdSet.Contains(ur.UserId))
+                .GroupBy(ur => ur.RoleId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.UserId).Distinct().ToList());
+
+            var userRoleIds = string.IsNullOrWhiteSpace(userId)
+                ? null
+                : userRolesRaw.Where(ur => ur.UserId == userId).Select(ur => ur.RoleId).ToHashSet();
+
+            var activeRoles = allRolesRaw
+                .Where(r => includeInactive || r.IsActive)
+                .ToList();
+
+            var filteredRoles = activeRoles
+                .Where(r => (string.IsNullOrWhiteSpace(roleId) || r.Id == roleId)
+                         && (userRoleIds == null || userRoleIds.Contains(r.Id)))
+                .ToList();
+
+            var allPermissions = await _context.Permissions
+                .AsNoTracking()
+                .OrderBy(p => p.SortOrder)
+                .ThenBy(p => p.Module)
+                .ThenBy(p => p.Screen)
+                .ThenBy(p => p.Id)
+                .ToListAsync();
+
+            var activeRoleIds = activeRoles.Select(r => r.Id).ToHashSet();
+
+            var grantedPermsAll = await _context.RolePermissions
+                .AsNoTracking()
+                .Where(rp => rp.IsGranted && activeRoleIds.Contains(rp.RoleId))
+                .Select(rp => new { rp.RoleId, rp.PermissionId })
+                .ToListAsync();
+
+            var permById = allPermissions.ToDictionary(p => p.Id, p => p);
+
+            // Role-centric summary rows (counts only for fast initial load with 300+ users)
+            var permsByRole = grantedPermsAll
+                .Where(rp => permById.ContainsKey(rp.PermissionId))
+                .GroupBy(rp => rp.RoleId)
+                .ToDictionary(g => g.Key, g => g.Select(x => permById[x.PermissionId]).ToList());
+
+            var roleItems = filteredRoles.Select(r =>
+            {
+                var rolePerms = permsByRole.TryGetValue(r.Id, out var list) ? list : new List<ERP.Domain.Entities.Permission>();
+                if (!string.IsNullOrWhiteSpace(module))
+                    rolePerms = rolePerms.Where(p => p.Module == module).ToList();
+
+                int scrCount = rolePerms.Select(p => (p.Module, p.Screen)).Distinct().Count();
+                int uCount = userIdsByRole.TryGetValue(r.Id, out var uIds) ? uIds.Count : 0;
+
+                return new RoleScreensItemViewModel
+                {
+                    RoleId = r.Id,
+                    RoleName = r.Name ?? string.Empty,
+                    RoleDisplayName = GetRoleDisplayName(r, isRtl),
+                    IsActive = r.IsActive,
+                    UserCount = uCount,
+                    ScreensCount = scrCount
+                };
+            })
+            .OrderBy(r => r.RoleDisplayName)
+            .ToList();
+
+            // Screen-centric summary rows (counts only — details loaded on-demand in drawer)
+            var grantedByPermId = grantedPermsAll
+                .GroupBy(x => x.PermissionId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.RoleId).Distinct().ToList());
+
+            var screenRows = allPermissions
+                .Where(p => string.IsNullOrWhiteSpace(module) || p.Module == module)
+                .GroupBy(p => new { p.Module, p.Screen })
+                .Select(sg =>
+                {
+                    var desc = sg.Select(x => x.Description).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d));
+                    var modDisp = LocalizeModule(sg.Key.Module, isRtl);
+                    var scrDisp = LocalizeScreen(sg.Key.Screen, desc, isRtl);
+
+                    var matchedRoleIds = new HashSet<string>();
+                    foreach (var perm in sg)
+                    {
+                        if (!grantedByPermId.TryGetValue(perm.Id, out var rIds)) continue;
+                        foreach (var rid in rIds)
+                        {
+                            if (!string.IsNullOrWhiteSpace(roleId) && rid != roleId) continue;
+                            if (userRoleIds != null && !userRoleIds.Contains(rid)) continue;
+                            matchedRoleIds.Add(rid);
+                        }
+                    }
+
+                    var distinctUserIds = new HashSet<string>();
+                    foreach (var rid in matchedRoleIds)
+                    {
+                        if (!userIdsByRole.TryGetValue(rid, out var uIds)) continue;
+                        foreach (var uid in uIds)
+                        {
+                            if (!string.IsNullOrWhiteSpace(userId) && uid != userId) continue;
+                            distinctUserIds.Add(uid);
+                        }
+                    }
+
+                    return new ScreenAccessRowViewModel
+                    {
+                        Module = sg.Key.Module,
+                        ModuleDisplay = modDisp,
+                        Screen = sg.Key.Screen,
+                        ScreenDisplay = scrDisp,
+                        GrantedRolesCount = matchedRoleIds.Count,
+                        UsersCount = distinctUserIds.Count
+                    };
+                })
+                .Where(sr => (string.IsNullOrWhiteSpace(roleId) && string.IsNullOrWhiteSpace(userId)) || sr.GrantedRolesCount > 0)
+                .OrderBy(sr => sr.ModuleDisplay)
+                .ThenBy(sr => sr.ScreenDisplay)
+                .ToList();
+
+            var allModules = allPermissions
+                .Select(p => p.Module)
+                .Distinct()
+                .Select(m => new ModuleLookupItem { Module = m, DisplayName = LocalizeModule(m, isRtl) })
+                .OrderBy(m => m.DisplayName)
+                .ToList();
+
+            var vm = new RoleScreensReportViewModel
+            {
+                SelectedRoleId = roleId,
+                SelectedUserId = userId,
+                SelectedModule = module,
+                IncludeInactive = includeInactive,
+                AllRoles = allRolesRaw.Select(r => new RoleLookupItem
+                {
+                    Id = r.Id,
+                    Name = r.Name ?? string.Empty,
+                    DisplayName = GetRoleDisplayName(r, isRtl),
+                    IsActive = r.IsActive
+                }).OrderBy(r => r.DisplayName).ToList(),
+                AllUsers = allUsersRaw.Where(u => includeInactive || u.IsActive).ToList(),
+                AllModules = allModules,
+                Roles = roleItems,
+                Screens = screenRows
+            };
+
+            return View(vm);
+        }
+
+        // ─── GET: On-Demand Screen Details (Read-Only JSON for Drawer) ──────────
+        [HttpGet]
+        [HasPermission("Administration.Roles.View")]
+        public async Task<IActionResult> ScreenDetails(string module, string screen, string? roleId = null, string? userId = null, bool includeInactive = false)
+        {
+            if (string.IsNullOrWhiteSpace(module) || string.IsNullOrWhiteSpace(screen))
+                return BadRequest();
+
+            bool isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+
+            var perms = await _context.Permissions
+                .AsNoTracking()
+                .Where(p => p.Module == module && p.Screen == screen)
+                .OrderBy(p => p.SortOrder)
+                .ThenBy(p => p.Id)
+                .ToListAsync();
+
+            var permIds = perms.Select(p => p.Id).ToList();
+            var desc = perms.Select(p => p.Description).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d));
+
+            var rolesQuery = _roleManager.Roles.AsNoTracking();
+            if (!includeInactive) rolesQuery = rolesQuery.Where(r => r.IsActive);
+            if (!string.IsNullOrWhiteSpace(roleId)) rolesQuery = rolesQuery.Where(r => r.Id == roleId);
+
+            var rolesList = await rolesQuery.ToListAsync();
+            var roleMap = rolesList.ToDictionary(r => r.Id, r => r);
+            var candidateRoleIds = roleMap.Keys.ToList();
+
+            var granted = await _context.RolePermissions
+                .AsNoTracking()
+                .Where(rp => rp.IsGranted && permIds.Contains(rp.PermissionId) && candidateRoleIds.Contains(rp.RoleId))
+                .Select(rp => new { rp.RoleId, rp.PermissionId })
+                .ToListAsync();
+
+            var permActionMap = perms.ToDictionary(p => p.Id, p => LocalizeAction(p.Action, isRtl));
+
+            var grantedRoleIds = granted.Select(g => g.RoleId).Distinct().ToList();
+
+            var userRoles = await _context.UserRoles
+                .AsNoTracking()
+                .Where(ur => grantedRoleIds.Contains(ur.RoleId))
+                .ToListAsync();
+
+            var userIds = userRoles.Select(ur => ur.UserId).Distinct().ToList();
+            if (!string.IsNullOrWhiteSpace(userId))
+                userIds = userIds.Where(id => id == userId).ToList();
+
+            var usersRaw = await _context.Users
+                .AsNoTracking()
+                .Where(u => userIds.Contains(u.Id) && (includeInactive || u.IsActive))
+                .OrderBy(u => u.FullName)
+                .ThenBy(u => u.UserName)
+                .Select(u => new
+                {
+                    u.Id,
+                    UserName = u.UserName ?? string.Empty,
+                    FullName = !string.IsNullOrWhiteSpace(u.FullName) ? u.FullName : (u.UserName ?? string.Empty),
+                    u.IsActive
+                })
+                .ToListAsync();
+
+            var validUserIdSet = usersRaw.Select(u => u.Id).ToHashSet();
+
+            var rolesResult = granted
+                .GroupBy(g => g.RoleId)
+                .Where(g => roleMap.ContainsKey(g.Key))
+                .Select(g =>
+                {
+                    var r = roleMap[g.Key];
+                    int rUserCount = userRoles.Count(ur => ur.RoleId == r.Id && validUserIdSet.Contains(ur.UserId));
+                    return new
+                    {
+                        roleId = r.Id,
+                        roleName = r.Name ?? string.Empty,
+                        roleDisplayName = GetRoleDisplayName(r, isRtl),
+                        isActive = r.IsActive,
+                        userCount = rUserCount,
+                        actions = g.Select(x => permActionMap[x.PermissionId]).Distinct().ToList()
+                    };
+                })
+                .OrderBy(x => x.roleDisplayName)
+                .ToList();
+
+            var roleDispById = rolesResult.ToDictionary(r => r.roleId, r => r.roleDisplayName);
+
+            var usersResult = usersRaw.Select(u => new
+            {
+                id = u.Id,
+                userName = u.UserName,
+                fullName = u.FullName,
+                isActive = u.IsActive,
+                roles = userRoles
+                    .Where(ur => ur.UserId == u.Id && roleDispById.ContainsKey(ur.RoleId))
+                    .Select(ur => roleDispById[ur.RoleId])
+                    .Distinct()
+                    .OrderBy(n => n)
+                    .ToList()
+            }).ToList();
+
+            return Json(new
+            {
+                module,
+                moduleDisplay = LocalizeModule(module, isRtl),
+                screen,
+                screenDisplay = LocalizeScreen(screen, desc, isRtl),
+                roles = rolesResult,
+                users = usersResult
+            });
+        }
+
+        // ─── GET: On-Demand Role Details (Read-Only JSON for Drawer) ────────────
+        [HttpGet]
+        [HasPermission("Administration.Roles.View")]
+        public async Task<IActionResult> RoleDetails(string roleId, string? module = null, bool includeInactive = false)
+        {
+            if (string.IsNullOrWhiteSpace(roleId))
+                return BadRequest();
+
+            bool isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+
+            var role = await _roleManager.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roleId);
+            if (role == null) return NotFound();
+
+            var permsQuery = _context.RolePermissions
+                .AsNoTracking()
+                .Where(rp => rp.RoleId == roleId && rp.IsGranted && rp.Permission != null)
+                .Select(rp => rp.Permission!);
+
+            if (!string.IsNullOrWhiteSpace(module))
+                permsQuery = permsQuery.Where(p => p.Module == module);
+
+            var perms = await permsQuery
+                .OrderBy(p => p.Module)
+                .ThenBy(p => p.Screen)
+                .ThenBy(p => p.SortOrder)
+                .ThenBy(p => p.Id)
+                .ToListAsync();
+
+            var screensResult = perms
+                .GroupBy(p => new { p.Module, p.Screen })
+                .Select(sg => new
+                {
+                    module = sg.Key.Module,
+                    moduleDisplay = LocalizeModule(sg.Key.Module, isRtl),
+                    screen = sg.Key.Screen,
+                    screenDisplay = LocalizeScreen(sg.Key.Screen, sg.Select(x => x.Description).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)), isRtl),
+                    actions = sg.Select(a => LocalizeAction(a.Action, isRtl)).Distinct().ToList()
+                })
+                .OrderBy(s => s.moduleDisplay)
+                .ThenBy(s => s.screenDisplay)
+                .ToList();
+
+            var userIds = await _context.UserRoles
+                .AsNoTracking()
+                .Where(ur => ur.RoleId == roleId)
+                .Select(ur => ur.UserId)
+                .Distinct()
+                .ToListAsync();
+
+            var usersResult = await _context.Users
+                .AsNoTracking()
+                .Where(u => userIds.Contains(u.Id) && (includeInactive || u.IsActive))
+                .OrderBy(u => u.FullName)
+                .ThenBy(u => u.UserName)
+                .Select(u => new
+                {
+                    id = u.Id,
+                    userName = u.UserName ?? string.Empty,
+                    fullName = !string.IsNullOrWhiteSpace(u.FullName) ? u.FullName : (u.UserName ?? string.Empty),
+                    isActive = u.IsActive
+                })
+                .ToListAsync();
+
+            return Json(new
+            {
+                roleId = role.Id,
+                roleName = role.Name ?? string.Empty,
+                roleDisplayName = GetRoleDisplayName(role, isRtl),
+                isActive = role.IsActive,
+                screens = screensResult,
+                users = usersResult
+            });
         }
     }
 }

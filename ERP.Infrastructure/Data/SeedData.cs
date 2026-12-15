@@ -1130,9 +1130,9 @@ namespace ERP.Infrastructure.Data
                 ("Inventory.StockDiscrepancy.Print", "Inventory", "StockDiscrepancy", "Print", "طباعة تقرير فروقات الرصيد المحسوب", "Print Stock Discrepancy Report", "فروقات الرصيد المحسوب", 259),
                 ("Inventory.StockDiscrepancy.Export", "Inventory", "StockDiscrepancy", "Export", "تصدير تقرير فروقات الرصيد المحسوب", "Export Stock Discrepancy Report", "فروقات الرصيد المحسوب", 260),
 
-                ("Inventory.SerialNumbers.View", "Inventory", "SerialNumbers", "View", "عرض شاشة استعلام وتتبع الأرقام المسلسلة", "View Serial Numbers Inquiry", "استعلام وتتبع الأرقام المسلسلة", 261),
-                ("Inventory.SerialNumbers.Print", "Inventory", "SerialNumbers", "Print", "طباعة استعلام الأرقام المسلسلة", "Print Serial Numbers Inquiry", "استعلام وتتبع الأرقام المسلسلة", 262),
-                ("Inventory.SerialNumbers.Export", "Inventory", "SerialNumbers", "Export", "تصدير استعلام الأرقام المسلسلة", "Export Serial Numbers Inquiry", "استعلام وتتبع الأرقام المسلسلة", 263),
+                ("Inventory.SerialNumbers.View", "MasterData", "SerialNumbers", "View", "عرض شاشة استعلام وتتبع الأرقام المسلسلة", "View Serial Numbers Inquiry", "استعلام وتتبع السيريال", 261),
+                ("Inventory.SerialNumbers.Print", "MasterData", "SerialNumbers", "Print", "طباعة استعلام الأرقام المسلسلة", "Print Serial Numbers Inquiry", "استعلام وتتبع السيريال", 262),
+                ("Inventory.SerialNumbers.Export", "MasterData", "SerialNumbers", "Export", "تصدير استعلام الأرقام المسلسلة", "Export Serial Numbers Inquiry", "استعلام وتتبع السيريال", 263),
 
                 ("Inventory.DocumentAdjustments.View", "Inventory", "DocumentAdjustments", "View", "عرض تسويات الفواتير والمستندات", "View Document Adjustments", "تسويات المستندات والفواتير", 264),
                 ("Inventory.DocumentAdjustments.Add", "Inventory", "DocumentAdjustments", "Add", "إنشاء تسوية مستند/فاتورة", "Create Document Adjustment", "تسويات المستندات والفواتير", 265),

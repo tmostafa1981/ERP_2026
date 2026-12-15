@@ -1,0 +1,779 @@
+@using System.Globalization
+@model ERP.Web.Models.RoleScreensReportViewModel
+@{
+    bool isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    ViewData["Title"] = isRtl ? "دليل الشاشات والصلاحيات (استعلام فقط)" : "Screens & Access Directory (Read-Only)";
+}
+
+<style>
+    .explorer-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        border-radius: 0.75rem;
+    }
+    .kpi-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.65rem;
+        padding: 0.85rem 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        transition: box-shadow 0.15s ease;
+    }
+    .kpi-card:hover {
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+    .kpi-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+    }
+    .explorer-table thead th {
+        background-color: #f8fafc;
+        color: #475569;
+        font-weight: 600;
+        font-size: 0.82rem;
+        border-bottom: 2px solid #e2e8f0;
+        white-space: nowrap;
+        padding: 0.65rem 0.75rem;
+    }
+    .explorer-table tbody tr {
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .explorer-table tbody tr:hover {
+        background-color: #f1f5f9 !important;
+    }
+    .explorer-table tbody td {
+        padding: 0.6rem 0.75rem;
+        vertical-align: middle;
+    }
+    .mod-pill {
+        display: inline-block;
+        padding: 0.22rem 0.6rem;
+        border-radius: 0.4rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        background-color: #f1f5f9;
+        color: #334155;
+        border: 1px solid #e2e8f0;
+    }
+    .count-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .count-pill.roles-has {
+        background-color: #eff6ff;
+        color: #1d4ed8;
+        border: 1px solid #bfdbfe;
+    }
+    .count-pill.users-has {
+        background-color: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+    }
+    .count-pill.zero {
+        background-color: #f8fafc;
+        color: #94a3b8;
+        border: 1px solid #e2e8f0;
+        font-weight: 500;
+    }
+    .action-tag {
+        display: inline-block;
+        font-size: 0.74rem;
+        padding: 0.15rem 0.45rem;
+        border-radius: 0.25rem;
+        background-color: #f1f5f9;
+        color: #1e293b;
+        border: 1px solid #cbd5e1;
+        margin: 0.1rem;
+    }
+    .offcanvas-explorer {
+        width: 720px !important;
+        max-width: 95vw;
+    }
+    .drawer-scroll {
+        max-height: calc(100vh - 255px);
+        overflow-y: auto;
+    }
+    @@media print {
+        .no-print { display: none !important; }
+        .explorer-header { background: #fff !important; color: #000 !important; border: 1px solid #ccc; }
+    }
+</style>
+
+<div class="container-fluid py-3">
+    <!-- Executive Read-Only Header -->
+    <div class="explorer-header text-white p-3 mb-3 shadow-sm">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <h5 class="mb-0 fw-bold">
+                        <i class="bi bi-diagram-3 me-2 text-info"></i>
+                        @(isRtl ? "دليل الشاشات والأدوار والمستخدمين" : "Screens, Roles & Users Directory")
+                    </h5>
+                    <span class="badge bg-info text-dark fw-semibold">
+                        <i class="bi bi-eye me-1"></i> @(isRtl ? "استعلام فقط" : "Read-Only")
+                    </span>
+                </div>
+                <div class="small text-white-50">
+                    @(isRtl
+                        ? "اضغط على أي شاشة أو دور لعرض التفاصيل الكاملة للأدوار والمستخدمين والبحث بداخلهم"
+                        : "Click any screen or role row to inspect granted roles, actions, and assigned users")
+                </div>
+            </div>
+            <div class="d-flex gap-2 no-print">
+                <button type="button" class="btn btn-outline-light btn-sm" onclick="window.print()">
+                    <i class="bi bi-printer me-1"></i> @(isRtl ? "طباعة" : "Print")
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card">
+                <div>
+                    <div class="text-muted small">@(isRtl ? "الشاشات المعروضة" : "Screens")</div>
+                    <div class="fs-4 fw-bold text-dark" id="kpiScreens">@Model.Screens.Count</div>
+                </div>
+                <div class="kpi-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="bi bi-window-stack"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card">
+                <div>
+                    <div class="text-muted small">@(isRtl ? "الموديولات" : "Modules")</div>
+                    <div class="fs-4 fw-bold text-dark">@Model.AllModules.Count</div>
+                </div>
+                <div class="kpi-icon bg-info bg-opacity-10 text-info">
+                    <i class="bi bi-grid-1x2"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card">
+                <div>
+                    <div class="text-muted small">@(isRtl ? "الأدوار" : "Roles")</div>
+                    <div class="fs-4 fw-bold text-dark" id="kpiRoles">@Model.Roles.Count</div>
+                </div>
+                <div class="kpi-icon bg-warning bg-opacity-10 text-warning">
+                    <i class="bi bi-shield-lock"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card">
+                <div>
+                    <div class="text-muted small">@(isRtl ? "المستخدمون" : "Users")</div>
+                    <div class="fs-4 fw-bold text-dark">@Model.AllUsers.Count</div>
+                </div>
+                <div class="kpi-icon bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-people"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Smart Filter Bar -->
+    <div class="card border-0 shadow-sm mb-3 no-print">
+        <div class="card-body py-2 px-3">
+            <form method="get" asp-action="ScreensReport" id="filterForm" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-muted mb-1">
+                        @(isRtl ? "بحث سريع (اسم الشاشة / الموديول / الدور)" : "Quick Search")
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" id="instantSearchInput" class="form-control"
+                               placeholder="@(isRtl ? "مثلاً: فواتير المبيعات، المخازن..." : "Search screens, modules, roles...")" />
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold text-muted mb-1">@(isRtl ? "الموديول" : "Module")</label>
+                    <select name="module" id="ddlModule" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">@(isRtl ? "جميع الموديولات" : "All Modules")</option>
+                        @foreach (var m in Model.AllModules)
+                        {
+                            <option value="@m.Module" selected="@(Model.SelectedModule == m.Module)">@m.DisplayName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold text-muted mb-1">@(isRtl ? "تصفية بدور" : "Filter by Role")</label>
+                    <select name="roleId" id="ddlRole" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">@(isRtl ? "جميع الأدوار" : "All Roles")</option>
+                        @foreach (var r in Model.AllRoles)
+                        {
+                            <option value="@r.Id" selected="@(Model.SelectedRoleId == r.Id)">
+                                @r.DisplayName @(!r.IsActive ? (isRtl ? "(غير نشط)" : "(Inactive)") : "")
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-muted mb-1">@(isRtl ? "تصفية بمستخدم" : "Filter by User")</label>
+                    <select name="userId" id="ddlUser" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">@(isRtl ? "جميع المستخدمين" : "All Users")</option>
+                        @foreach (var u in Model.AllUsers)
+                        {
+                            <option value="@u.Id" selected="@(Model.SelectedUserId == u.Id)">
+                                @u.FullName (@u.UserName)
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-center justify-content-between gap-1">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" name="includeInactive" value="true" id="chkInactive"
+                               checked="@Model.IncludeInactive" onchange="this.form.submit()" />
+                        <label class="form-check-label small" for="chkInactive">
+                            @(isRtl ? "غير النشط" : "Inactive")
+                        </label>
+                    </div>
+                    <a asp-action="ScreensReport" class="btn btn-outline-secondary btn-sm" title="@(isRtl ? "إعادة ضبط الفلاتر" : "Reset")">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main View Switcher -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom pt-2 pb-0 px-3 no-print">
+            <ul class="nav nav-tabs border-bottom-0" id="explorerTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active fw-semibold" id="tab-screens-btn" data-bs-toggle="tab" data-bs-target="#tab-screens" type="button" role="tab">
+                        <i class="bi bi-window-stack me-1"></i>
+                        @(isRtl ? "دليل الشاشات" : "Screens Directory")
+                        <span class="badge bg-primary bg-opacity-10 text-primary ms-1" id="screensTabBadge">@Model.Screens.Count</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-semibold" id="tab-roles-btn" data-bs-toggle="tab" data-bs-target="#tab-roles" type="button" role="tab">
+                        <i class="bi bi-shield-lock me-1"></i>
+                        @(isRtl ? "دليل الأدوار" : "Roles Directory")
+                        <span class="badge bg-secondary bg-opacity-10 text-secondary ms-1" id="rolesTabBadge">@Model.Roles.Count</span>
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <div class="tab-content">
+            <!-- TAB 1: Clean 1-Row-Per-Screen Table -->
+            <div class="tab-pane fade show active" id="tab-screens" role="tabpanel">
+                @if (!Model.Screens.Any())
+                {
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-search fs-2 d-block mb-2 opacity-50"></i>
+                        @(isRtl ? "لا توجد شاشات مطابقة لمعايير التصفية الحالية." : "No screens match the current filters.")
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 explorer-table" id="screensTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 50px;" class="text-center">#</th>
+                                    <th style="width: 180px;">@(isRtl ? "الموديول" : "Module")</th>
+                                    <th>@(isRtl ? "اسم الشاشة" : "Screen Name")</th>
+                                    <th style="width: 160px;" class="text-center">@(isRtl ? "الأدوار الممنوحة" : "Granted Roles")</th>
+                                    <th style="width: 160px;" class="text-center">@(isRtl ? "المستخدمون" : "Users")</th>
+                                    <th style="width: 130px;" class="text-center no-print">@(isRtl ? "الاستعلام" : "Inspect")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ int idx = 0; }
+                                @foreach (var scr in Model.Screens)
+                                {
+                                    idx++;
+                                    var searchKey = $"{scr.ModuleDisplay} {scr.Module} {scr.ScreenDisplay} {scr.Screen}".ToLowerInvariant();
+                                    <tr class="screen-row"
+                                        data-search="@searchKey"
+                                        data-module="@scr.Module"
+                                        data-screen="@scr.Screen"
+                                        onclick="openScreenDrawer(this.dataset.module, this.dataset.screen)">
+                                        <td class="text-center text-muted small row-num">@idx</td>
+                                        <td>
+                                            <span class="mod-pill">@scr.ModuleDisplay</span>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">@scr.ScreenDisplay</div>
+                                        </td>
+                                        <td class="text-center">
+                                            @if (scr.GrantedRolesCount > 0)
+                                            {
+                                                <span class="count-pill roles-has">
+                                                    <i class="bi bi-shield-check"></i>
+                                                    @scr.GrantedRolesCount @(isRtl ? "دور" : "roles")
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="count-pill zero">@(isRtl ? "لا يوجد" : "None")</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (scr.UsersCount > 0)
+                                            {
+                                                <span class="count-pill users-has">
+                                                    <i class="bi bi-people-fill"></i>
+                                                    @scr.UsersCount @(isRtl ? "مستخدم" : "users")
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="count-pill zero">0</span>
+                                            }
+                                        </td>
+                                        <td class="text-center no-print">
+                                            <button type="button" class="btn btn-outline-primary btn-sm px-2 py-1"
+                                                    onclick="event.stopPropagation(); openScreenDrawer('@scr.Module', '@scr.Screen');">
+                                                <i class="bi bi-eye me-1"></i> @(isRtl ? "التفاصيل" : "Details")
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <!-- TAB 2: Clean 1-Row-Per-Role Table -->
+            <div class="tab-pane fade" id="tab-roles" role="tabpanel">
+                @if (!Model.Roles.Any())
+                {
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-shield-x fs-2 d-block mb-2 opacity-50"></i>
+                        @(isRtl ? "لا توجد أدوار مطابقة." : "No matching roles found.")
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 explorer-table" id="rolesTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 50px;" class="text-center">#</th>
+                                    <th>@(isRtl ? "اسم الدور" : "Role Name")</th>
+                                    <th style="width: 120px;" class="text-center">@(isRtl ? "الحالة" : "Status")</th>
+                                    <th style="width: 160px;" class="text-center">@(isRtl ? "الشاشات الممنوحة" : "Screens")</th>
+                                    <th style="width: 160px;" class="text-center">@(isRtl ? "المستخدمون" : "Users")</th>
+                                    <th style="width: 160px;" class="text-center no-print">@(isRtl ? "الاستعلام" : "Inspect")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ int rIdx = 0; }
+                                @foreach (var r in Model.Roles)
+                                {
+                                    rIdx++;
+                                    var rSearch = $"{r.RoleDisplayName} {r.RoleName}".ToLowerInvariant();
+                                    <tr class="role-row"
+                                        data-search="@rSearch"
+                                        data-role-id="@r.RoleId"
+                                        onclick="openRoleDrawer(this.dataset.roleId)">
+                                        <td class="text-center text-muted small row-num">@rIdx</td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">@r.RoleDisplayName</div>
+                                            <div class="small text-muted">@r.RoleName</div>
+                                        </td>
+                                        <td class="text-center">
+                                            @if (r.IsActive)
+                                            {
+                                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                                                    @(isRtl ? "نشط" : "Active")
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary bg-opacity-10 text-secondary border">
+                                                    @(isRtl ? "غير نشط" : "Inactive")
+                                                </span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="count-pill @(r.ScreensCount > 0 ? "roles-has" : "zero")">
+                                                <i class="bi bi-window-stack"></i>
+                                                @r.ScreensCount @(isRtl ? "شاشة" : "screens")
+                                            </span>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="count-pill @(r.UserCount > 0 ? "users-has" : "zero")">
+                                                <i class="bi bi-people-fill"></i>
+                                                @r.UserCount @(isRtl ? "مستخدم" : "users")
+                                            </span>
+                                        </td>
+                                        <td class="text-center no-print">
+                                            <button type="button" class="btn btn-outline-primary btn-sm px-2 py-1"
+                                                    onclick="event.stopPropagation(); openRoleDrawer('@r.RoleId');">
+                                                <i class="bi bi-eye me-1"></i> @(isRtl ? "عرض التفاصيل" : "Details")
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Read-Only Side Detail Drawer (Offcanvas) -->
+<div class="offcanvas @(isRtl ? "offcanvas-start" : "offcanvas-end") offcanvas-explorer" tabindex="-1" id="detailsDrawer" aria-labelledby="drawerTitle">
+    <div class="offcanvas-header bg-dark text-white py-3">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <h6 class="offcanvas-title fw-bold mb-0" id="drawerTitle">...</h6>
+                <span class="badge bg-info text-dark" id="drawerSubBadge"></span>
+            </div>
+            <div class="small text-white-50 mt-1" id="drawerSubtitle"></div>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-3" id="drawerBody">
+        <div class="text-center py-5 text-muted">
+            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+            @(isRtl ? "جاري تحميل التفاصيل..." : "Loading details...")
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const isRtl = @(isRtl ? "true" : "false");
+            const currentRoleId = '@(Model.SelectedRoleId ?? "")';
+            const currentUserId = '@(Model.SelectedUserId ?? "")';
+            const currentModule = '@(Model.SelectedModule ?? "")';
+            const includeInactive = @(Model.IncludeInactive ? "true" : "false");
+
+            const L = {
+                loading: isRtl ? 'جاري تحميل التفاصيل...' : 'Loading details...',
+                error: isRtl ? 'تعذر تحميل البيانات.' : 'Failed to load details.',
+                rolesTab: isRtl ? 'الأدوار الممنوحة' : 'Granted Roles',
+                usersTab: isRtl ? 'المستخدمون' : 'Users',
+                screensTab: isRtl ? 'الشاشات الممنوحة' : 'Granted Screens',
+                searchUsers: isRtl ? 'ابحث في المستخدمين بالاسم أو اسم الدخول...' : 'Search users by name or username...',
+                searchScreens: isRtl ? 'ابحث باسم الشاشة أو الموديول...' : 'Search screens or module...',
+                roleCol: isRtl ? 'الدور' : 'Role',
+                actionsCol: isRtl ? 'الحركات المسموحة' : 'Allowed Actions',
+                usersCountCol: isRtl ? 'المستخدمون' : 'Users',
+                fullNameCol: isRtl ? 'الاسم الكامل' : 'Full Name',
+                userNameCol: isRtl ? 'اسم المستخدم' : 'Username',
+                grantedByCol: isRtl ? 'عبر الدور' : 'Via Role(s)',
+                statusCol: isRtl ? 'الحالة' : 'Status',
+                moduleCol: isRtl ? 'الموديول' : 'Module',
+                screenCol: isRtl ? 'اسم الشاشة' : 'Screen',
+                active: isRtl ? 'نشط' : 'Active',
+                inactive: isRtl ? 'غير نشط' : 'Inactive',
+                noRoles: isRtl ? 'هذه الشاشة غير ممنوحة لأي دور حالياً.' : 'Not granted to any role.',
+                noUsers: isRtl ? 'لا يوجد مستخدمون مسجلون حالياً.' : 'No assigned users.',
+                noScreens: isRtl ? 'لا توجد شاشات ممنوحة لهذا الدور.' : 'No screens granted to this role.',
+                readOnlyNote: isRtl ? 'عرض استعلامي فقط (للقراءة)' : 'Read-Only Inquiry'
+            };
+
+            function esc(str) {
+                const div = document.createElement('div');
+                div.textContent = str == null ? '' : String(str);
+                return div.innerHTML;
+            }
+
+            // Instant filter for main tables
+            const searchInput = document.getElementById('instantSearchInput');
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    const q = (this.value || '').trim().toLowerCase();
+
+                    // Filter screens table
+                    let visScreens = 0;
+                    document.querySelectorAll('#screensTable tbody tr.screen-row').forEach(tr => {
+                        const ok = !q || (tr.dataset.search || '').includes(q);
+                        tr.style.display = ok ? '' : 'none';
+                        if (ok) {
+                            visScreens++;
+                            const n = tr.querySelector('.row-num');
+                            if (n) n.textContent = visScreens;
+                        }
+                    });
+                    const sb = document.getElementById('screensTabBadge');
+                    const ks = document.getElementById('kpiScreens');
+                    if (sb) sb.textContent = visScreens;
+                    if (ks) ks.textContent = visScreens;
+
+                    // Filter roles table
+                    let visRoles = 0;
+                    document.querySelectorAll('#rolesTable tbody tr.role-row').forEach(tr => {
+                        const ok = !q || (tr.dataset.search || '').includes(q);
+                        tr.style.display = ok ? '' : 'none';
+                        if (ok) {
+                            visRoles++;
+                            const n = tr.querySelector('.row-num');
+                            if (n) n.textContent = visRoles;
+                        }
+                    });
+                    const rb = document.getElementById('rolesTabBadge');
+                    const kr = document.getElementById('kpiRoles');
+                    if (rb) rb.textContent = visRoles;
+                    if (kr) kr.textContent = visRoles;
+                });
+            }
+
+            function getDrawer() {
+                const el = document.getElementById('detailsDrawer');
+                return bootstrap.Offcanvas.getOrCreateInstance(el);
+            }
+
+            function setLoading(title) {
+                document.getElementById('drawerTitle').textContent = title || '...';
+                document.getElementById('drawerSubBadge').textContent = '';
+                document.getElementById('drawerSubtitle').textContent = L.readOnlyNote;
+                document.getElementById('drawerBody').innerHTML =
+                    `<div class="text-center py-5 text-muted">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>${L.loading}
+                    </div>`;
+                getDrawer().show();
+            }
+
+            function bindDrawerTableSearch(inputId, tbodyId, countBadgeId) {
+                const inp = document.getElementById(inputId);
+                if (!inp) return;
+                inp.addEventListener('input', function () {
+                    const q = (this.value || '').trim().toLowerCase();
+                    let vis = 0;
+                    document.querySelectorAll(`#${tbodyId} tr`).forEach(tr => {
+                        const ok = !q || (tr.dataset.search || '').includes(q);
+                        tr.style.display = ok ? '' : 'none';
+                        if (ok) {
+                            vis++;
+                            const n = tr.querySelector('.d-row-num');
+                            if (n) n.textContent = vis;
+                        }
+                    });
+                    const cb = document.getElementById(countBadgeId);
+                    if (cb) cb.textContent = vis;
+                });
+            }
+
+            window.openScreenDrawer = async function (mod, scr) {
+                setLoading(scr);
+                try {
+                    const params = new URLSearchParams({
+                        module: mod,
+                        screen: scr,
+                        includeInactive: includeInactive
+                    });
+                    if (currentRoleId) params.set('roleId', currentRoleId);
+                    if (currentUserId) params.set('userId', currentUserId);
+
+                    const res = await fetch(`/Role/ScreenDetails?${params.toString()}`);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+
+                    document.getElementById('drawerTitle').textContent = data.screenDisplay;
+                    document.getElementById('drawerSubBadge').textContent = data.moduleDisplay;
+                    document.getElementById('drawerSubtitle').textContent = L.readOnlyNote;
+
+                    const rolesHtml = data.roles.length === 0
+                        ? `<div class="text-center text-muted py-4">${L.noRoles}</div>`
+                        : `<div class="drawer-scroll">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>${L.roleCol}</th>
+                                        <th class="text-center" style="width:90px;">${L.usersCountCol}</th>
+                                        <th>${L.actionsCol}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${data.roles.map(r => `
+                                        <tr>
+                                            <td class="fw-semibold">${esc(r.roleDisplayName)}</td>
+                                            <td class="text-center"><span class="badge bg-success bg-opacity-10 text-success">${r.userCount}</span></td>
+                                            <td>${r.actions.map(a => `<span class="action-tag">${esc(a)}</span>`).join('')}</td>
+                                        </tr>`).join('')}
+                                </tbody>
+                            </table>
+                           </div>`;
+
+                    const usersHtml = data.users.length === 0
+                        ? `<div class="text-center text-muted py-4">${L.noUsers}</div>`
+                        : `<div class="mb-2">
+                                <input type="text" id="drawerUserSearch" class="form-control form-control-sm" placeholder="${L.searchUsers}" />
+                           </div>
+                           <div class="drawer-scroll">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th style="width:40px;" class="text-center">#</th>
+                                        <th>${L.fullNameCol}</th>
+                                        <th>${L.userNameCol}</th>
+                                        <th>${L.grantedByCol}</th>
+                                        <th class="text-center" style="width:75px;">${L.statusCol}</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="drawerUsersBody">
+                                    ${data.users.map((u, i) => `
+                                        <tr data-search="${esc((u.fullName + ' ' + u.userName + ' ' + u.roles.join(' ')).toLowerCase())}">
+                                            <td class="text-center text-muted small d-row-num">${i + 1}</td>
+                                            <td class="fw-semibold">${esc(u.fullName)}</td>
+                                            <td class="text-muted small">${esc(u.userName)}</td>
+                                            <td>${u.roles.map(rn => `<span class="action-tag">${esc(rn)}</span>`).join('')}</td>
+                                            <td class="text-center">
+                                                <span class="badge ${u.isActive ? 'bg-success bg-opacity-10 text-success' : 'bg-secondary bg-opacity-10 text-secondary'}">
+                                                    ${u.isActive ? L.active : L.inactive}
+                                                </span>
+                                            </td>
+                                        </tr>`).join('')}
+                                </tbody>
+                            </table>
+                           </div>`;
+
+                    document.getElementById('drawerBody').innerHTML = `
+                        <ul class="nav nav-pills nav-fill mb-3 bg-light p-1 rounded" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active py-1 small fw-semibold" data-bs-toggle="pill" data-bs-target="#d-pane-roles" type="button">
+                                    <i class="bi bi-shield-check me-1"></i> ${L.rolesTab}
+                                    <span class="badge bg-white text-primary ms-1">${data.roles.length}</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 small fw-semibold" data-bs-toggle="pill" data-bs-target="#d-pane-users" type="button">
+                                    <i class="bi bi-people me-1"></i> ${L.usersTab}
+                                    <span class="badge bg-white text-success ms-1" id="drawerUsersCount">${data.users.length}</span>
+                                </button>
+                            </li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane fade show active" id="d-pane-roles">${rolesHtml}</div>
+                            <div class="tab-pane fade" id="d-pane-users">${usersHtml}</div>
+                        </div>`;
+
+                    bindDrawerTableSearch('drawerUserSearch', 'drawerUsersBody', 'drawerUsersCount');
+                } catch (e) {
+                    document.getElementById('drawerBody').innerHTML =
+                        `<div class="alert alert-danger small">${L.error}</div>`;
+                }
+            };
+
+            window.openRoleDrawer = async function (rId) {
+                setLoading('...');
+                try {
+                    const params = new URLSearchParams({
+                        roleId: rId,
+                        includeInactive: includeInactive
+                    });
+                    if (currentModule) params.set('module', currentModule);
+
+                    const res = await fetch(`/Role/RoleDetails?${params.toString()}`);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+
+                    document.getElementById('drawerTitle').textContent = data.roleDisplayName;
+                    document.getElementById('drawerSubBadge').textContent = data.isActive ? L.active : L.inactive;
+                    document.getElementById('drawerSubtitle').textContent = `${data.roleName} • ${L.readOnlyNote}`;
+
+                    const screensHtml = data.screens.length === 0
+                        ? `<div class="text-center text-muted py-4">${L.noScreens}</div>`
+                        : `<div class="mb-2">
+                                <input type="text" id="drawerScreenSearch" class="form-control form-control-sm" placeholder="${L.searchScreens}" />
+                           </div>
+                           <div class="drawer-scroll">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th style="width:40px;" class="text-center">#</th>
+                                        <th style="width:130px;">${L.moduleCol}</th>
+                                        <th>${L.screenCol}</th>
+                                        <th>${L.actionsCol}</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="drawerScreensBody">
+                                    ${data.screens.map((s, i) => `
+                                        <tr data-search="${esc((s.moduleDisplay + ' ' + s.screenDisplay + ' ' + s.screen).toLowerCase())}">
+                                            <td class="text-center text-muted small d-row-num">${i + 1}</td>
+                                            <td><span class="mod-pill">${esc(s.moduleDisplay)}</span></td>
+                                            <td class="fw-semibold">${esc(s.screenDisplay)}</td>
+                                            <td>${s.actions.map(a => `<span class="action-tag">${esc(a)}</span>`).join('')}</td>
+                                        </tr>`).join('')}
+                                </tbody>
+                            </table>
+                           </div>`;
+
+                    const usersHtml = data.users.length === 0
+                        ? `<div class="text-center text-muted py-4">${L.noUsers}</div>`
+                        : `<div class="mb-2">
+                                <input type="text" id="drawerRoleUserSearch" class="form-control form-control-sm" placeholder="${L.searchUsers}" />
+                           </div>
+                           <div class="drawer-scroll">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th style="width:40px;" class="text-center">#</th>
+                                        <th>${L.fullNameCol}</th>
+                                        <th>${L.userNameCol}</th>
+                                        <th class="text-center" style="width:75px;">${L.statusCol}</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="drawerRoleUsersBody">
+                                    ${data.users.map((u, i) => `
+                                        <tr data-search="${esc((u.fullName + ' ' + u.userName).toLowerCase())}">
+                                            <td class="text-center text-muted small d-row-num">${i + 1}</td>
+                                            <td class="fw-semibold">${esc(u.fullName)}</td>
+                                            <td class="text-muted small">${esc(u.userName)}</td>
+                                            <td class="text-center">
+                                                <span class="badge ${u.isActive ? 'bg-success bg-opacity-10 text-success' : 'bg-secondary bg-opacity-10 text-secondary'}">
+                                                    ${u.isActive ? L.active : L.inactive}
+                                                </span>
+                                            </td>
+                                        </tr>`).join('')}
+                                </tbody>
+                            </table>
+                           </div>`;
+
+                    document.getElementById('drawerBody').innerHTML = `
+                        <ul class="nav nav-pills nav-fill mb-3 bg-light p-1 rounded" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active py-1 small fw-semibold" data-bs-toggle="pill" data-bs-target="#dr-pane-screens" type="button">
+                                    <i class="bi bi-window-stack me-1"></i> ${L.screensTab}
+                                    <span class="badge bg-white text-primary ms-1" id="drawerScreensCount">${data.screens.length}</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 small fw-semibold" data-bs-toggle="pill" data-bs-target="#dr-pane-users" type="button">
+                                    <i class="bi bi-people me-1"></i> ${L.usersTab}
+                                    <span class="badge bg-white text-success ms-1" id="drawerRoleUsersCount">${data.users.length}</span>
+                                </button>
+                            </li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane fade show active" id="dr-pane-screens">${screensHtml}</div>
+                            <div class="tab-pane fade" id="dr-pane-users">${usersHtml}</div>
+                        </div>`;
+
+                    bindDrawerTableSearch('drawerScreenSearch', 'drawerScreensBody', 'drawerScreensCount');
+                    bindDrawerTableSearch('drawerRoleUserSearch', 'drawerRoleUsersBody', 'drawerRoleUsersCount');
+                } catch (e) {
+                    document.getElementById('drawerBody').innerHTML =
+                        `<div class="alert alert-danger small">${L.error}</div>`;
+                }
+            };
+        })();
+    </script>
+}

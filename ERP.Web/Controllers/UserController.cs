@@ -107,6 +107,7 @@ namespace ERP.Web.Controllers
                     FullNameEn = u.FullNameEn,
                     Email = u.Email ?? string.Empty,
                     Mobile = u.Mobile,
+                    IsActive = u.IsActive,
                     IsLockedOut = isLocked,
                     HasAllBranches = u.HasAllBranches,
                     Roles = roles,

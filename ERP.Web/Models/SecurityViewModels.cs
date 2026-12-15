@@ -216,4 +216,81 @@ namespace ERP.Web.Models
         public bool IsGranted { get; set; }
         public List<string> GrantedByRoles { get; set; } = new List<string>();
     }
+
+    public class RoleScreensReportViewModel
+    {
+        public string? SelectedRoleId { get; set; }
+        public string? SelectedUserId { get; set; }
+        public string? SelectedModule { get; set; }
+        public bool IncludeInactive { get; set; }
+        public List<RoleLookupItem> AllRoles { get; set; } = new List<RoleLookupItem>();
+        public List<UserSummaryItemViewModel> AllUsers { get; set; } = new List<UserSummaryItemViewModel>();
+        public List<ModuleLookupItem> AllModules { get; set; } = new List<ModuleLookupItem>();
+        public List<RoleScreensItemViewModel> Roles { get; set; } = new List<RoleScreensItemViewModel>();
+        public List<ScreenAccessRowViewModel> Screens { get; set; } = new List<ScreenAccessRowViewModel>();
+    }
+
+    public class ModuleLookupItem
+    {
+        public string Module { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    public class UserSummaryItemViewModel
+    {
+        public string Id { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+    }
+
+    public class ScreenAccessRowViewModel
+    {
+        public string Module { get; set; } = string.Empty;
+        public string ModuleDisplay { get; set; } = string.Empty;
+        public string Screen { get; set; } = string.Empty;
+        public string ScreenDisplay { get; set; } = string.Empty;
+        public int GrantedRolesCount { get; set; }
+        public int UsersCount { get; set; }
+        public List<ScreenRoleGrantViewModel> GrantedRoles { get; set; } = new List<ScreenRoleGrantViewModel>();
+        public List<UserSummaryItemViewModel> Users { get; set; } = new List<UserSummaryItemViewModel>();
+    }
+
+    public class ScreenRoleGrantViewModel
+    {
+        public string RoleId { get; set; } = string.Empty;
+        public string RoleName { get; set; } = string.Empty;
+        public string RoleDisplayName { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+        public List<string> Actions { get; set; } = new List<string>();
+    }
+
+    public class RoleLookupItem
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+    }
+
+    public class RoleScreensItemViewModel
+    {
+        public string RoleId { get; set; } = string.Empty;
+        public string RoleName { get; set; } = string.Empty;
+        public string RoleDisplayName { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+        public int UserCount { get; set; }
+        public int ScreensCount { get; set; }
+        public List<UserSummaryItemViewModel> Users { get; set; } = new List<UserSummaryItemViewModel>();
+        public List<RoleScreenSummaryViewModel> Screens { get; set; } = new List<RoleScreenSummaryViewModel>();
+    }
+
+    public class RoleScreenSummaryViewModel
+    {
+        public string Module { get; set; } = string.Empty;
+        public string ModuleDisplay { get; set; } = string.Empty;
+        public string Screen { get; set; } = string.Empty;
+        public string ScreenDisplay { get; set; } = string.Empty;
+        public List<string> Actions { get; set; } = new List<string>();
+    }
 }

@@ -198,6 +198,7 @@
                             @if (CurrentUserContext.HasPermission("Administration.Roles.View"))
                             {
                                 <li><a href="@Url.Action("Index", "Role")" class="erp-nav-link"><i class="fa-solid fa-id-card-clip nav-icon"></i><span class="nav-text">@Localizer["Roles"]</span></a></li>
+                                <li><a href="@Url.Action("ScreensReport", "Role")" class="erp-nav-link"><i class="fa-solid fa-table-list nav-icon"></i><span class="nav-text">استعلام شاشات الأدوار</span></a></li>
                             }
                             @if (CurrentUserContext.HasPermission("Administration.Permissions.View"))
                             {
