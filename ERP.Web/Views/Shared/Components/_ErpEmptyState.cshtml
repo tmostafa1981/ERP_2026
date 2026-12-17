@@ -1,0 +1,23 @@
+@model ERP.Web.Models.UI.ErpStateModel
+
+<div class="erp-empty-state" role="status">
+    <div class="erp-state-icon">
+        <i class="@Model.Icon"></i>
+    </div>
+    <h6 class="erp-state-title">@Model.Title</h6>
+    @if (!string.IsNullOrWhiteSpace(Model.Description))
+    {
+        <p class="erp-state-desc">@Model.Description</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ActionText))
+    {
+        if (!string.IsNullOrWhiteSpace(Model.ActionUrl))
+        {
+            <a href="@Model.ActionUrl" class="btn btn-erp-primary btn-sm">@Model.ActionText</a>
+        }
+        else if (!string.IsNullOrWhiteSpace(Model.ActionOnClick))
+        {
+            <button type="button" class="btn btn-erp-primary btn-sm" onclick="@Model.ActionOnClick">@Model.ActionText</button>
+        }
+    }
+</div>

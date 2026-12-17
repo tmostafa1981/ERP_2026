@@ -10,6 +10,7 @@
 }
 
 <div class="container-fluid py-3">
+    @await Html.PartialAsync("_PrintPartyMetadata", ViewBag.PrintPartyInfo as ERP.Application.DTOs.Printing.PrintPartyInfoDto)
     <!-- Header -->
     <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom d-print-none">
         <div>

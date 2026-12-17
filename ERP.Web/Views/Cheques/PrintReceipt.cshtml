@@ -6,18 +6,72 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>إيصال استلام شيكات - @Model.ReceiptNumber</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="~/css/erp-print-engine.css" asp-append-version="true" />
     <style>
-        body { font-family: 'Segoe UI', Tahoma, sans-serif; padding: 20px; }
-        @@media print { .no-print { display: none !important; } }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f8f9fa; }
+        .classic-wrap { background: #fff; max-width: 210mm; margin: 16px auto; padding: 24px; border: 1px solid #dcdcdc; }
+        @@media print { .no-print { display: none !important; } body { background: #fff; } .classic-wrap { border: none; margin: 0; max-width: 100%; } }
     </style>
 </head>
-<body>
-    <div class="no-print mb-3 text-end">
-        <button onclick="window.print()" class="btn btn-primary btn-sm">طباعة</button>
+<body data-print-report-key="Cheques.PrintReceipt">
+    @Html.AntiForgeryToken()
+
+    <div class="no-print d-flex flex-wrap align-items-center justify-content-center gap-2 py-2 px-3 bg-dark text-white sticky-top">
+        <button type="button" onclick="window.ErpPrintEngine && window.ErpPrintEngine.printDirect('Cheques.PrintReceipt')" data-smart-print-enhanced="true" class="btn btn-primary btn-sm fw-bold px-4">
+            <i class="fa-solid fa-print me-1"></i> طباعة الآن (بالقالب المعتمد)
+        </button>
+        @if (CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.QuickCustomize,SystemSettings.PrintTemplates.Edit"))
+        {
+            <button type="button" onclick="window.ErpPrintEngine && window.ErpPrintEngine.openModal('Cheques.PrintReceipt')" class="btn btn-info btn-sm text-dark fw-bold px-3">
+                <i class="fa-solid fa-sliders me-1"></i> تخصيص الطباعة
+            </button>
+        }
+        @if (CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.Edit"))
+        {
+            <a href="/PrintTemplates/Designer?reportKey=Cheques.PrintReceipt" target="_blank" class="btn btn-outline-warning btn-sm fw-bold px-3">
+                <i class="fa-solid fa-pen-ruler me-1"></i> تعديل التصميم
+            </a>
+        }
+        <button type="button" id="btnToggleClassicCheque" onclick="toggleClassicChequeView()" class="btn btn-outline-light btn-sm px-3 d-none">
+            <i class="fa-solid fa-eye me-1"></i> عرض التصميم الكلاسيكي
+        </button>
+        <button type="button" onclick="window.close()" class="btn btn-secondary btn-sm px-3">
+            <i class="fa-solid fa-xmark me-1"></i> إغلاق
+        </button>
     </div>
-    <div class="border p-4">
+
+    <div id="chequeTemplateLoading" class="no-print text-center py-5 text-muted">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+        <span class="fw-semibold">جاري تجهيز قالب الطباعة المعتمد...</span>
+    </div>
+
+    <div id="savedChequeTemplateHost" class="d-none my-3 d-flex justify-content-center"></div>
+
+    <div id="classicChequeSource" class="classic-wrap d-none">
+        <span class="d-none" data-print-title>إيصال استلام شيكات واردة - @Model.ReceiptNumber</span>
+        <div class="d-none"
+             data-print-party
+             data-party-type="Customer"
+             data-party-title="بيانات العميل"
+             data-party-code="@(Model.CustomerCode ?? "")"
+             data-party-name="@(Model.CustomerName ?? "")"></div>
+        <div class="d-none"
+             data-print-meta-container
+             data-print-document-type="ChequeReceipt"
+             data-print-doc-number="@Model.ReceiptNumber"
+             data-print-doc-date="@Model.ReceiptDate.ToString("yyyy-MM-dd")"
+             data-print-tx-type="إيصال استلام شيكات واردة"
+             data-print-payment-type="شيك"
+             data-print-currency="@(Model.CurrencyCode ?? "")"
+             data-print-doc-notes="@(Model.Notes ?? "")">
+            <span data-print-meta-label="الفرع" data-print-meta-value="@Model.BranchName"></span>
+            <span data-print-meta-label="العملة" data-print-meta-value="@Model.CurrencyCode"></span>
+        </div>
+
         <div class="d-flex justify-content-between border-bottom pb-3 mb-3">
             <div>
                 <h4 class="fw-bold mb-1">إيصال استلام شيكات واردة</h4>
@@ -32,7 +86,7 @@
             <div class="col-6"><strong>استلمنا من العميل:</strong> @Model.CustomerCode - @Model.CustomerName</div>
             <div class="col-6 text-end"><strong>إجمالي القيمة:</strong> @Model.TotalAmountForeign.ToString("N2") @Model.CurrencyCode</div>
         </div>
-        <table class="table table-bordered table-sm small">
+        <table class="table table-bordered table-sm small" data-print-table>
             <thead class="table-light">
                 <tr>
                     <th>#</th>
@@ -60,6 +114,14 @@
                 }
             </tbody>
         </table>
+
+        <div class="d-none" data-print-summary>
+            <div class="d-flex justify-content-between">
+                <span class="fw-bold">إجمالي قيمة الشيكات (@Model.CurrencyCode):</span>
+                <span class="fw-bold text-primary">@Model.TotalAmountForeign.ToString("N2") @Model.CurrencyCode</span>
+            </div>
+        </div>
+
         @if (!string.IsNullOrWhiteSpace(Model.Notes))
         {
             <div class="small mb-4"><strong>ملاحظات:</strong> @Model.Notes</div>
@@ -71,5 +133,127 @@
             <div class="col-3"><div class="border-top pt-2">توقيع العميل / المسلم</div></div>
         </div>
     </div>
+
+    <script>
+        window.__erpPrintPermissions = {
+            canView: @(CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.View") ? "true" : "false"),
+            canQuickCustomize: @(CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.QuickCustomize,SystemSettings.PrintTemplates.Edit") ? "true" : "false"),
+            canDesign: @(CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.Edit") ? "true" : "false")
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/erp-print-engine.js" asp-append-version="true"></script>
+    <script>
+        let showingClassicCheque = false;
+        function toggleClassicChequeView() {
+            const host = document.getElementById('savedChequeTemplateHost');
+            const classic = document.getElementById('classicChequeSource');
+            const btn = document.getElementById('btnToggleClassicCheque');
+            showingClassicCheque = !showingClassicCheque;
+            if (showingClassicCheque) {
+                host.classList.add('d-none');
+                classic.classList.remove('d-none');
+                btn.innerHTML = '<i class="fa-solid fa-eye me-1"></i> عرض القالب المصمم';
+            } else {
+                classic.classList.add('d-none');
+                host.classList.remove('d-none');
+                btn.innerHTML = '<i class="fa-solid fa-eye me-1"></i> عرض التصميم الكلاسيكي';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', async function () {
+            const loadingEl = document.getElementById('chequeTemplateLoading');
+            const classicEl = document.getElementById('classicChequeSource');
+            const showClassic = () => {
+                if (loadingEl) loadingEl.classList.add('d-none');
+                if (classicEl) classicEl.classList.remove('d-none');
+            };
+            if (!window.ErpPrintEngine) { showClassic(); return; }
+            try {
+                const res = await fetch('/PrintTemplates/Resolve?reportKey=Cheques.PrintReceipt&documentType=ChequeReceipt');
+                const json = await res.json();
+                if (!json.success || !json.data || !json.data.activeTemplateId) { showClassic(); return; }
+
+                const resolved = json.data;
+                const cfg = resolved.effectiveConfig || {};
+                const table = document.querySelector('#classicChequeSource table[data-print-table]');
+                const headers = [];
+                const rows = [];
+                if (table) {
+                    table.querySelectorAll('thead tr:last-child th').forEach(th => headers.push(th.textContent.trim()));
+                    table.querySelectorAll('tbody tr').forEach(tr => {
+                        const cells = [];
+                        tr.querySelectorAll('td').forEach(td => cells.push(td.innerHTML));
+                        if (cells.length) rows.push(cells);
+                    });
+                }
+                const metaEl = document.querySelector('#classicChequeSource [data-print-meta-container]');
+                const metaItems = [];
+                if (metaEl) {
+                    metaEl.querySelectorAll('[data-print-meta-label]').forEach(el => {
+                        const l = (el.dataset.printMetaLabel || '').trim();
+                        const v = (el.dataset.printMetaValue || '').trim();
+                        if (l && v) metaItems.push({ label: l, value: v });
+                    });
+                }
+                const docInfo = metaEl ? {
+                    docNumber: metaEl.dataset.printDocNumber || '',
+                    docDate: metaEl.dataset.printDocDate || '',
+                    transactionType: metaEl.dataset.printTxType || '',
+                    paymentType: metaEl.dataset.printPaymentType || '',
+                    currency: metaEl.dataset.printCurrency || '',
+                    docNotes: metaEl.dataset.printDocNotes || ''
+                } : null;
+                const partyEl = document.querySelector('#classicChequeSource [data-print-party]');
+                const party = partyEl ? {
+                    partyType: partyEl.dataset.partyType || '',
+                    sectionTitle: partyEl.dataset.partyTitle || '',
+                    code: partyEl.dataset.partyCode || '',
+                    name: partyEl.dataset.partyName || ''
+                } : null;
+                const summaryEl = document.querySelector('#classicChequeSource [data-print-summary]');
+                const titleEl = document.querySelector('#classicChequeSource [data-print-title]');
+
+                const savedCols = Array.isArray(cfg.columns) ? cfg.columns : [];
+                let activeHeaders = headers, activeRows = rows;
+                if (savedCols.length > 0 && headers.length > 0) {
+                    const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+                    const normH = headers.map(norm);
+                    const ordered = [], used = new Set();
+                    savedCols.forEach(sc => {
+                        const idx = normH.findIndex(h => h === norm(sc.key) || h === norm(sc.label));
+                        if (idx >= 0 && !used.has(idx)) {
+                            used.add(idx);
+                            if (sc.visible !== false) ordered.push({ idx, label: sc.label || headers[idx] });
+                        }
+                    });
+                    headers.forEach((h, idx) => { if (!used.has(idx)) ordered.push({ idx, label: h }); });
+                    if (ordered.length > 0) {
+                        activeHeaders = ordered.map(e => e.label);
+                        activeRows = rows.map(r => ordered.map(e => r[e.idx] ?? ''));
+                    }
+                }
+
+                const html = window.ErpPrintEngine.buildDocumentHtml(cfg, resolved, {
+                    title: titleEl ? titleEl.textContent.trim() : document.title,
+                    party,
+                    docInfo,
+                    metaItems,
+                    headers: activeHeaders,
+                    rows: activeRows,
+                    summaryHtml: summaryEl ? summaryEl.innerHTML : ''
+                }, true);
+
+                const host = document.getElementById('savedChequeTemplateHost');
+                host.innerHTML = html;
+                if (loadingEl) loadingEl.classList.add('d-none');
+                host.classList.remove('d-none');
+                document.getElementById('btnToggleClassicCheque').classList.remove('d-none');
+            } catch (e) {
+                console.warn('Cheque receipt template fallback:', e);
+                showClassic();
+            }
+        });
+    </script>
 </body>
 </html>

@@ -9,7 +9,7 @@
     var isReceiveMode = targetType != null && targetType.InventoryEffect == InventoryEffect.ReceiveStock;
     var defaultWarehouseId = targetType?.DefaultWarehouseId ?? (warehouses.FirstOrDefault()?.Id);
     bool canViewPrice = ViewBag.CanViewPrice is bool cvp ? cvp : true;
-    int outerColSpan = canViewPrice ? 6 : 5;
+    int outerColSpan = canViewPrice ? 7 : 6;
 }
 
 <div class="container-fluid px-4 py-3" id="convApp" v-cloak>
@@ -77,11 +77,54 @@
 
     <!-- Available Documents List -->
     <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h6 class="mb-0 fw-bold text-dark">
                 <i class="fa-solid fa-list-check text-secondary me-1"></i> المستندات المتاحة للتحويل (ذات رصيد متبقي)
             </h6>
-            <span class="badge bg-light text-muted border">المحدد للتحويل: {{ selectedLineIds.length }} بنود</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-light text-dark border">الظاهر: {{ visibleDocCount }} / {{ totalDocCount }}</span>
+                <span class="badge bg-light text-muted border">المحدد للتحويل: {{ selectedLineIds.length }} بنود</span>
+            </div>
+        </div>
+        <!-- Search / Filter Bar -->
+        <div class="bg-light border-bottom px-3 py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-2 col-sm-6">
+                    <label class="form-label small fw-bold text-muted mb-1">
+                        <i class="fa-solid fa-hashtag me-1"></i> رقم المستند
+                    </label>
+                    <input type="text" class="form-control form-control-sm" v-model.trim="filters.docNumber" placeholder="بحث برقم المستند..." />
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label small fw-bold text-muted mb-1">
+                        <i class="fa-solid fa-user-tie me-1"></i> عميل / مورد
+                    </label>
+                    <input type="text" class="form-control form-control-sm" v-model.trim="filters.party" placeholder="بحث باسم العميل أو المورد..." />
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label small fw-bold text-muted mb-1">
+                        <i class="fa-solid fa-warehouse me-1"></i> المخزن
+                    </label>
+                    <select class="form-select form-select-sm" v-model="filters.warehouseId">
+                        <option value="">-- كل المستودعات --</option>
+                        @foreach (var wh in warehouses)
+                        {
+                            <option value="@wh.Id">@wh.Code - @wh.LocalizedName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label small fw-bold text-muted mb-1">
+                        <i class="fa-solid fa-box-open me-1"></i> صنف داخل المستند
+                    </label>
+                    <input type="text" class="form-control form-control-sm" v-model.trim="filters.item" placeholder="بحث بكود أو اسم الصنف..." />
+                </div>
+                <div class="col-md-1 col-sm-12">
+                    <button type="button" class="btn btn-outline-secondary btn-sm w-100" @@click="clearFilters" :disabled="!hasActiveFilters" title="مسح البحث">
+                        <i class="fa-solid fa-eraser me-1"></i> مسح
+                    </button>
+                </div>
+            </div>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -93,6 +136,7 @@
                             <th style="width: 100px;">التاريخ</th>
                             <th>نوع الحركة</th>
                             <th>الطرف (عميل / مورد)</th>
+                            <th>المخزن</th>
                             @if (canViewPrice)
                             {
                                 <th class="text-end" style="width: 130px;">الإجمالي الصافي</th>
@@ -111,7 +155,7 @@
                         }
                         @foreach (var doc in Model)
                         {
-                            <tr class="table-light">
+                            <tr class="table-light" v-show="isDocVisible(@doc.DocumentId)">
                                 <td class="text-center">
                                     <input class="form-check-input" type="checkbox" :value="@doc.DocumentId" v-model="selectedDocIds" @@change="toggleDocAllLines(@doc.DocumentId)" />
                                 </td>
@@ -119,12 +163,13 @@
                                 <td>@SystemFormat.FormatDate(doc.DocumentDate)</td>
                                 <td>@doc.TransactionTypeName</td>
                                 <td>@(string.IsNullOrWhiteSpace(doc.PartyName) ? "-" : doc.PartyName)</td>
+                                <td>@(string.IsNullOrWhiteSpace(doc.WarehouseName) ? "-" : doc.WarehouseName)</td>
                                 @if (canViewPrice)
                                 {
                                     <td class="text-end font-monospace fw-bold">@SystemFormat.FormatAmount(doc.TotalAmountNet)</td>
                                 }
                             </tr>
-                            <tr v-if="selectedDocIds.includes(@doc.DocumentId)">
+                            <tr v-if="selectedDocIds.includes(@doc.DocumentId) && isDocVisible(@doc.DocumentId)">
                                 <td colspan="@outerColSpan" class="p-0 bg-white">
                                     <table class="table table-sm table-bordered mb-0 align-middle small" style="font-size: 0.8rem;">
                                         <thead class="table-secondary">
@@ -148,7 +193,7 @@
                                         <tbody>
                                             @foreach (var line in doc.AvailableLines)
                                             {
-                                                <tr>
+                                                <tr :class="{ 'table-warning': isLineItemMatch(@line.LineId) }">
                                                     <td class="text-center">
                                                         <input class="form-check-input" type="checkbox" :value="@line.LineId" v-model="selectedLineIds" />
                                                     </td>
@@ -200,6 +245,15 @@
                                             }
                                         </tbody>
                                     </table>
+                                </td>
+                            </tr>
+                        }
+                        @if (Model.Any())
+                        {
+                            <tr v-if="visibleDocCount === 0">
+                                <td colspan="@outerColSpan" class="text-center py-4 text-muted">
+                                    <i class="fa-solid fa-magnifying-glass fs-4 d-block mb-2 text-secondary"></i>
+                                    لا توجد مستندات مطابقة لمعايير البحث الحالية.
                                 </td>
                             </tr>
                         }
@@ -395,12 +449,27 @@
                 const bulkSerialsText = ref('');
                 let serialModalInstance = null;
 
-                // Document Line Mappings
+                // Search / Filter state
+                const filters = reactive({
+                    docNumber: '',
+                    party: '',
+                    warehouseId: '',
+                    item: ''
+                });
+
+                // Document Line & Search Mappings
                 const docLineMap = {};
                 const lineItemMap = {};
+                const docSearchMeta = [];
 
                 @foreach (var doc in Model)
                 {
+                    var whIds = new HashSet<int>();
+                    if (doc.WarehouseId.HasValue) whIds.Add(doc.WarehouseId.Value);
+                    foreach (var l in doc.AvailableLines)
+                    {
+                        if (l.WarehouseId.HasValue) whIds.Add(l.WarehouseId.Value);
+                    }
                     <text>
                     docLineMap[@doc.DocumentId] = [
                         @foreach (var line in doc.AvailableLines)
@@ -408,12 +477,68 @@
                             <text>@line.LineId,</text>
                         }
                     ];
+                    docSearchMeta.push({
+                        documentId: @doc.DocumentId,
+                        documentNumber: (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(doc.DocumentNumber ?? ""))).toLowerCase(),
+                        partyName: (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(doc.PartyName ?? ""))).toLowerCase(),
+                        warehouseIds: [@string.Join(",", whIds)],
+                        items: [
+                            @foreach (var line in doc.AvailableLines)
+                            {
+                                <text>{ lineId: @line.LineId, itemCode: (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(line.ItemCode ?? ""))).toLowerCase(), itemName: (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(line.ItemName ?? ""))).toLowerCase() },</text>
+                            }
+                        ]
+                    });
                     </text>
                     foreach (var line in doc.AvailableLines)
                     {
                         @:lineQuantities[@line.LineId] = @line.RemainingQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        @:lineItemMap[@line.LineId] = { isSerial: @(line.IsSerial ? "true" : "false"), itemId: @line.ItemId, itemName: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(line.ItemName)) };
+                        @:lineItemMap[@line.LineId] = { isSerial: @(line.IsSerial ? "true" : "false"), itemId: @line.ItemId, itemCode: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(line.ItemCode ?? "")), itemName: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(line.ItemName ?? "")) };
                     }
+                }
+
+                const totalDocCount = docSearchMeta.length;
+
+                const hasActiveFilters = computed(() => {
+                    return !!(filters.docNumber || filters.party || filters.warehouseId || filters.item);
+                });
+
+                const visibleDocIds = computed(() => {
+                    const docNumQ = (filters.docNumber || '').toLowerCase();
+                    const partyQ = (filters.party || '').toLowerCase();
+                    const whId = filters.warehouseId ? parseInt(filters.warehouseId) : null;
+                    const itemQ = (filters.item || '').toLowerCase();
+
+                    const ids = new Set();
+                    for (const doc of docSearchMeta) {
+                        if (docNumQ && !doc.documentNumber.includes(docNumQ)) continue;
+                        if (partyQ && !doc.partyName.includes(partyQ)) continue;
+                        if (whId !== null && !doc.warehouseIds.includes(whId)) continue;
+                        if (itemQ && !doc.items.some(it => it.itemCode.includes(itemQ) || it.itemName.includes(itemQ))) continue;
+                        ids.add(doc.documentId);
+                    }
+                    return ids;
+                });
+
+                const visibleDocCount = computed(() => visibleDocIds.value.size);
+
+                function isDocVisible(docId) {
+                    return visibleDocIds.value.has(docId);
+                }
+
+                function isLineItemMatch(lineId) {
+                    const itemQ = (filters.item || '').toLowerCase();
+                    if (!itemQ) return false;
+                    const meta = lineItemMap[lineId];
+                    if (!meta) return false;
+                    return (meta.itemCode || '').toLowerCase().includes(itemQ) || (meta.itemName || '').toLowerCase().includes(itemQ);
+                }
+
+                function clearFilters() {
+                    filters.docNumber = '';
+                    filters.party = '';
+                    filters.warehouseId = '';
+                    filters.item = '';
                 }
 
                 // Pre-select if passed from document details or index
@@ -693,6 +818,13 @@
                     removeSerialByIndex,
                     autoSelectFirstSerials,
                     saveModalSerials,
+                    filters,
+                    visibleDocCount,
+                    totalDocCount,
+                    hasActiveFilters,
+                    isDocVisible,
+                    isLineItemMatch,
+                    clearFilters,
                     executeConversion
                 };
             }

@@ -26,11 +26,14 @@
     bool CanShowPrice(TransactionModule m) => !canViewPriceByModule.TryGetValue(m, out var allowed) || allowed;
 
     var docsList = Model.ToList();
-    int totalDocs = docsList.Count;
-    int postedDocs = docsList.Count(d => d.Status == DocumentStatus.Posted);
-    int pendingConv = docsList.Count(d => d.Status == DocumentStatus.Posted && d.ConversionStatus != DocumentConversionStatus.FullyConverted);
+    int currentPage = ViewBag.CurrentPage as int? ?? 1;
+    int pageSize = ViewBag.PageSize as int? ?? 20;
+    int totalPages = ViewBag.TotalPages as int? ?? 1;
+    int totalDocs = ViewBag.TotalCount as int? ?? docsList.Count;
+    int postedDocs = ViewBag.PostedCount as int? ?? docsList.Count(d => d.Status == DocumentStatus.Posted);
+    int pendingConv = ViewBag.PendingConversionCount as int? ?? docsList.Count(d => d.Status == DocumentStatus.Posted && d.ConversionStatus != DocumentConversionStatus.FullyConverted);
     bool hasAnyVisiblePrice = !docsList.Any() ? (!selectedModule.HasValue || CanShowPrice(selectedModule.Value)) : docsList.Any(d => CanShowPrice(d.Module));
-    decimal totalNet = docsList.Where(d => d.Status == DocumentStatus.Posted && CanShowPrice(d.Module)).Sum(d => d.TotalAmountNet);
+    decimal totalNet = ViewBag.PostedNetTotal as decimal? ?? docsList.Where(d => d.Status == DocumentStatus.Posted && CanShowPrice(d.Module)).Sum(d => d.TotalAmountNet);
 }
 
 <link rel="stylesheet" href="~/css/documents.css" asp-append-version="true" />
@@ -208,6 +211,7 @@
                 {
                     <input type="hidden" name="module" value="@selectedModule.Value" />
                 }
+                <input type="hidden" name="page" value="1" />
 
                 <div class="col-lg-3 col-md-6">
                     <select name="transactionTypeId" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -254,6 +258,15 @@
                             <i class="fa-solid fa-search"></i>
                         </button>
                     </div>
+                </div>
+
+                <div class="col-lg-1 col-md-2">
+                    <select name="pageSize" class="form-select form-select-sm" onchange="this.form.submit()" title="@T("عدد السجلات بالصفحة", "Records per page")" aria-label="@T("عدد السجلات بالصفحة", "Page Size")">
+                        <option value="10" selected="@(pageSize == 10)">10</option>
+                        <option value="20" selected="@(pageSize == 20)">20</option>
+                        <option value="50" selected="@(pageSize == 50)">50</option>
+                        <option value="100" selected="@(pageSize == 100)">100</option>
+                    </select>
                 </div>
 
                 <div class="col-lg-1 col-md-1 text-end">
@@ -386,6 +399,25 @@
                 </tbody>
             </table>
         </div>
+
+        @await Html.PartialAsync("Components/_ErpPagination", new ERP.Web.Models.UI.ErpPaginationModel
+        {
+            CurrentPage = currentPage,
+            TotalPages = totalPages,
+            TotalCount = totalDocs,
+            PageSize = pageSize,
+            BaseUrl = Url.Action("Index", "Documents") ?? "/Documents",
+            QueryParams = new Dictionary<string, string?>
+            {
+                ["module"] = selectedModule?.ToString(),
+                ["transactionTypeId"] = selectedTypeId?.ToString(),
+                ["status"] = selectedStatus?.ToString(),
+                ["conversionStatus"] = selectedConvStatus?.ToString(),
+                ["currencyId"] = selectedCurrencyId?.ToString(),
+                ["searchTerm"] = searchTerm,
+                ["pageSize"] = pageSize.ToString()
+            }
+        })
     </div>
 </div>
 

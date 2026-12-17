@@ -11,6 +11,7 @@
 @{
     var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
     var currentCulture = CultureInfo.CurrentUICulture.Name;
+    string T(string ar, string en) => isRtl ? ar : en;
 
     List<ERP.Domain.Entities.Company> allowedCompanies = new List<ERP.Domain.Entities.Company>();
     List<ERP.Domain.Entities.Branch> allowedBranches = new List<ERP.Domain.Entities.Branch>();
@@ -78,18 +79,18 @@
 }
 
 <!DOCTYPE html>
-<html lang="@currentCulture" dir="@(isRtl ? "rtl" : "ltr")">
+<html lang="@currentCulture" dir="@(isRtl ? "rtl" : "ltr")" data-theme="light">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - @Localizer["AppName"]</title>
 
-    <!-- Anti-flicker / No-Layout-Shift Sidebar Pre-render Check -->
+    <!-- Anti-flicker Sidebar Pre-render Check -->
     <script>
         (function () {
             try {
-                if (window.innerWidth >= 992 && localStorage.getItem('erp_sidebar_hidden') === 'true') {
-                    document.documentElement.classList.add('sidebar-is-hidden', 'no-sidebar-transition');
+                if (window.innerWidth >= 992 && localStorage.getItem('erp_sidebar_collapsed') === 'true') {
+                    document.documentElement.classList.add('no-sidebar-transition');
                 }
             } catch (e) { }
         })();
@@ -97,18 +98,18 @@
 
     <!-- FontAwesome 6 Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    
+
+    <!-- Enterprise Typography (Cairo for Arabic RTL, Inter for English LTR) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     @if (isRtl)
     {
-        <!-- Arabic Google Fonts & Bootstrap 5 RTL -->
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet" />
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet" />
     }
     else
     {
-        <!-- Bootstrap 5 LTR -->
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
     }
 
@@ -116,8 +117,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
 
-    <!-- Enterprise Desktop ERP Styles -->
+    <!-- ERP 2026 Centralized Design System -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/erp-print-engine.css" asp-append-version="true" />
 </head>
 <body>
     <div class="erp-wrapper">
@@ -126,692 +128,675 @@
             <!-- Overlay for Mobile/Tablet Sidebar Drawer -->
             <div class="erp-sidebar-overlay" id="sidebarOverlay"></div>
 
-            <!-- Desktop First Collapsible Multi-Level Sidebar -->
-            <aside class="erp-sidebar" id="erpSidebar">
-            <div class="erp-sidebar-brand d-flex align-items-center justify-content-between">
-                <div class="d-flex align-items-center overflow-hidden">
-                    <i class="fa-solid fa-layer-group brand-logo flex-shrink-0"></i>
-                    <span class="brand-text text-truncate">@Localizer["AppName"]</span>
+            <!-- Collapsible Multi-Level Enterprise Sidebar -->
+            <aside class="erp-sidebar" id="erpSidebar" aria-label="@T("القائمة الرئيسية", "Main Navigation")">
+                <div class="erp-sidebar-brand">
+                    <div class="erp-sidebar-brand-identity">
+                        <span class="brand-logo"><i class="fa-solid fa-layer-group"></i></span>
+                        <span class="brand-text">@Localizer["AppName"]</span>
+                    </div>
+                    <button type="button"
+                            class="sidebar-collapse-btn"
+                            id="sidebarInnerToggleBtn"
+                            title="@T("طي القائمة الجانبية (Ctrl + B)", "Collapse Sidebar (Ctrl + B)")"
+                            aria-label="@T("طي القائمة الجانبية", "Collapse Sidebar")">
+                        <i class="fa-solid @(isRtl ? "fa-angles-right" : "fa-angles-left")"></i>
+                    </button>
                 </div>
-                <button type="button" class="btn btn-sm btn-link sidebar-collapse-btn text-white-50 p-1 ms-auto" id="sidebarInnerToggleBtn" title="@(isRtl ? "إخفاء القائمة الجانبية (Ctrl + B)" : "Hide Sidebar (Ctrl + B)")">
-                    <i class="fa-solid @(isRtl ? "fa-angles-right" : "fa-angles-left")"></i>
-                </button>
-            </div>
 
-            <ul class="erp-sidebar-nav">
-                <!-- Dashboard -->
-                <li class="erp-nav-item">
-                    <a href="@Url.Action("Index", "Home")" class="erp-nav-link active">
-                        <i class="fa-solid fa-gauge-high nav-icon"></i>
-                        <span class="nav-text">@Localizer["Dashboard"]</span>
-                    </a>
-                </li>
+                <!-- Sidebar Menu Search -->
+                <div class="erp-sidebar-search">
+                    <div class="erp-sidebar-search-wrap">
+                        <i class="fa-solid fa-magnifying-glass erp-sidebar-search-icon"></i>
+                        <input type="text"
+                               id="erpSidebarSearchInput"
+                               class="erp-sidebar-search-input"
+                               placeholder="@T("بحث في القوائم... (Ctrl+K)", "Search menu... (Ctrl+K)")"
+                               autocomplete="off"
+                               aria-label="@T("بحث في القوائم", "Search Navigation Menu")" />
+                        <button type="button"
+                                id="erpSidebarSearchClear"
+                                class="erp-sidebar-search-clear"
+                                aria-label="@T("مسح البحث", "Clear Search")">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
 
-                <!-- Organization (Company, Branches, Fiscal Years) -->
-                @if (CurrentUserContext.HasPermission("Organization.Company.View") ||
-                     CurrentUserContext.HasPermission("Organization.Branch.View") ||
-                     CurrentUserContext.HasPermission("Organization.FiscalYear.View"))
-                {
+                <div id="erpSidebarSearchEmpty" class="erp-sidebar-search-empty">
+                    <i class="fa-solid fa-magnifying-glass mb-1 d-block"></i>
+                    @T("لا توجد شاشات مطابقة", "No matching screens found")
+                </div>
+
+                <ul class="erp-sidebar-nav">
+                    <!-- Dashboard -->
                     <li class="erp-nav-item">
-                        <a href="#menuOrg" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuOrg">
-                            <i class="fa-solid fa-sitemap nav-icon"></i>
-                            <span class="nav-text">@Localizer["Organization"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
+                        <a href="@Url.Action("Index", "Home")" class="erp-nav-link" title="@Localizer["Dashboard"]">
+                            <i class="fa-solid fa-gauge-high nav-icon"></i>
+                            <span class="nav-text">@Localizer["Dashboard"]</span>
                         </a>
-                        <ul class="collapse erp-submenu" id="menuOrg">
-                            @if (CurrentUserContext.HasPermission("Organization.Company.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Company")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon"></i><span class="nav-text">@Localizer["Company"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Organization.Branch.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Branch")" class="erp-nav-link"><i class="fa-solid fa-code-branch nav-icon"></i><span class="nav-text">@Localizer["Branches"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Organization.FiscalYear.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "FiscalYear")" class="erp-nav-link"><i class="fa-solid fa-calendar-check nav-icon"></i><span class="nav-text">@Localizer["FiscalYears"]</span></a></li>
-                            }
-                        </ul>
                     </li>
-                }
 
-                <!-- Administration (Users, Roles, Permissions, User Company, User Branch, Audit History) -->
-                @if (CurrentUserContext.HasPermission("Administration.Users.View") ||
-                     CurrentUserContext.HasPermission("Administration.Roles.View") ||
-                     CurrentUserContext.HasPermission("Administration.Permissions.View") ||
-                     CurrentUserContext.HasPermission("Administration.UserBranch.View") ||
-                     CurrentUserContext.HasPermission("Administration.PaymentMethodPermissions.View") ||
-                     CurrentUserContext.HasPermission("Administration.AuditHistory.View") ||
-                     CurrentUserContext.HasPermission("SystemSettings.Format.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuAdmin" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuAdmin">
-                            <i class="fa-solid fa-user-shield nav-icon"></i>
-                            <span class="nav-text">@Localizer["Administration"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuAdmin">
-                            @if (CurrentUserContext.HasPermission("Administration.Users.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "User")" class="erp-nav-link"><i class="fa-solid fa-users nav-icon"></i><span class="nav-text">@Localizer["Users"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.Roles.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Role")" class="erp-nav-link"><i class="fa-solid fa-id-card-clip nav-icon"></i><span class="nav-text">@Localizer["Roles"]</span></a></li>
-                                <li><a href="@Url.Action("ScreensReport", "Role")" class="erp-nav-link"><i class="fa-solid fa-table-list nav-icon"></i><span class="nav-text">استعلام شاشات الأدوار</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.Permissions.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Permission")" class="erp-nav-link"><i class="fa-solid fa-key nav-icon"></i><span class="nav-text">@Localizer["Permissions"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.UserBranch.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "UserBranch")" class="erp-nav-link"><i class="fa-solid fa-user-gear nav-icon"></i><span class="nav-text">@Localizer["UserBranchAssignment"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.PaymentMethodPermissions.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "PaymentMethodPermissions")" class="erp-nav-link"><i class="fa-solid fa-money-check-dollar nav-icon"></i><span class="nav-text">صلاحيات وسائل الدفع</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-sliders nav-icon"></i><span class="nav-text">تهيئة أنواع الحركات</span></a></li>
-                                <li><a href="@Url.Action("Permissions", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-user-lock nav-icon"></i><span class="nav-text">صلاحيات أنواع الحركات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.AuditHistory.View"))
-                            {
-                                <li>
-                                    <a href="@Url.Action("Index", "Audit")" class="erp-nav-link">
-                                        <i class="fa-solid fa-shield-halved nav-icon"></i>
-                                        <span class="nav-text">Audit History</span>
-                                    </a>
-                                </li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.Users.View,Administration.Permissions.View"))
-                            {
-                                <li>
-                                    <a href="@Url.Action("Index", "JournalMaintenance")" class="erp-nav-link">
-                                        <i class="fa-solid fa-wrench nav-icon text-danger"></i>
-                                        <span class="nav-text">صيانة وتحديث القيود</span>
-                                    </a>
-                                </li>
-                            }
-                            @if (CurrentUserContext.HasPermission("SystemSettings.Format.View"))
-                            {
-                                <li>
-                                    <a href="@Url.Action("FormatSettings", "SystemSettings")" class="erp-nav-link">
-                                        <i class="fa-solid fa-sliders nav-icon text-info"></i>
-                                        <span class="nav-text">إعدادات الأرقام والتاريخ</span>
-                                    </a>
-                                </li>
-                            }
-                            <li>
-                                <a href="@Url.Action("Index", "SystemFeedback")" class="erp-nav-link">
-                                    <i class="fa-solid fa-clipboard-question nav-icon text-warning"></i>
-                                    <span class="nav-text">اختبارات وملاحظات النظام</span>
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
-                }
+                    <!-- Organization (Company, Branches, Fiscal Years) -->
+                    @if (CurrentUserContext.HasPermission("Organization.Company.View") ||
+                         CurrentUserContext.HasPermission("Organization.Branch.View") ||
+                         CurrentUserContext.HasPermission("Organization.FiscalYear.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuOrg" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuOrg" title="@Localizer["Organization"]">
+                                <i class="fa-solid fa-sitemap nav-icon"></i>
+                                <span class="nav-text">@Localizer["Organization"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuOrg">
+                                @if (CurrentUserContext.HasPermission("Organization.Company.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Company")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon"></i><span class="nav-text">@Localizer["Company"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Organization.Branch.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Branch")" class="erp-nav-link"><i class="fa-solid fa-code-branch nav-icon"></i><span class="nav-text">@Localizer["Branches"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Organization.FiscalYear.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "FiscalYear")" class="erp-nav-link"><i class="fa-solid fa-calendar-check nav-icon"></i><span class="nav-text">@Localizer["FiscalYears"]</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Master Data -->
-                @if (CurrentUserContext.HasPermission("MasterData.Governorates.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Cities.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Salesmen.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Currencies.View") ||
-                     CurrentUserContext.HasPermission("MasterData.CustomerCategories.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Customers.View") ||
-                     CurrentUserContext.HasPermission("MasterData.VendorCategories.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Vendors.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Units.View") ||
-                     CurrentUserContext.HasPermission("MasterData.ItemGroups.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Items.View") ||
-                     CurrentUserContext.HasPermission("MasterData.ItemUnits.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Warehouses.View") ||
-                     CurrentUserContext.HasPermission("MasterData.Banks.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuMasterData" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuMasterData">
-                            <i class="fa-solid fa-database nav-icon"></i>
-                            <span class="nav-text">@Localizer["MasterData"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuMasterData">
-                            @if (CurrentUserContext.HasPermission("MasterData.Governorates.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Governorate")" class="erp-nav-link"><i class="fa-solid fa-map-location-dot nav-icon"></i><span class="nav-text">@Localizer["Governorates"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Cities.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "City")" class="erp-nav-link"><i class="fa-solid fa-city nav-icon"></i><span class="nav-text">@Localizer["Cities"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Salesmen.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Salesman")" class="erp-nav-link"><i class="fa-solid fa-user-tie nav-icon"></i><span class="nav-text">@Localizer["Salesmen"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Currencies.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Currency")" class="erp-nav-link"><i class="fa-solid fa-coins nav-icon"></i><span class="nav-text">@Localizer["Currencies"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Banks.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Banks")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon"></i><span class="nav-text">@(isRtl ? "البنوك" : "Banks")</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.CustomerCategories.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "CustomerCategory")" class="erp-nav-link"><i class="fa-solid fa-tags nav-icon"></i><span class="nav-text">@Localizer["CustomerCategories"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Customers.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Customer")" class="erp-nav-link"><i class="fa-solid fa-address-book nav-icon"></i><span class="nav-text">@Localizer["Customers"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.VendorCategories.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "VendorCategory")" class="erp-nav-link"><i class="fa-solid fa-boxes-packing nav-icon"></i><span class="nav-text">@Localizer["VendorCategories"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Vendors.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Vendor")" class="erp-nav-link"><i class="fa-solid fa-truck-field nav-icon"></i><span class="nav-text">@Localizer["Vendors"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Units.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Unit")" class="erp-nav-link"><i class="fa-solid fa-ruler-combined nav-icon"></i><span class="nav-text">@Localizer["Units"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.ItemGroups.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "ItemGroup")" class="erp-nav-link"><i class="fa-solid fa-folder-tree nav-icon"></i><span class="nav-text">@Localizer["ItemGroups"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Items.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Item")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">@Localizer["Items"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.ItemUnits.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "ItemUnit")" class="erp-nav-link"><i class="fa-solid fa-scale-balanced nav-icon"></i><span class="nav-text">@Localizer["ItemUnits"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("MasterData.Warehouses.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Warehouse")" class="erp-nav-link"><i class="fa-solid fa-warehouse nav-icon"></i><span class="nav-text">@Localizer["Warehouses"]</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.SerialNumbers.View,Inventory.Items.View"))
-                            {
-                                <li><a href="@Url.Action("Inquiry", "SerialNumbers")" class="erp-nav-link"><i class="fa-solid fa-barcode nav-icon"></i><span class="nav-text">استعلام وتتبع السيريال</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Administration -->
+                    @if (CurrentUserContext.HasPermission("Administration.Users.View") ||
+                         CurrentUserContext.HasPermission("Administration.Roles.View") ||
+                         CurrentUserContext.HasPermission("Administration.Permissions.View") ||
+                         CurrentUserContext.HasPermission("Administration.UserBranch.View") ||
+                         CurrentUserContext.HasPermission("Administration.PaymentMethodPermissions.View") ||
+                         CurrentUserContext.HasPermission("Administration.AuditHistory.View") ||
+                         CurrentUserContext.HasPermission("SystemSettings.Format.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuAdmin" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuAdmin" title="@Localizer["Administration"]">
+                                <i class="fa-solid fa-user-shield nav-icon"></i>
+                                <span class="nav-text">@Localizer["Administration"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuAdmin">
+                                @if (CurrentUserContext.HasPermission("Administration.Users.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "User")" class="erp-nav-link"><i class="fa-solid fa-users nav-icon"></i><span class="nav-text">@Localizer["Users"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.Roles.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Role")" class="erp-nav-link"><i class="fa-solid fa-id-card-clip nav-icon"></i><span class="nav-text">@Localizer["Roles"]</span></a></li>
+                                    <li><a href="@Url.Action("ScreensReport", "Role")" class="erp-nav-link"><i class="fa-solid fa-table-list nav-icon"></i><span class="nav-text">@T("استعلام شاشات الأدوار", "Role Screens Matrix")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.Permissions.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Permission")" class="erp-nav-link"><i class="fa-solid fa-key nav-icon"></i><span class="nav-text">@Localizer["Permissions"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.UserBranch.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "UserBranch")" class="erp-nav-link"><i class="fa-solid fa-user-gear nav-icon"></i><span class="nav-text">@Localizer["UserBranchAssignment"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.PaymentMethodPermissions.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "PaymentMethodPermissions")" class="erp-nav-link"><i class="fa-solid fa-money-check-dollar nav-icon"></i><span class="nav-text">@T("صلاحيات وسائل الدفع", "Payment Method Permissions")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-sliders nav-icon"></i><span class="nav-text">@T("تهيئة أنواع الحركات", "Transaction Types Setup")</span></a></li>
+                                    <li><a href="@Url.Action("Permissions", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-user-lock nav-icon"></i><span class="nav-text">@T("صلاحيات أنواع الحركات", "Transaction Type Permissions")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.AuditHistory.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Audit")" class="erp-nav-link"><i class="fa-solid fa-shield-halved nav-icon"></i><span class="nav-text">@T("سجل المراجعة والتدقيق", "Audit History")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.Users.View,Administration.Permissions.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "JournalMaintenance")" class="erp-nav-link"><i class="fa-solid fa-wrench nav-icon"></i><span class="nav-text">@T("صيانة وتحديث القيود", "Journal Maintenance")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("SystemSettings.Format.View"))
+                                {
+                                    <li><a href="@Url.Action("FormatSettings", "SystemSettings")" class="erp-nav-link"><i class="fa-solid fa-sliders nav-icon"></i><span class="nav-text">@T("إعدادات الأرقام والتاريخ", "Number & Date Format")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "PrintTemplates")" class="erp-nav-link"><i class="fa-solid fa-pen-ruler nav-icon"></i><span class="nav-text">@T("مصمّم قوالب الطباعة", "Print Templates Designer")</span></a></li>
+                                }
+                                <li><a href="@Url.Action("Index", "SystemFeedback")" class="erp-nav-link"><i class="fa-solid fa-clipboard-question nav-icon"></i><span class="nav-text">@T("اختبارات وملاحظات النظام", "System Feedback")</span></a></li>
+                            </ul>
+                        </li>
+                    }
 
+                    <!-- Master Data -->
+                    @if (CurrentUserContext.HasPermission("MasterData.Governorates.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Cities.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Salesmen.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Currencies.View") ||
+                         CurrentUserContext.HasPermission("MasterData.CustomerCategories.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Customers.View") ||
+                         CurrentUserContext.HasPermission("MasterData.VendorCategories.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Vendors.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Units.View") ||
+                         CurrentUserContext.HasPermission("MasterData.ItemGroups.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Items.View") ||
+                         CurrentUserContext.HasPermission("MasterData.ItemUnits.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Warehouses.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Banks.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuMasterData" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuMasterData" title="@Localizer["MasterData"]">
+                                <i class="fa-solid fa-database nav-icon"></i>
+                                <span class="nav-text">@Localizer["MasterData"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuMasterData">
+                                @if (CurrentUserContext.HasPermission("MasterData.Governorates.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Governorate")" class="erp-nav-link"><i class="fa-solid fa-map-location-dot nav-icon"></i><span class="nav-text">@Localizer["Governorates"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Cities.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "City")" class="erp-nav-link"><i class="fa-solid fa-city nav-icon"></i><span class="nav-text">@Localizer["Cities"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Salesmen.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Salesman")" class="erp-nav-link"><i class="fa-solid fa-user-tie nav-icon"></i><span class="nav-text">@Localizer["Salesmen"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Currencies.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Currency")" class="erp-nav-link"><i class="fa-solid fa-coins nav-icon"></i><span class="nav-text">@Localizer["Currencies"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Banks.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Banks")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon"></i><span class="nav-text">@T("البنوك", "Banks")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.CustomerCategories.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "CustomerCategory")" class="erp-nav-link"><i class="fa-solid fa-tags nav-icon"></i><span class="nav-text">@Localizer["CustomerCategories"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Customers.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Customer")" class="erp-nav-link"><i class="fa-solid fa-address-book nav-icon"></i><span class="nav-text">@Localizer["Customers"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.VendorCategories.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "VendorCategory")" class="erp-nav-link"><i class="fa-solid fa-boxes-packing nav-icon"></i><span class="nav-text">@Localizer["VendorCategories"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Vendors.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Vendor")" class="erp-nav-link"><i class="fa-solid fa-truck-field nav-icon"></i><span class="nav-text">@Localizer["Vendors"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Units.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Unit")" class="erp-nav-link"><i class="fa-solid fa-ruler-combined nav-icon"></i><span class="nav-text">@Localizer["Units"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.ItemGroups.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "ItemGroup")" class="erp-nav-link"><i class="fa-solid fa-folder-tree nav-icon"></i><span class="nav-text">@Localizer["ItemGroups"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Items.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Item")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">@Localizer["Items"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.ItemUnits.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "ItemUnit")" class="erp-nav-link"><i class="fa-solid fa-scale-balanced nav-icon"></i><span class="nav-text">@Localizer["ItemUnits"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Warehouses.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Warehouse")" class="erp-nav-link"><i class="fa-solid fa-warehouse nav-icon"></i><span class="nav-text">@Localizer["Warehouses"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.SerialNumbers.View,Inventory.Items.View"))
+                                {
+                                    <li><a href="@Url.Action("Inquiry", "SerialNumbers")" class="erp-nav-link"><i class="fa-solid fa-barcode nav-icon"></i><span class="nav-text">@T("استعلام وتتبع السيريال", "Serial Number Inquiry")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
+                    <!-- Sales -->
+                    @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.View,Sales.SalesInvoice.Add,Sales.Documents.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuSales" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuSales" title="@Localizer["Sales"]">
+                                <i class="fa-solid fa-cart-shopping nav-icon"></i>
+                                <span class="nav-text">@Localizer["Sales"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuSales">
+                                @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.View,Sales.Documents.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Documents", new { module = 1 })" class="erp-nav-link"><i class="fa-solid fa-file-invoice nav-icon"></i><span class="nav-text">@T("فواتير ومستندات المبيعات", "Sales Invoices & Documents")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.Add"))
+                                {
+                                    <li><a href="@Url.Action("Create", "Documents", new { module = 1 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">@T("إنشاء فاتورة / حركة بيع", "New Sales Invoice")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Sales -->
-                @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.View,Sales.SalesInvoice.Add,Sales.Documents.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuSales" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuSales">
-                            <i class="fa-solid fa-cart-shopping nav-icon"></i>
-                            <span class="nav-text">@Localizer["Sales"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuSales">
-                            @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.View,Sales.Documents.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Documents", new { module = 1 })" class="erp-nav-link"><i class="fa-solid fa-file-invoice nav-icon"></i><span class="nav-text">فواتير ومستندات المبيعات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.SalesInvoice.Add"))
-                            {
-                                <li><a href="@Url.Action("Create", "Documents", new { module = 1 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">إنشاء فاتورة / حركة بيع</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Purchases -->
+                    @if (CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.View,Purchases.PurchaseInvoice.Add,Purchases.Documents.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuPurchases" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuPurchases" title="@Localizer["Purchases"]">
+                                <i class="fa-solid fa-bag-shopping nav-icon"></i>
+                                <span class="nav-text">@Localizer["Purchases"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuPurchases">
+                                @if (CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.View,Purchases.Documents.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Documents", new { module = 2 })" class="erp-nav-link"><i class="fa-solid fa-cart-flatbed nav-icon"></i><span class="nav-text">@T("فواتير ومستندات المشتريات", "Purchase Invoices & Documents")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.Add"))
+                                {
+                                    <li><a href="@Url.Action("Create", "Documents", new { module = 2 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">@T("إنشاء فاتورة / حركة شراء", "New Purchase Invoice")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Purchases -->
-                @if (CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.View,Purchases.PurchaseInvoice.Add,Purchases.Documents.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuPurchases" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuPurchases">
-                            <i class="fa-solid fa-bag-shopping nav-icon"></i>
-                            <span class="nav-text">@Localizer["Purchases"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuPurchases">
-                            @if (CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.View,Purchases.Documents.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Documents", new { module = 2 })" class="erp-nav-link"><i class="fa-solid fa-cart-flatbed nav-icon"></i><span class="nav-text">فواتير ومستندات المشتريات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.PurchaseInvoice.Add"))
-                            {
-                                <li><a href="@Url.Action("Create", "Documents", new { module = 2 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">إنشاء فاتورة / حركة شراء</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Inventory -->
+                    @if (CurrentUserContext.HasPermission("Inventory.StockTransfer.View,Inventory.Items.View,Inventory.StockBalances.View,Inventory.Documents.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuInventory" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuInventory" title="@Localizer["Inventory"]">
+                                <i class="fa-solid fa-boxes-stacked nav-icon"></i>
+                                <span class="nav-text">@Localizer["Inventory"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuInventory">
+                                <li><a href="@Url.Action("Index", "Documents", new { module = 3 })" class="erp-nav-link"><i class="fa-solid fa-dolly nav-icon"></i><span class="nav-text">@T("حركات وأذون المخازن", "Inventory Transactions")</span></a></li>
+                                <li><a href="@Url.Action("Index", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-coins nav-icon"></i><span class="nav-text">@T("متوسط التكلفة والتقييم", "Costing & Valuation")</span></a></li>
+                                <li><a href="@Url.Action("AdjustmentAuditTrail", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-clock-rotate-left nav-icon"></i><span class="nav-text">@T("سجل تسويات التكلفة", "Cost Adjustment Trail")</span></a></li>
+                                @if (CurrentUserContext.HasPermission("Purchases.LandedCost.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "LandedCost")" class="erp-nav-link"><i class="fa-solid fa-ship nav-icon"></i><span class="nav-text">@T("توزيع مصاريف الاستيراد", "Landed Cost Allocation")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.LandedCost.Reports"))
+                                {
+                                    <li><a href="@Url.Action("Reports", "LandedCost")" class="erp-nav-link"><i class="fa-solid fa-chart-pie nav-icon"></i><span class="nav-text">@T("تقارير مصاريف الاستيراد", "Landed Cost Reports")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.StockTransfer.Add,Inventory.Items.Add"))
+                                {
+                                    <li><a href="@Url.Action("Create", "Documents", new { module = 3 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">@T("إنشاء إذن / حركة مخزنية", "New Inventory Voucher")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Inventory -->
-                @if (CurrentUserContext.HasPermission("Inventory.StockTransfer.View,Inventory.Items.View,Inventory.StockBalances.View,Inventory.Documents.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuInventory" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuInventory">
-                            <i class="fa-solid fa-boxes-stacked nav-icon"></i>
-                            <span class="nav-text">@Localizer["Inventory"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuInventory">
-                            <li><a href="@Url.Action("Index", "Documents", new { module = 3 })" class="erp-nav-link"><i class="fa-solid fa-dolly nav-icon"></i><span class="nav-text">حركات وأذون المخازن</span></a></li>
-                            <li><a href="@Url.Action("Index", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-coins nav-icon"></i><span class="nav-text">متوسط التكلفة والتقييم</span></a></li>
-                            <li><a href="@Url.Action("AdjustmentAuditTrail", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-clock-rotate-left nav-icon"></i><span class="nav-text">سجل تسويات التكلفة</span></a></li>
-                            @if (CurrentUserContext.HasPermission("Purchases.LandedCost.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "LandedCost")" class="erp-nav-link"><i class="fa-solid fa-ship nav-icon"></i><span class="nav-text">توزيع مصاريف الاستيراد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.LandedCost.Reports"))
-                            {
-                                <li><a href="@Url.Action("Reports", "LandedCost")" class="erp-nav-link"><i class="fa-solid fa-chart-pie nav-icon"></i><span class="nav-text">تقارير مصاريف الاستيراد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.StockTransfer.Add,Inventory.Items.Add"))
-                            {
-                                <li><a href="@Url.Action("Create", "Documents", new { module = 3 })" class="erp-nav-link"><i class="fa-solid fa-circle-plus nav-icon"></i><span class="nav-text">إنشاء إذن / حركة مخزنية</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Fixed Assets & Depreciation -->
+                    @if (CurrentUserContext.HasPermission("FixedAssets.Asset.View,FixedAssets.Category.View,FixedAssets.Depreciation.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuFixedAssets" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuFixedAssets" title="@T("الأصول الثابتة والإهلاكات", "Fixed Assets")">
+                                <i class="fa-solid fa-building nav-icon"></i>
+                                <span class="nav-text">@T("الأصول الثابتة والإهلاكات", "Fixed Assets")</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuFixedAssets">
+                                <li><a href="@Url.Action("Index", "FixedAssets")" class="erp-nav-link"><i class="fa-solid fa-cube nav-icon"></i><span class="nav-text">@T("سجل الأصول الثابتة", "Assets Register")</span></a></li>
+                                <li><a href="@Url.Action("Create", "FixedAssets")" class="erp-nav-link"><i class="fa-solid fa-plus nav-icon"></i><span class="nav-text">@T("إضافة أصل جديد", "Add Fixed Asset")</span></a></li>
+                                <li><a href="@Url.Action("Index", "AssetDepreciation")" class="erp-nav-link"><i class="fa-solid fa-calculator nav-icon"></i><span class="nav-text">@T("تشغيل الإهلاكات الدورية", "Depreciation Runs")</span></a></li>
+                                <li><a href="@Url.Action("Index", "AssetCategories")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">@T("مجموعات وتصنيفات الأصول", "Asset Categories")</span></a></li>
+                                <li><a href="@Url.Action("Index", "FixedAssetReports")" class="erp-nav-link"><i class="fa-solid fa-chart-pie nav-icon"></i><span class="nav-text">@T("تقارير الأصول الثابتة", "Fixed Asset Reports")</span></a></li>
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Fixed Assets & Depreciation (الأصول الثابتة والإهلاكات) -->
-                @if (CurrentUserContext.HasPermission("FixedAssets.Asset.View,FixedAssets.Category.View,FixedAssets.Depreciation.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuFixedAssets" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuFixedAssets">
-                            <i class="fa-solid fa-building nav-icon"></i>
-                            <span class="nav-text">الأصول الثابتة والإهلاكات</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuFixedAssets">
-                            <li><a href="@Url.Action("Index", "FixedAssets")" class="erp-nav-link"><i class="fa-solid fa-cube nav-icon"></i><span class="nav-text">سجل الأصول الثابتة</span></a></li>
-                            <li><a href="@Url.Action("Create", "FixedAssets")" class="erp-nav-link"><i class="fa-solid fa-plus nav-icon"></i><span class="nav-text">إضافة أصل جديد</span></a></li>
-                            <li><a href="@Url.Action("Index", "AssetDepreciation")" class="erp-nav-link"><i class="fa-solid fa-calculator nav-icon"></i><span class="nav-text">تشغيل الإهلاكات الدورية</span></a></li>
-                            <li><a href="@Url.Action("Index", "AssetCategories")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">مجموعات وتصنيفات الأصول</span></a></li>
-                            <li><a href="@Url.Action("Index", "FixedAssetReports")" class="erp-nav-link"><i class="fa-solid fa-chart-pie nav-icon"></i><span class="nav-text">تقارير الأصول الثابتة</span></a></li>
-                        </ul>
-                    </li>
-                }
+                    <!-- Accounting -->
+                    @if (CurrentUserContext.HasPermission("Accounting.JournalVoucher.View") ||
+                         CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View") ||
+                         CurrentUserContext.HasPermission("Accounting.ChartOfAccounts.View") ||
+                         CurrentUserContext.HasPermission("Accounting.CostCenters.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuAccounting" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuAccounting" title="@Localizer["Accounting"]">
+                                <i class="fa-solid fa-book-journal-whills nav-icon"></i>
+                                <span class="nav-text">@Localizer["Accounting"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuAccounting">
+                                @if (CurrentUserContext.HasPermission("Accounting.JournalVoucher.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "JournalEntries")" class="erp-nav-link"><i class="fa-solid fa-file-invoice-dollar nav-icon"></i><span class="nav-text">@T("قيود اليومية", "Journal Entries")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "CurrencyRevaluations")" class="erp-nav-link"><i class="fa-solid fa-scale-balanced nav-icon"></i><span class="nav-text">@T("إعادة تقييم العملات الأجنبية", "Currency Revaluation")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Accounting.ChartOfAccounts.View"))
+                                {
+                                    <li><a href="@Url.Action("Tree", "Accounts")" class="erp-nav-link"><i class="fa-solid fa-network-wired nav-icon"></i><span class="nav-text">@T("شجرة الحسابات", "Chart of Accounts (Tree)")</span></a></li>
+                                    <li><a href="@Url.Action("Index", "Accounts")" class="erp-nav-link"><i class="fa-solid fa-sitemap nav-icon"></i><span class="nav-text">@T("دليل الحسابات (جدول)", "Chart of Accounts (Grid)")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Accounting.CostCenters.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "CostCenters")" class="erp-nav-link"><i class="fa-solid fa-bullseye nav-icon"></i><span class="nav-text">@T("مراكز التكلفة", "Cost Centers")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Accounting -->
-                @if (CurrentUserContext.HasPermission("Accounting.JournalVoucher.View") ||
-                     CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View") ||
-                     CurrentUserContext.HasPermission("Accounting.ChartOfAccounts.View") ||
-                     CurrentUserContext.HasPermission("Accounting.CostCenters.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuAccounting" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuAccounting">
-                            <i class="fa-solid fa-book-journal-whills nav-icon"></i>
-                            <span class="nav-text">@Localizer["Accounting"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuAccounting">
-                            @if (CurrentUserContext.HasPermission("Accounting.JournalVoucher.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "JournalEntries")" class="erp-nav-link"><i class="fa-solid fa-file-invoice-dollar nav-icon"></i><span class="nav-text">قيود اليومية</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Accounting.CurrencyRevaluation.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "CurrencyRevaluations")" class="erp-nav-link"><i class="fa-solid fa-scale-balanced nav-icon"></i><span class="nav-text">إعادة تقييم العملات الأجنبية</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Accounting.ChartOfAccounts.View"))
-                            {
-                                <li><a href="@Url.Action("Tree", "Accounts")" class="erp-nav-link"><i class="fa-solid fa-network-wired nav-icon"></i><span class="nav-text">شجرة الحسابات (Tree View)</span></a></li>
-                                <li><a href="@Url.Action("Index", "Accounts")" class="erp-nav-link"><i class="fa-solid fa-sitemap nav-icon"></i><span class="nav-text">دليل الحسابات (جدول وبحث)</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Accounting.CostCenters.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "CostCenters")" class="erp-nav-link"><i class="fa-solid fa-bullseye nav-icon"></i><span class="nav-text">مراكز التكلفة</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Cash & Banks -->
+                    @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Cash.Cheque.View,Cash.Cheque.Receive,Cash.Cheque.Deposit,Cash.Cheque.Collect,Cash.Cheque.PartialCollect,Cash.OutgoingCheque.View,Cash.OutgoingCheque.Issue"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuCashBank" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuCashBank" title="@T("المقبوضات والمدفوعات", "Cash & Banks")">
+                                <i class="fa-solid fa-money-bill-transfer nav-icon"></i>
+                                <span class="nav-text">@T("المقبوضات والمدفوعات", "Cash & Banks")</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuCashBank">
+                                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "CashBankVouchers")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">@T("سندات القبض والصرف", "Receipt & Payment Vouchers")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
+                                {
+                                    <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Receipt" })" class="erp-nav-link"><i class="fa-solid fa-arrow-down nav-icon"></i><span class="nav-text">@T("سند قبض جديد", "New Receipt Voucher")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.PaymentVoucher.Add"))
+                                {
+                                    <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Payment" })" class="erp-nav-link"><i class="fa-solid fa-arrow-up nav-icon"></i><span class="nav-text">@T("سند صرف جديد", "New Payment Voucher")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.Cheque.Receive"))
+                                {
+                                    <li><a href="@Url.Action("Receive", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-file-circle-plus nav-icon"></i><span class="nav-text">@T("استلام شيكات واردة", "Receive Incoming Cheques")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.Cheque.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-money-check-dollar nav-icon"></i><span class="nav-text">@T("إدارة الشيكات الواردة", "Incoming Cheques")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.Cheque.Deposit"))
+                                {
+                                    <li><a href="@Url.Action("Deposit", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon"></i><span class="nav-text">@T("إيداع شيكات بالبنك", "Deposit Cheques")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
+                                {
+                                    <li><a href="@Url.Action("Collect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-hand-holding-dollar nav-icon"></i><span class="nav-text">@T("تحصيل الشيكات", "Collect Cheques")</span></a></li>
+                                    <li><a href="@Url.Action("BatchCollect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-layer-group nav-icon"></i><span class="nav-text">@T("تحصيل شيكات مجمع", "Batch Cheque Collection")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.Issue"))
+                                {
+                                    <li><a href="@Url.Action("Issue", "OutgoingCheques")" class="erp-nav-link"><i class="fa-solid fa-file-export nav-icon"></i><span class="nav-text">@T("إصدار شيكات للموردين", "Issue Outgoing Cheques")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "OutgoingCheques")" class="erp-nav-link"><i class="fa-solid fa-money-check nav-icon"></i><span class="nav-text">@T("إدارة الشيكات الصادرة", "Outgoing Cheques")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Cash & Banks (سندات القبض والصرف والشيكات) -->
-                @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View,Cash.Cheque.View,Cash.Cheque.Receive,Cash.Cheque.Deposit,Cash.Cheque.Collect,Cash.Cheque.PartialCollect,Cash.OutgoingCheque.View,Cash.OutgoingCheque.Issue"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuCashBank" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuCashBank">
-                            <i class="fa-solid fa-money-bill-transfer nav-icon"></i>
-                            <span class="nav-text">المقبوضات والمدفوعات</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuCashBank">
-                            @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.View,Cash.PaymentVoucher.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "CashBankVouchers")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">سندات القبض والصرف</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.ReceiptVoucher.Add"))
-                            {
-                                <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Receipt" })" class="erp-nav-link"><i class="fa-solid fa-arrow-down nav-icon text-success"></i><span class="nav-text">سند قبض جديد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.PaymentVoucher.Add"))
-                            {
-                                <li><a href="@Url.Action("Create", "CashBankVouchers", new { type = "Payment" })" class="erp-nav-link"><i class="fa-solid fa-arrow-up nav-icon text-danger"></i><span class="nav-text">سند صرف جديد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.Cheque.Receive"))
-                            {
-                                <li><a href="@Url.Action("Receive", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-file-circle-plus nav-icon text-success"></i><span class="nav-text">استلام شيكات واردة</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.Cheque.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-money-check-dollar nav-icon text-primary"></i><span class="nav-text">إدارة الشيكات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.Cheque.Deposit"))
-                            {
-                                <li><a href="@Url.Action("Deposit", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-building-columns nav-icon text-info"></i><span class="nav-text">إيداع شيكات بالبنك</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.Cheque.Collect,Cash.Cheque.PartialCollect"))
-                            {
-                                <li><a href="@Url.Action("Collect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-hand-holding-dollar nav-icon text-success"></i><span class="nav-text">تحصيل الشيكات</span></a></li>
-                                <li><a href="@Url.Action("BatchCollect", "Cheques")" class="erp-nav-link"><i class="fa-solid fa-layer-group nav-icon text-success"></i><span class="nav-text">تحصيل شيكات مجمع</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.Issue"))
-                            {
-                                <li><a href="@Url.Action("Issue", "OutgoingCheques")" class="erp-nav-link"><i class="fa-solid fa-file-export nav-icon text-danger"></i><span class="nav-text">إصدار شيكات للموردين</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Cash.OutgoingCheque.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "OutgoingCheques")" class="erp-nav-link"><i class="fa-solid fa-money-check nav-icon text-warning"></i><span class="nav-text">إدارة الشيكات الصادرة</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Accounting Reports -->
+                    @if (CurrentUserContext.HasPermission("Reports.GeneralReports.View,Reports.AccountStatement.View,Reports.CustomerStatement.View,Reports.VendorStatement.View,Reports.SubLedgerSummary.View,Reports.TrialBalance.View,Reports.GeneralLedger.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuReports" title="@T("التقارير المحاسبية", "Accounting Reports")">
+                                <i class="fa-solid fa-chart-line nav-icon"></i>
+                                <span class="nav-text">@T("التقارير المحاسبية", "Accounting Reports")</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuReports">
+                                @if (CurrentUserContext.HasPermission("Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Reports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">@T("فهرس التقارير", "Reports Directory")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Reports.AccountStatement.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("AccountStatement", "Reports")" class="erp-nav-link"><i class="fa-solid fa-file-invoice nav-icon"></i><span class="nav-text">@T("كشف حساب مالي", "Account Statement")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Reports.CustomerStatement.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("CustomerStatement", "Reports")" class="erp-nav-link"><i class="fa-solid fa-users nav-icon"></i><span class="nav-text">@T("كشف حساب عميل", "Customer Statement")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Reports.VendorStatement.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("VendorStatement", "Reports")" class="erp-nav-link"><i class="fa-solid fa-truck-moving nav-icon"></i><span class="nav-text">@T("كشف حساب مورد", "Vendor Statement")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Reports.SubLedgerSummary.View,Reports.CustomerStatement.View,Reports.VendorStatement.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("SubLedgerSummary", "Reports")" class="erp-nav-link"><i class="fa-solid fa-address-book nav-icon"></i><span class="nav-text">@T("أرصدة العملاء والموردين", "Sub-Ledger Balances")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Reports.TrialBalance.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("TrialBalance", "Reports")" class="erp-nav-link"><i class="fa-solid fa-scale-balanced nav-icon"></i><span class="nav-text">@T("ميزان المراجعة", "Trial Balance")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Reports.GeneralLedger.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("GeneralLedger", "Reports")" class="erp-nav-link"><i class="fa-solid fa-book-journal-whills nav-icon"></i><span class="nav-text">@T("دفتر الأستاذ العام", "General Ledger")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Reports -->
-                @if (CurrentUserContext.HasPermission("Reports.GeneralReports.View,Reports.AccountStatement.View,Reports.CustomerStatement.View,Reports.VendorStatement.View,Reports.SubLedgerSummary.View,Reports.TrialBalance.View,Reports.GeneralLedger.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuReports">
-                            <i class="fa-solid fa-chart-line nav-icon"></i>
-                            <span class="nav-text">التقارير المحاسبية</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuReports">
-                            @if (CurrentUserContext.HasPermission("Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "Reports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">فهرس التقارير</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Reports.AccountStatement.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("AccountStatement", "Reports")" class="erp-nav-link"><i class="fa-solid fa-file-invoice nav-icon"></i><span class="nav-text">كشف حساب مالي</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Reports.CustomerStatement.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("CustomerStatement", "Reports")" class="erp-nav-link"><i class="fa-solid fa-users nav-icon"></i><span class="nav-text">كشف حساب عميل</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Reports.VendorStatement.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("VendorStatement", "Reports")" class="erp-nav-link"><i class="fa-solid fa-truck-moving nav-icon"></i><span class="nav-text">كشف حساب مورد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Reports.SubLedgerSummary.View,Reports.CustomerStatement.View,Reports.VendorStatement.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("SubLedgerSummary", "Reports")" class="erp-nav-link"><i class="fa-solid fa-address-book nav-icon"></i><span class="nav-text">إجمالي أرصدة العملاء والموردين</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Reports.TrialBalance.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("TrialBalance", "Reports")" class="erp-nav-link"><i class="fa-solid fa-scale-balanced nav-icon"></i><span class="nav-text">ميزان المراجعة</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Reports.GeneralLedger.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("GeneralLedger", "Reports")" class="erp-nav-link"><i class="fa-solid fa-book-journal-whills nav-icon"></i><span class="nav-text">دفتر الأستاذ العام</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Sales Reports -->
+                    @if (CurrentUserContext.HasPermission("Reports.SalesReports.View,Reports.GeneralReports.View,Sales.ReportsCatalog.View,Sales.SalesSummary.View,Sales.InvoiceDetails.View,Sales.ByItem.View,Sales.ByCustomer.View,Sales.BySalesman.View,Sales.ReturnsAndNet.View,Sales.BranchComparison.View,Sales.TopSellingAndStagnant.View,Sales.FulfillmentTracking.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuSalesReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuSalesReports" title="@T("تقارير المبيعات", "Sales Reports")">
+                                <i class="fa-solid fa-chart-pie nav-icon"></i>
+                                <span class="nav-text">@T("تقارير المبيعات", "Sales Reports")</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuSalesReports">
+                                @if (CurrentUserContext.HasPermission("Sales.ReportsCatalog.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">@T("فهرس تقارير المبيعات", "Sales Reports Catalog")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.SalesSummary.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("SalesSummary", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-calendar-days nav-icon"></i><span class="nav-text">@T("ملخص المبيعات", "Sales Summary")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.InvoiceDetails.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("InvoiceDetails", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-file-invoice-dollar nav-icon"></i><span class="nav-text">@T("تفاصيل فواتير البيع", "Sales Invoice Details")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.ByItem.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ByItem", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">@T("المبيعات حسب الصنف", "Sales by Item")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.ByCustomer.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ByCustomer", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-users nav-icon"></i><span class="nav-text">@T("المبيعات حسب العميل", "Sales by Customer")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.BySalesman.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("BySalesman", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-user-tie nav-icon"></i><span class="nav-text">@T("المبيعات حسب المندوب", "Sales by Salesman")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.ReturnsAndNet.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ReturnsAndNet", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-rotate-left nav-icon"></i><span class="nav-text">@T("المرتجعات وصافي المبيعات", "Returns & Net Sales")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.BranchComparison.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("BranchComparison", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-code-compare nav-icon"></i><span class="nav-text">@T("مقارنة الفروع والفترات", "Branch Comparison")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.TopSellingAndStagnant.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("TopSellingAndStagnant", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-arrow-trend-up nav-icon"></i><span class="nav-text">@T("الأكثر مبيعاً والراكد", "Top Selling & Stagnant")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Sales.FulfillmentTracking.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("FulfillmentTracking", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">@T("متابعة استكمال المخزون", "Fulfillment Tracking")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Sales Reports -->
-                @if (CurrentUserContext.HasPermission("Reports.SalesReports.View,Reports.GeneralReports.View,Sales.ReportsCatalog.View,Sales.SalesSummary.View,Sales.InvoiceDetails.View,Sales.ByItem.View,Sales.ByCustomer.View,Sales.BySalesman.View,Sales.ReturnsAndNet.View,Sales.BranchComparison.View,Sales.TopSellingAndStagnant.View,Sales.FulfillmentTracking.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuSalesReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuSalesReports">
-                            <i class="fa-solid fa-chart-pie nav-icon text-success"></i>
-                            <span class="nav-text">تقارير المبيعات</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuSalesReports">
-                            @if (CurrentUserContext.HasPermission("Sales.ReportsCatalog.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">فهرس تقارير المبيعات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.SalesSummary.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("SalesSummary", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-calendar-days nav-icon"></i><span class="nav-text">ملخص المبيعات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.InvoiceDetails.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("InvoiceDetails", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-file-invoice-dollar nav-icon"></i><span class="nav-text">تفاصيل فواتير البيع</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.ByItem.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ByItem", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">المبيعات حسب الصنف</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.ByCustomer.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ByCustomer", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-users nav-icon"></i><span class="nav-text">المبيعات حسب العميل</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.BySalesman.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("BySalesman", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-user-tie nav-icon"></i><span class="nav-text">المبيعات حسب المندوب</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.ReturnsAndNet.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ReturnsAndNet", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-rotate-left nav-icon"></i><span class="nav-text">المرتجعات وصافي المبيعات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.BranchComparison.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("BranchComparison", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-code-compare nav-icon"></i><span class="nav-text">مقارنة الفروع والفترات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.TopSellingAndStagnant.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("TopSellingAndStagnant", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-arrow-trend-up nav-icon"></i><span class="nav-text">الأكثر مبيعاً والراكد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Sales.FulfillmentTracking.View,Reports.SalesReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("FulfillmentTracking", "SalesReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">متابعة استكمال المخزون</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Purchases Reports -->
+                    @if (CurrentUserContext.HasPermission("Reports.PurchaseReports.View,Reports.GeneralReports.View,Purchases.ReportsCatalog.View,Purchases.PurchaseSummary.View,Purchases.InvoiceDetails.View,Purchases.ByItem.View,Purchases.ByVendor.View,Purchases.ReturnsAndNet.View,Purchases.PriceHistory.View,Purchases.PendingStock.View,Purchases.ReceiptTracking.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuPurchaseReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuPurchaseReports" title="@T("تقارير المشتريات", "Purchase Reports")">
+                                <i class="fa-solid fa-bag-shopping nav-icon"></i>
+                                <span class="nav-text">@T("تقارير المشتريات", "Purchase Reports")</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuPurchaseReports">
+                                @if (CurrentUserContext.HasPermission("Purchases.ReportsCatalog.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">@T("فهرس تقارير المشتريات", "Purchase Reports Catalog")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.PurchaseSummary.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("PurchaseSummary", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-calendar-days nav-icon"></i><span class="nav-text">@T("ملخص المشتريات", "Purchase Summary")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.InvoiceDetails.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("InvoiceDetails", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-file-invoice nav-icon"></i><span class="nav-text">@T("تفاصيل فواتير الشراء", "Purchase Invoice Details")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.ByItem.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ByItem", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">@T("المشتريات حسب الصنف", "Purchases by Item")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.ByVendor.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ByVendor", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-truck-moving nav-icon"></i><span class="nav-text">@T("المشتريات حسب المورد", "Purchases by Vendor")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.ReturnsAndNet.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ReturnsAndNet", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-rotate-left nav-icon"></i><span class="nav-text">@T("مرتجعات الشراء والصافي", "Purchase Returns & Net")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.PriceHistory.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("PriceHistory", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-tags nav-icon"></i><span class="nav-text">@T("مقارنة أسعار الشراء", "Purchase Price History")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.PendingStock.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("PendingStock", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-warehouse nav-icon"></i><span class="nav-text">@T("فواتير بدون حركة مخزن", "Pending Stock Invoices")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Purchases.ReceiptTracking.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ReceiptTracking", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-dolly nav-icon"></i><span class="nav-text">@T("متابعة الكميات المستلمة", "Receipt Tracking")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Purchases Reports -->
-                @if (CurrentUserContext.HasPermission("Reports.PurchaseReports.View,Reports.GeneralReports.View,Purchases.ReportsCatalog.View,Purchases.PurchaseSummary.View,Purchases.InvoiceDetails.View,Purchases.ByItem.View,Purchases.ByVendor.View,Purchases.ReturnsAndNet.View,Purchases.PriceHistory.View,Purchases.PendingStock.View,Purchases.ReceiptTracking.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuPurchaseReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuPurchaseReports">
-                            <i class="fa-solid fa-cart-shopping nav-icon text-warning"></i>
-                            <span class="nav-text">تقارير المشتريات</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuPurchaseReports">
-                            @if (CurrentUserContext.HasPermission("Purchases.ReportsCatalog.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">فهرس تقارير المشتريات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.PurchaseSummary.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("PurchaseSummary", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-calendar-days nav-icon"></i><span class="nav-text">ملخص المشتريات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.InvoiceDetails.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("InvoiceDetails", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-file-invoice nav-icon"></i><span class="nav-text">تفاصيل فواتير الشراء</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.ByItem.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ByItem", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-boxes-stacked nav-icon"></i><span class="nav-text">المشتريات حسب الصنف</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.ByVendor.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ByVendor", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-truck-moving nav-icon"></i><span class="nav-text">المشتريات حسب المورد</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.ReturnsAndNet.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ReturnsAndNet", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-rotate-left nav-icon"></i><span class="nav-text">مرتجعات الشراء والصافي</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.PriceHistory.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("PriceHistory", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-tags nav-icon"></i><span class="nav-text">مقارنة أسعار الشراء</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.PendingStock.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("PendingStock", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-warehouse nav-icon"></i><span class="nav-text">فواتير بدون حركة مخزن</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Purchases.ReceiptTracking.View,Reports.PurchaseReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ReceiptTracking", "PurchaseReports")" class="erp-nav-link"><i class="fa-solid fa-dolly nav-icon"></i><span class="nav-text">متابعة الكميات المستلمة</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
+                    <!-- Inventory Reports -->
+                    @if (CurrentUserContext.HasPermission("Reports.InventoryReports.View,Reports.GeneralReports.View,Inventory.ReportsCatalog.View,Inventory.StockBalances.View,Inventory.ItemStockCard.View,Inventory.InwardOutward.View,Inventory.WarehouseTransfers.View,Inventory.ReturnsAndAdjustments.View,Inventory.ReservedAndAvailable.View,Inventory.ReorderLevelAlert.View,Inventory.DeadStock.View,Inventory.SerialNumbersReport.View,Inventory.StockDiscrepancy.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuInventoryReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuInventoryReports" title="@T("تقارير المخازن", "Inventory Reports")">
+                                <i class="fa-solid fa-warehouse nav-icon"></i>
+                                <span class="nav-text">@T("تقارير المخازن", "Inventory Reports")</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuInventoryReports">
+                                @if (CurrentUserContext.HasPermission("Inventory.ReportsCatalog.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">@T("فهرس تقارير المخازن", "Inventory Reports Catalog")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.StockBalances.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("StockBalances", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-layer-group nav-icon"></i><span class="nav-text">@T("أرصدة الأصناف بالمخازن", "Stock Balances")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.ItemStockCard.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ItemStockCard", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-address-card nav-icon"></i><span class="nav-text">@T("كارت الصنف التفصيلي", "Item Stock Card")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.InwardOutward.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("InwardOutward", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-right-left nav-icon"></i><span class="nav-text">@T("الوارد والمنصرف خلال فترة", "Inward & Outward")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.WarehouseTransfers.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("WarehouseTransfers", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-truck-ramp-box nav-icon"></i><span class="nav-text">@T("التحويلات بين المخازن", "Warehouse Transfers")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.ReturnsAndAdjustments.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ReturnsAndAdjustments", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-sliders nav-icon"></i><span class="nav-text">@T("المرتجعات والتسويات", "Returns & Adjustments")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.ReservedAndAvailable.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ReservedAndAvailable", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-lock nav-icon"></i><span class="nav-text">@T("المحجوز والمتاح للبيع", "Reserved & Available")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.ReservedAndAvailable.View,Inventory.StockBalances.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ItemAvailability", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-cubes-stacked nav-icon"></i><span class="nav-text">@T("استعلام توفر الصنف", "Item Availability")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.ReorderLevelAlert.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("ReorderLevelAlert", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-bell nav-icon"></i><span class="nav-text">@T("حد إعادة الطلب والنواقص", "Reorder Level Alerts")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.DeadStock.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("DeadStock", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-hourglass-end nav-icon"></i><span class="nav-text">@T("الأصناف الراكدة", "Dead Stock")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.SerialNumbersReport.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("SerialNumbers", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-barcode nav-icon"></i><span class="nav-text">@T("الأرقام المسلسلة وحركتها", "Serial Numbers Report")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.StockDiscrepancy.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
+                                {
+                                    <li><a href="@Url.Action("StockDiscrepancy", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-scale-unbalanced nav-icon"></i><span class="nav-text">@T("فروقات الرصيد المحسوب", "Stock Discrepancy")</span></a></li>
+                                    <li><a href="@Url.Action("Profitability", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-chart-line nav-icon"></i><span class="nav-text">@T("أرباح المبيعات وتكلفة COGS", "Sales Profitability & COGS")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
 
-                <!-- Inventory Reports -->
-                @if (CurrentUserContext.HasPermission("Reports.InventoryReports.View,Reports.GeneralReports.View,Inventory.ReportsCatalog.View,Inventory.StockBalances.View,Inventory.ItemStockCard.View,Inventory.InwardOutward.View,Inventory.WarehouseTransfers.View,Inventory.ReturnsAndAdjustments.View,Inventory.ReservedAndAvailable.View,Inventory.ReorderLevelAlert.View,Inventory.DeadStock.View,Inventory.SerialNumbersReport.View,Inventory.StockDiscrepancy.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuInventoryReports" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuInventoryReports">
-                            <i class="fa-solid fa-boxes-stacked nav-icon text-info"></i>
-                            <span class="nav-text">تقارير المخازن</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuInventoryReports">
-                            @if (CurrentUserContext.HasPermission("Inventory.ReportsCatalog.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-list-check nav-icon"></i><span class="nav-text">فهرس تقارير المخازن</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.StockBalances.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("StockBalances", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-layer-group nav-icon"></i><span class="nav-text">أرصدة الأصناف بالمخازن</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.ItemStockCard.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ItemStockCard", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-address-card nav-icon"></i><span class="nav-text">كارت الصنف التفصيلي</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.InwardOutward.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("InwardOutward", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-right-left nav-icon"></i><span class="nav-text">الوارد والمنصرف خلال فترة</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.WarehouseTransfers.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("WarehouseTransfers", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-truck-ramp-box nav-icon"></i><span class="nav-text">التحويلات بين المخازن</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.ReturnsAndAdjustments.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ReturnsAndAdjustments", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-sliders nav-icon"></i><span class="nav-text">المرتجعات والتسويات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.ReservedAndAvailable.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ReservedAndAvailable", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-lock nav-icon"></i><span class="nav-text">المحجوز والمتاح للبيع</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.ReservedAndAvailable.View,Inventory.StockBalances.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ItemAvailability", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-cubes-stacked nav-icon"></i><span class="nav-text">استعلام توفر الصنف (المتاح والوارد)</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.ReorderLevelAlert.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("ReorderLevelAlert", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-bell nav-icon"></i><span class="nav-text">حد إعادة الطلب والنواقص</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.DeadStock.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("DeadStock", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-hourglass-end nav-icon"></i><span class="nav-text">الأصناف الراكدة</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.SerialNumbersReport.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("SerialNumbers", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-barcode nav-icon"></i><span class="nav-text">الأرقام المسلسلة وسجل حركتها</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.StockDiscrepancy.View,Reports.InventoryReports.View,Reports.GeneralReports.View"))
-                            {
-                                <li><a href="@Url.Action("StockDiscrepancy", "InventoryReports")" class="erp-nav-link"><i class="fa-solid fa-scale-unbalanced nav-icon"></i><span class="nav-text">فروقات الرصيد المحسوب</span></a></li>
-                                <li><a href="@Url.Action("Profitability", "InventoryCosting")" class="erp-nav-link"><i class="fa-solid fa-chart-line nav-icon"></i><span class="nav-text">أرباح المبيعات وتكلفة COGS</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
-
-                <!-- Settings (Transaction Types & Charges/Discounts) -->
-                @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View,Inventory.DocumentAdjustments.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View"))
-                {
-                    <li class="erp-nav-item">
-                        <a href="#menuSettings" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuSettings">
-                            <i class="fa-solid fa-sliders nav-icon"></i>
-                            <span class="nav-text">@Localizer["Settings"]</span>
-                            <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon ms-auto me-0"></i>
-                        </a>
-                        <ul class="collapse erp-submenu" id="menuSettings">
-                            @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-file-waveform nav-icon"></i><span class="nav-text">أنواع الحركات والمستندات</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Inventory.DocumentAdjustments.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View"))
-                            {
-                                <li><a href="@Url.Action("Index", "DocumentAdjustments")" class="erp-nav-link"><i class="fa-solid fa-calculator nav-icon"></i><span class="nav-text">المصاريف والخصومات الإضافية</span></a></li>
-                            }
-                            @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View"))
-                            {
-                                <li><a href="@Url.Action("Permissions", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-user-shield nav-icon"></i><span class="nav-text">صلاحيات أنواع الحركات</span></a></li>
-                            }
-                        </ul>
-                    </li>
-                }
-            </ul>
-        </aside>
+                    <!-- Settings -->
+                    @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View,Inventory.DocumentAdjustments.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View"))
+                    {
+                        <li class="erp-nav-item">
+                            <a href="#menuSettings" class="erp-nav-link" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="menuSettings" title="@Localizer["Settings"]">
+                                <i class="fa-solid fa-sliders nav-icon"></i>
+                                <span class="nav-text">@Localizer["Settings"]</span>
+                                <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right") arrow-icon"></i>
+                            </a>
+                            <ul class="collapse erp-submenu" id="menuSettings">
+                                @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-file-waveform nav-icon"></i><span class="nav-text">@T("أنواع الحركات والمستندات", "Document & Transaction Types")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Inventory.DocumentAdjustments.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "DocumentAdjustments")" class="erp-nav-link"><i class="fa-solid fa-calculator nav-icon"></i><span class="nav-text">@T("المصاريف والخصومات الإضافية", "Document Adjustments")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("Administration.TransactionTypes.View,Administration.Roles.View"))
+                                {
+                                    <li><a href="@Url.Action("Permissions", "TransactionTypes")" class="erp-nav-link"><i class="fa-solid fa-user-shield nav-icon"></i><span class="nav-text">@T("صلاحيات أنواع الحركات", "Transaction Permissions")</span></a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                </ul>
+            </aside>
         }
 
         <!-- Main Content Area -->
         <main class="erp-main">
-            <!-- Top Navbar Header -->
-            <header class="erp-topbar">
-                <div class="d-flex align-items-center gap-3">
+            <!-- Unified Single-Line Top Header -->
+            <header class="erp-topbar no-print">
+                <div class="erp-topbar-start">
                     @if (CurrentUserContext.IsAuthenticated)
                     {
-                        <button class="erp-toggle-btn" id="sidebarToggleBtn" type="button" title="@(isRtl ? "إظهار / إخفاء القائمة الجانبية (Ctrl + B)" : "Toggle Sidebar (Ctrl + B)")" aria-label="Toggle Sidebar">
+                        <button class="erp-toggle-btn" id="sidebarToggleBtn" type="button" title="@T("إظهار / إخفاء القائمة الجانبية (Ctrl + B)", "Toggle Sidebar (Ctrl + B)")" aria-label="@T("تبديل القائمة الجانبية", "Toggle Sidebar")">
                             <i class="fa-solid fa-bars"></i>
                         </button>
                     }
-                    <span class="fw-bold text-secondary d-none d-lg-inline" style="font-size: 13.5px;">@Localizer["AppName"]</span>
-                </div>
-
-                <!-- Header: Company | Branch | Fiscal Year | User | Language | Notifications -->
-                <div class="d-flex align-items-center gap-2 gap-md-3">
-                    <!-- Language Selector Form -->
-                    <form asp-controller="Account" asp-action="SetLanguage" method="post" class="d-inline m-0">
-                        <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
-                        <div class="dropdown">
-                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle px-2 py-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 12px;">
-                                <i class="fa-solid fa-globe me-1 text-primary"></i>
-                                @(isRtl ? "العربية" : "English")
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12.5px;">
-                                <li>
-                                    <button type="submit" name="culture" value="ar-EG" class="dropdown-item d-flex align-items-center justify-content-between @(isRtl ? "active" : "")">
-                                        <span>🇸🇦 العربية (Arabic)</span>
-                                        @if (isRtl) { <i class="fa-solid fa-check ms-2"></i> }
-                                    </button>
-                                </li>
-                                <li>
-                                    <button type="submit" name="culture" value="en-US" class="dropdown-item d-flex align-items-center justify-content-between @(!isRtl ? "active" : "")">
-                                        <span>🇺🇸 English</span>
-                                        @if (!isRtl) { <i class="fa-solid fa-check ms-2"></i> }
-                                    </button>
-                                </li>
-                            </ul>
-                        </div>
-                    </form>
+                    <span class="fw-bold text-nowrap d-none d-xl-inline" style="font-size: 13px; color: var(--erp-primary);">@Localizer["AppName"]</span>
 
                     @if (CurrentUserContext.IsAuthenticated)
                     {
-                        <div class="erp-context-badges d-none d-md-flex align-items-center gap-2">
-
-                            <!-- Company Switcher Dropdown -->
+                        <!-- Organizational Context Chips (Company / Sister Company | Branch | Fiscal Year) -->
+                        <div class="erp-context-badges d-none d-md-flex">
+                            <!-- Company / Sister Company Switcher -->
                             @if (allowedCompanies.Count > 1)
                             {
                                 <div class="dropdown">
-                                    <button class="context-badge" style="background-color: #f8fafc; border: 1px solid #cbd5e1; color: #334155; cursor:pointer;" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["SwitchCompany"]">
-                                        <i class="fa-solid fa-building text-primary me-1 ms-0"></i> <strong>@Localizer["Company"]:</strong> @CurrentUserContext.CompanyName
-                                        <i class="fa-solid fa-chevron-down ms-1" style="font-size:9px;"></i>
+                                    <button class="context-badge context-badge-company" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["SwitchCompany"]: @CurrentUserContext.CompanyName">
+                                        <i class="fa-solid fa-building text-primary flex-shrink-0"></i>
+                                        <span class="context-badge-value">@CurrentUserContext.CompanyName</span>
+                                        <i class="fa-solid fa-chevron-down flex-shrink-0" style="font-size: 9px; opacity: 0.7;"></i>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px;">
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px; max-height: 320px; overflow-y: auto;">
                                         <li class="dropdown-header fw-bold text-primary">@Localizer["SwitchCompany"]</li>
                                         @foreach (var comp in allowedCompanies)
                                         {
@@ -831,19 +816,22 @@
                             }
                             else
                             {
-                                <span class="context-badge" style="background-color: #f8fafc; border: 1px solid #cbd5e1; color: #334155;" title="@Localizer["Company"]">
-                                    <i class="fa-solid fa-building text-primary me-1 ms-0"></i> <strong>@Localizer["Company"]:</strong> @CurrentUserContext.CompanyName
+                                <span class="context-badge context-badge-company" title="@Localizer["Company"]: @CurrentUserContext.CompanyName">
+                                    <i class="fa-solid fa-building text-primary flex-shrink-0"></i>
+                                    <span class="context-badge-value">@CurrentUserContext.CompanyName</span>
                                 </span>
                             }
 
-                            <!-- Branch Switcher Dropdown -->
+                            <!-- Branch Switcher -->
                             @if (allowedBranches.Count > 1)
                             {
                                 <div class="dropdown">
-                                    <button class="context-badge context-badge-branch dropdown-toggle border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["SwitchBranch"]">
-                                        <i class="fa-solid fa-code-branch me-1 ms-0"></i> <strong>@Localizer["Branch"]:</strong> @CurrentUserContext.BranchName
+                                    <button class="context-badge context-badge-branch" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["SwitchBranch"]: @CurrentUserContext.BranchName">
+                                        <i class="fa-solid fa-code-branch flex-shrink-0"></i>
+                                        <span class="context-badge-value">@CurrentUserContext.BranchName</span>
+                                        <i class="fa-solid fa-chevron-down flex-shrink-0" style="font-size: 9px; opacity: 0.7;"></i>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px;">
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px; max-height: 320px; overflow-y: auto;">
                                         <li class="dropdown-header fw-bold text-primary">@Localizer["SwitchBranch"]</li>
                                         @foreach (var b in allowedBranches)
                                         {
@@ -863,17 +851,20 @@
                             }
                             else
                             {
-                                <span class="context-badge context-badge-branch" title="@Localizer["Branch"]">
-                                    <i class="fa-solid fa-code-branch me-1 ms-0"></i> <strong>@Localizer["Branch"]:</strong> @CurrentUserContext.BranchName
+                                <span class="context-badge context-badge-branch" title="@Localizer["Branch"]: @CurrentUserContext.BranchName">
+                                    <i class="fa-solid fa-code-branch flex-shrink-0"></i>
+                                    <span class="context-badge-value">@CurrentUserContext.BranchName</span>
                                 </span>
                             }
 
-                            <!-- Fiscal Year Switcher Dropdown -->
+                            <!-- Fiscal Year Switcher -->
                             @if (activeFiscalYears.Count > 1)
                             {
                                 <div class="dropdown">
-                                    <button class="context-badge context-badge-fy dropdown-toggle border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["SwitchFiscalYear"]">
-                                        <i class="fa-regular fa-calendar me-1 ms-0"></i> <strong>@Localizer["FiscalYear"]:</strong> @CurrentUserContext.FiscalYearName
+                                    <button class="context-badge context-badge-fy" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["SwitchFiscalYear"]: @CurrentUserContext.FiscalYearName">
+                                        <i class="fa-regular fa-calendar flex-shrink-0"></i>
+                                        <span class="context-badge-value">@CurrentUserContext.FiscalYearName</span>
+                                        <i class="fa-solid fa-chevron-down flex-shrink-0" style="font-size: 9px; opacity: 0.7;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px;">
                                         <li class="dropdown-header fw-bold text-primary">@Localizer["SwitchFiscalYear"]</li>
@@ -895,54 +886,110 @@
                             }
                             else
                             {
-                                <span class="context-badge context-badge-fy" title="@Localizer["FiscalYear"]">
-                                    <i class="fa-regular fa-calendar me-1 ms-0"></i> <strong>@Localizer["FiscalYear"]:</strong> @CurrentUserContext.FiscalYearName
+                                <span class="context-badge context-badge-fy" title="@Localizer["FiscalYear"]: @CurrentUserContext.FiscalYearName">
+                                    <i class="fa-regular fa-calendar flex-shrink-0"></i>
+                                    <span class="context-badge-value">@CurrentUserContext.FiscalYearName</span>
                                 </span>
                             }
                         </div>
+                    }
+                </div>
 
+                <!-- Right/End Controls: Language | Notifications | User Menu -->
+                <div class="erp-topbar-end">
+                    <!-- Language Switcher -->
+                    <form asp-controller="Account" asp-action="SetLanguage" method="post" class="d-inline m-0">
+                        <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                        <div class="dropdown">
+                            <button class="erp-lang-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@T("تغيير اللغة", "Switch Language")">
+                                <i class="fa-solid fa-globe text-primary"></i>
+                                <span>@(isRtl ? "العربية" : "EN")</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12.5px;">
+                                <li>
+                                    <button type="submit" name="culture" value="ar-EG" class="dropdown-item d-flex align-items-center justify-content-between @(isRtl ? "active" : "")">
+                                        <span>العربية (RTL)</span>
+                                        @if (isRtl) { <i class="fa-solid fa-check ms-2"></i> }
+                                    </button>
+                                </li>
+                                <li>
+                                    <button type="submit" name="culture" value="en-US" class="dropdown-item d-flex align-items-center justify-content-between @(!isRtl ? "active" : "")">
+                                        <span>English (LTR)</span>
+                                        @if (!isRtl) { <i class="fa-solid fa-check ms-2"></i> }
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </form>
+
+                    @if (CurrentUserContext.IsAuthenticated)
+                    {
                         <!-- Notifications Dropdown -->
                         <div class="dropdown">
-                            <button class="btn btn-sm btn-link text-secondary p-1 position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["Notifications"]">
-                                <i class="fa-regular fa-bell fs-5"></i>
-                                <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle">
-                                    <span class="visually-hidden">Alert</span>
-                                </span>
+                            <button class="erp-topbar-icon-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["Notifications"]" aria-label="@Localizer["Notifications"]">
+                                <i class="fa-regular fa-bell" style="font-size: 15px;"></i>
                             </button>
                             <div class="dropdown-menu dropdown-menu-end shadow-sm p-3" style="width: 280px; font-size: 12px;">
                                 <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom fw-bold">
                                     <span>@Localizer["Notifications"]</span>
-                                    <span class="badge bg-primary">Phase 2</span>
+                                    <span class="erp-badge erp-badge-success">@T("متصل", "Active")</span>
                                 </div>
-                                <div class="text-muted small">
-                                    <i class="fa-solid fa-circle-check text-success me-1 ms-0"></i> Company &amp; Organization Setup Live
+                                <div class="text-muted small d-flex flex-column gap-2">
+                                    <div>
+                                        <i class="fa-solid fa-shield-halved text-success me-1"></i>
+                                        @T("عزل بيانات الفرع النشط مفعّل", "Single-branch session isolation active")
+                                    </div>
+                                    <div>
+                                        <i class="fa-regular fa-calendar-check text-primary me-1"></i>
+                                        @CurrentUserContext.FiscalYearName
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- User Profile Dropdown -->
+                        <!-- User Profile Dropdown (Includes Mobile Context Switchers) -->
                         <div class="dropdown">
-                            <button class="user-dropdown-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="user-dropdown-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="@T("قائمة المستخدم", "User Menu")">
                                 <div class="user-avatar">
                                     @(CurrentUserContext.Username?.Substring(0, 1).ToUpper() ?? "U")
                                 </div>
-                                <div class="d-none d-sm-flex flex-column text-start lh-1">
-                                    <span class="fw-bold text-dark" style="font-size: 12.5px;">@Localizer["User"]: @CurrentUserContext.Username</span>
-                                    <span class="text-muted" style="font-size: 11px;">@CurrentUserContext.BranchName</span>
+                                <div class="user-meta d-none d-sm-flex">
+                                    <span class="user-meta-name">@CurrentUserContext.Username</span>
+                                    <span class="user-meta-branch">@CurrentUserContext.BranchName</span>
                                 </div>
-                                <i class="fa-solid fa-chevron-down text-muted ms-1" style="font-size: 10px;"></i>
+                                <i class="fa-solid fa-chevron-down text-muted d-none d-sm-inline" style="font-size: 9px;"></i>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 13px;">
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12.5px; min-width: 240px;">
                                 <li class="dropdown-header text-muted fw-bold">@Localizer["AuthContext"]</li>
-                                <li><a class="dropdown-item" href="#"><i class="fa-regular fa-user me-2 ms-0"></i> @Localizer["User"]: @CurrentUserContext.Username</a></li>
-                                <li><a class="dropdown-item" href="#"><i class="fa-solid fa-building me-2 ms-0"></i> @Localizer["Company"]: @CurrentUserContext.CompanyName</a></li>
-                                <li><a class="dropdown-item" href="#"><i class="fa-solid fa-code-branch me-2 ms-0"></i> @Localizer["Branch"]: @CurrentUserContext.BranchName</a></li>
-                                <li><a class="dropdown-item" href="#"><i class="fa-regular fa-calendar me-2 ms-0"></i> @Localizer["FiscalYear"]: @CurrentUserContext.FiscalYearName</a></li>
-                                <li><hr class="dropdown-divider"></li>
+                                <li class="px-3 py-1 small"><i class="fa-regular fa-user me-2 text-muted"></i><strong>@CurrentUserContext.Username</strong></li>
+                                <li class="px-3 py-1 small text-muted"><i class="fa-solid fa-building me-2"></i>@CurrentUserContext.CompanyName</li>
+                                <li class="px-3 py-1 small text-muted"><i class="fa-solid fa-code-branch me-2"></i>@CurrentUserContext.BranchName</li>
+                                <li class="px-3 py-1 small text-muted"><i class="fa-regular fa-calendar me-2"></i>@CurrentUserContext.FiscalYearName</li>
+
+                                <!-- Mobile-only Branch Switcher inside User Menu -->
+                                @if (allowedBranches.Count > 1)
+                                {
+                                    <li class="d-md-none"><hr class="dropdown-divider" /></li>
+                                    <li class="dropdown-header d-md-none text-primary fw-bold">@Localizer["SwitchBranch"]</li>
+                                    @foreach (var b in allowedBranches)
+                                    {
+                                        <li class="d-md-none">
+                                            <form asp-controller="Account" asp-action="SwitchBranch" method="post" class="m-0">
+                                                <input type="hidden" name="branchId" value="@b.Id" />
+                                                <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                                                <button type="submit" class="dropdown-item small @(CurrentUserContext.BranchId == b.Id ? "active" : "")">
+                                                    @b.Code - @b.LocalizedName
+                                                </button>
+                                            </form>
+                                        </li>
+                                    }
+                                }
+
+                                <li><hr class="dropdown-divider" /></li>
                                 <li>
                                     <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
                                         <button type="submit" class="dropdown-item text-danger">
-                                            <i class="fa-solid fa-arrow-right-from-bracket me-2 ms-0"></i> @Localizer["Logout"]
+                                            <i class="fa-solid fa-arrow-right-from-bracket me-2"></i>@Localizer["Logout"]
                                         </button>
                                     </form>
                                 </li>
@@ -952,26 +999,37 @@
                     else
                     {
                         <a href="@Url.Action("Login", "Account")" class="btn btn-erp-primary btn-sm px-3">
-                            <i class="fa-solid fa-right-to-bracket me-1 ms-0"></i> @Localizer["SignIn"]
+                            <i class="fa-solid fa-right-to-bracket"></i>@Localizer["SignIn"]
                         </a>
                     }
                 </div>
             </header>
 
-            <!-- Breadcrumbs Toolbar -->
-            <div class="erp-breadcrumb-bar">
-                <nav aria-label="breadcrumb">
-                    <ol class="breadcrumb erp-breadcrumb">
-                        <li class="breadcrumb-item"><a href="@Url.Action("Index", "Home")"><i class="fa-solid fa-house me-1 ms-0"></i> @Localizer["Home"]</a></li>
-                        <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
-                    </ol>
-                </nav>
-
-                <div class="d-none d-md-flex align-items-center gap-3 text-muted" style="font-size: 11.5px;">
-                    <span><i class="fa-solid fa-circle text-success me-1 ms-0" style="font-size: 8px;"></i> @Localizer["ServerOnline"]</span>
-                    <span><i class="fa-solid fa-database me-1 ms-0"></i> @Localizer["SqlConnected"]</span>
+            @if (CurrentUserContext.IsAuthenticated)
+            {
+                <!-- Multi-Screen Working Tabs Bar -->
+                <div class="erp-tabs-bar no-print"
+                     id="erpTabsBar"
+                     data-user-scope="@($"{CurrentUserContext.UserId}_{CurrentUserContext.BranchId}")"
+                     data-current-title="@(ViewData["Title"]?.ToString() ?? "")"
+                     data-home-url="@Url.Action("Index", "Home")"
+                     data-home-title="@Localizer["Dashboard"]">
+                    <div class="erp-tabs-list" id="erpTabsList" role="tablist" aria-label="@T("الشاشات المفتوحة", "Open Screens")"></div>
+                    <div class="erp-tabs-actions">
+                        <button type="button"
+                                class="btn btn-link btn-sm p-1 text-muted text-decoration-none"
+                                id="erpTabsCloseOthers"
+                                title="@T("إغلاق التبويبات الأخرى", "Close other tabs")"
+                                aria-label="@T("إغلاق التبويبات الأخرى", "Close other tabs")"
+                                style="font-size: 11px;">
+                            <i class="fa-solid fa-broom"></i>
+                        </button>
+                    </div>
                 </div>
-            </div>
+
+                <!-- Dynamic Breadcrumb Bar -->
+                @await Html.PartialAsync("Components/_ErpBreadcrumb")
+            }
 
             <!-- Main Working Content Area -->
             <div class="erp-content">
@@ -979,14 +1037,14 @@
             </div>
 
             <!-- Sticky ERP Footer -->
-            <footer class="erp-footer">
+            <footer class="erp-footer no-print">
                 <div>
-                    <span><strong>@Localizer["AppName"]</strong> &copy; 2026 – @Localizer["SisterCompany"] Structure</span>
+                    <span><strong>@Localizer["AppName"]</strong> &copy; 2026 &mdash; @T("هيكل الشركات الشقيقة والفروع", "Multi-Company & Branch Enterprise")</span>
                 </div>
-                <div class="d-none d-sm-block">
-                    <span class="me-3 ms-0"><i class="fa-solid fa-building me-1 ms-0"></i> @CurrentUserContext.CompanyName</span>
-                    <span class="me-3 ms-0"><i class="fa-solid fa-code-branch me-1 ms-0"></i> @CurrentUserContext.BranchName</span>
-                    <span><i class="fa-solid fa-tag me-1 ms-0"></i> Version 1.0.0</span>
+                <div class="d-none d-sm-flex align-items-center gap-3">
+                    <span><i class="fa-solid fa-building me-1"></i>@CurrentUserContext.CompanyName</span>
+                    <span><i class="fa-solid fa-code-branch me-1"></i>@CurrentUserContext.BranchName</span>
+                    <span class="erp-code">v1.0.0</span>
                 </div>
             </footer>
         </main>
@@ -1033,29 +1091,18 @@
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="~/js/erp-lookup.js" asp-append-version="true"></script>
     <script src="~/js/transaction-navigation.js" asp-append-version="true"></script>
+    <script src="~/js/erp-ui.js" asp-append-version="true"></script>
+    <script>
+        window.__erpPrintPermissions = {
+            canView: @(CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.View") ? "true" : "false"),
+            canQuickCustomize: @(CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.QuickCustomize,SystemSettings.PrintTemplates.Edit") ? "true" : "false"),
+            canDesign: @(CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.Edit") ? "true" : "false")
+        };
+    </script>
+    <script src="~/js/erp-print-engine.js" asp-append-version="true"></script>
 
     <script>
         $(document).ready(function () {
-            var isCollapsed = localStorage.getItem('erp_sidebar_collapsed') === 'true';
-            if (isCollapsed && $(window).width() >= 992) {
-                $('#erpSidebar').addClass('collapsed');
-            }
-
-            $('#sidebarToggleBtn').on('click', function () {
-                if ($(window).width() < 992) {
-                    $('#erpSidebar').toggleClass('mobile-open');
-                    $('#sidebarOverlay').toggleClass('active');
-                } else {
-                    $('#erpSidebar').toggleClass('collapsed');
-                    localStorage.setItem('erp_sidebar_collapsed', $('#erpSidebar').hasClass('collapsed'));
-                }
-            });
-
-            $('#sidebarOverlay').on('click', function () {
-                $('#erpSidebar').removeClass('mobile-open');
-                $('#sidebarOverlay').removeClass('active');
-            });
-
             // Auto-close open dropdowns when clicking on any dropdown item/link
             $(document).on('click', '.dropdown-menu a, .dropdown-menu button:not([data-keep-open])', function () {
                 var $menu = $(this).closest('.dropdown-menu');
@@ -1065,7 +1112,7 @@
         });
 
         // Close any hung dropdown menus when navigating back/forward (BFCache pageshow)
-        window.addEventListener('pageshow', function (event) {
+        window.addEventListener('pageshow', function () {
             $('.dropdown-menu.show').removeClass('show');
             $('.dropdown-toggle.show').removeClass('show').attr('aria-expanded', 'false');
         });

@@ -367,6 +367,37 @@ namespace ERP.Web.Controllers
             if (isRequested)
             {
                 model = await _reportService.GetCustomerStatementAsync(filter);
+                if (filter.CustomerId.HasValue && filter.CustomerId.Value > 0)
+                {
+                    var cust = await _context.Customers.AsNoTracking()
+                        .Include(c => c.City)
+                        .Include(c => c.Governorate)
+                        .Include(c => c.Salesman)
+                        .Include(c => c.CustomerCategory)
+                        .FirstOrDefaultAsync(c => c.Id == filter.CustomerId.Value);
+                    if (cust != null && _currentUser.CanAccessBranch(cust.BranchId))
+                    {
+                        var addrParts = new[] { cust.Address, cust.City?.LocalizedName, cust.Governorate?.LocalizedName }
+                            .Where(s => !string.IsNullOrWhiteSpace(s));
+                        var phoneParts = new[] { cust.Phone, cust.Mobile, cust.Mobile2 }
+                            .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct();
+                        ViewBag.PrintPartyInfo = new ERP.Application.DTOs.Printing.PrintPartyInfoDto
+                        {
+                            PartyType = "Customer",
+                            SectionTitle = "بيانات العميل",
+                            Code = cust.Code,
+                            Name = cust.LocalizedName,
+                            Phone = string.Join(" / ", phoneParts),
+                            Address = string.Join(" - ", addrParts),
+                            TaxNumber = cust.TaxNumber,
+                            CommercialRegister = cust.CommercialRegister,
+                            Email = cust.Email,
+                            SalesmanName = cust.Salesman?.LocalizedName,
+                            CategoryName = cust.CustomerCategory?.LocalizedName,
+                            Notes = cust.Notes
+                        };
+                    }
+                }
             }
             else
             {
@@ -398,6 +429,35 @@ namespace ERP.Web.Controllers
             if (isRequested)
             {
                 model = await _reportService.GetVendorStatementAsync(filter);
+                if (filter.VendorId.HasValue && filter.VendorId.Value > 0)
+                {
+                    var vend = await _context.Vendors.AsNoTracking()
+                        .Include(v => v.City)
+                        .Include(v => v.Governorate)
+                        .Include(v => v.VendorCategory)
+                        .FirstOrDefaultAsync(v => v.Id == filter.VendorId.Value);
+                    if (vend != null && _currentUser.CanAccessBranch(vend.BranchId))
+                    {
+                        var addrParts = new[] { vend.Address, vend.City?.LocalizedName, vend.Governorate?.LocalizedName }
+                            .Where(s => !string.IsNullOrWhiteSpace(s));
+                        var phoneParts = new[] { vend.Phone, vend.Mobile, vend.Mobile2 }
+                            .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct();
+                        ViewBag.PrintPartyInfo = new ERP.Application.DTOs.Printing.PrintPartyInfoDto
+                        {
+                            PartyType = "Vendor",
+                            SectionTitle = "بيانات المورد",
+                            Code = vend.Code,
+                            Name = vend.LocalizedName,
+                            Phone = string.Join(" / ", phoneParts),
+                            Address = string.Join(" - ", addrParts),
+                            TaxNumber = vend.TaxNumber,
+                            CommercialRegister = vend.CommercialRegister,
+                            Email = vend.Email,
+                            CategoryName = vend.VendorCategory?.LocalizedName,
+                            Notes = vend.Notes
+                        };
+                    }
+                }
             }
             else
             {

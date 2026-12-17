@@ -122,6 +122,9 @@ namespace ERP.Infrastructure.Services
             return (await GetAdjustmentByIdAsync(entity.Id))!;
         }
 
+
+
+
         public async Task<DocumentAdjustmentDto> UpdateAdjustmentAsync(CreateDocumentAdjustmentDto dto)
         {
             if (!dto.Id.HasValue)

@@ -1,9 +1,15 @@
 @model ERP.Application.DTOs.TransactionTypeDto
 @using System.Globalization
+@using ERP.Web.Models.UI
 @{
     var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
     string T(string ar, string en) => isRtl ? ar : en;
     ViewData["Title"] = isRtl ? $"إنشاء {Model.LocalizedName}" : $"New {Model.LocalizedName}";
+    ViewData["Breadcrumbs"] = new List<ErpBreadcrumbItem>
+    {
+        new(T("المستندات والحركات", "Documents"), Url.Action("Index", "Documents", new { module = (int)Model.Module }), "fa-solid fa-file-invoice"),
+        new(ViewData["Title"]!.ToString()!)
+    };
     var allowedTypes = ViewBag.AllowedTypes as IEnumerable<ERP.Application.DTOs.TransactionTypeDto> ?? Enumerable.Empty<ERP.Application.DTOs.TransactionTypeDto>();
     var warehouses = ViewBag.Warehouses as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     var currencies = ViewBag.Currencies as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
@@ -14,9 +20,7 @@
     bool canViewCost = ViewBag.CanViewCost as bool? ?? true;
 }
 
-<link rel="stylesheet" href="~/css/documents.css" asp-append-version="true" />
-
-<div class="doc-workspace" id="docApp" v-cloak>
+<div class="erp-tx-workspace" id="docApp" v-cloak>
     @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
     {
         EntityKind = ERP.Application.DTOs.TransactionEntityKind.UniversalDocument,
@@ -29,103 +33,113 @@
     <form id="afForm" style="display:none">
         @Html.AntiForgeryToken()
     </form>
-    <!-- Executive Header Bar -->
-    <div class="doc-header-bar">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
+
+    <!-- Standardized ERP Page Header -->
+    <div class="erp-page-header">
+        <div class="erp-page-header-main">
+            <span class="erp-page-header-icon">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+            </span>
+            <div class="min-w-0">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <i class="fa-solid fa-file-signature text-info fs-5"></i>
-                    <h4 class="doc-header-title">{{ currentType.localizedName }}</h4>
-                    <span class="badge bg-light text-dark font-monospace small">{{ currentType.code }}</span>
-                    <span class="badge bg-light text-dark small">
-                        <i class="fa-solid fa-building me-1 text-secondary"></i>@ViewBag.CurrentBranchName
+                    <h1 class="erp-page-title">{{ currentType.localizedName }}</h1>
+                    <span class="erp-badge erp-badge-neutral erp-code">{{ currentType.code }}</span>
+                    <span class="erp-badge erp-badge-primary">
+                        <i class="fa-solid fa-code-branch"></i>@ViewBag.CurrentBranchName
                     </span>
-                    <span v-if="currentType.inventoryEffect === 2" class="badge bg-danger-subtle text-danger border">@T("صرف من المخزن", "Stock Issue")</span>
-                    <span v-else-if="currentType.inventoryEffect === 3" class="badge bg-success-subtle text-success border">@T("استلام بالمخزن", "Stock Receipt")</span>
-                    <span v-else class="badge bg-secondary-subtle text-dark border">@T("بدون حركة مخزنية", "Non-Stock")</span>
+                    <span v-if="currentType.inventoryEffect === 2" class="erp-badge erp-badge-danger"><span class="erp-badge-dot"></span>@T("صرف من المخزن", "Stock Issue")</span>
+                    <span v-else-if="currentType.inventoryEffect === 3" class="erp-badge erp-badge-success"><span class="erp-badge-dot"></span>@T("استلام بالمخزن", "Stock Receipt")</span>
+                    <span v-else class="erp-badge erp-badge-neutral"><span class="erp-badge-dot"></span>@T("بدون حركة مخزنية", "Non-Stock")</span>
                 </div>
             </div>
-            <div class="d-flex gap-2 flex-wrap">
-                <div class="input-group input-group-sm" style="width: 265px;">
-                    <span class="input-group-text bg-light fw-bold small">@T("نوع الحركة:", "Type:")</span>
-                    <select class="form-select form-select-sm fw-bold" v-model.number="selectedTypeId" @@change="onTypeChange">
-                        @foreach (var t in allowedTypes.Where(x => x.CanCreate))
-                        {
-                            <option value="@t.Id">@t.LocalizedName (@t.Code)</option>
-                        }
-                    </select>
-                </div>
-                <a asp-action="Index" class="btn btn-outline-light btn-sm">
-                    <i class="fa-solid fa-xmark me-1"></i>@T("إلغاء", "Cancel")
-                </a>
+        </div>
+        <div class="erp-page-header-actions">
+            <div class="input-group input-group-sm" style="width: 260px;">
+                <span class="input-group-text bg-light fw-semibold" style="font-size: 12px;">@T("نوع الحركة", "Type")</span>
+                <select class="form-select erp-select fw-semibold" v-model.number="selectedTypeId" @@change="onTypeChange" aria-label="@T("نوع الحركة", "Transaction Type")">
+                    @foreach (var t in allowedTypes.Where(x => x.CanCreate))
+                    {
+                        <option value="@t.Id">@t.LocalizedName (@t.Code)</option>
+                    }
+                </select>
             </div>
+            <a asp-action="Index" class="btn btn-erp-outline">
+                <i class="fa-solid fa-xmark"></i>
+                <span>@T("إلغاء", "Cancel")</span>
+            </a>
         </div>
     </div>
 
     <!-- Live KPI Summary Strip -->
     @if (canViewPrice)
     {
-    <div class="doc-kpi-strip">
-        <div class="doc-kpi is-ink">
+    <div class="erp-kpi-strip">
+        <div class="erp-kpi">
             <div>
-                <span class="doc-kpi-label">@T("الإجمالي قبل الخصم", "Subtotal Before Tax")</span>
-                <span class="doc-kpi-val doc-num">{{ formatNumber(header.totalAmountBeforeTax) }}</span>
+                <span class="erp-kpi-label">@T("الإجمالي قبل الخصم", "Subtotal Before Tax")</span>
+                <span class="erp-kpi-value erp-num">{{ formatNumber(header.totalAmountBeforeTax) }}</span>
             </div>
-            <span class="doc-kpi-icon"><i class="fa-solid fa-receipt"></i></span>
+            <span class="erp-kpi-icon"><i class="fa-solid fa-receipt"></i></span>
         </div>
-        <div class="doc-kpi is-danger">
+        <div class="erp-kpi is-danger">
             <div>
-                <span class="doc-kpi-label">@T("إجمالي الخصومات", "Total Discounts")</span>
-                <span class="doc-kpi-val doc-num text-danger">- {{ formatNumber(header.discountAmount) }}</span>
+                <span class="erp-kpi-label">@T("إجمالي الخصومات", "Total Discounts")</span>
+                <span class="erp-kpi-value erp-num text-danger">- {{ formatNumber(header.discountAmount) }}</span>
             </div>
-            <span class="doc-kpi-icon"><i class="fa-solid fa-tags"></i></span>
+            <span class="erp-kpi-icon"><i class="fa-solid fa-tags"></i></span>
         </div>
-        <div class="doc-kpi is-amber">
+        <div class="erp-kpi is-warning">
             <div>
-                <span class="doc-kpi-label">@T("الضرائب والمصاريف", "Tax & Additions")</span>
-                <span class="doc-kpi-val doc-num">+ {{ formatNumber((header.taxAmount || 0) + (header.totalAdditions || 0)) }}</span>
+                <span class="erp-kpi-label">@T("الضرائب والمصاريف", "Tax & Additions")</span>
+                <span class="erp-kpi-value erp-num">+ {{ formatNumber((header.taxAmount || 0) + (header.totalAdditions || 0)) }}</span>
             </div>
-            <span class="doc-kpi-icon"><i class="fa-solid fa-percent"></i></span>
+            <span class="erp-kpi-icon"><i class="fa-solid fa-percent"></i></span>
         </div>
-        <div class="doc-kpi is-teal">
+        <div class="erp-kpi is-success">
             <div>
-                <span class="doc-kpi-label">@T("الصافي النهائي المطلوب", "Net Grand Total")</span>
-                <span class="doc-kpi-val doc-num text-success">{{ formatNumber(header.totalAmountNet) }}</span>
+                <span class="erp-kpi-label">@T("الصافي النهائي المطلوب", "Net Grand Total")</span>
+                <span class="erp-kpi-value erp-num text-success">{{ formatNumber(header.totalAmountNet) }}</span>
             </div>
-            <span class="doc-kpi-icon"><i class="fa-solid fa-coins"></i></span>
+            <span class="erp-kpi-icon"><i class="fa-solid fa-coins"></i></span>
         </div>
     </div>
     }
 
-    <!-- 1. Header Information Panel -->
-    <div class="doc-panel">
-        <div class="doc-panel-head">
-            <h6 class="doc-panel-title">
-                <i class="fa-solid fa-circle-info text-primary"></i>@T("البيانات الأساسية للمستند", "Document Header Information")
-            </h6>
-            <span class="small text-muted">@T("إجمالي البنود:", "Lines:") <strong>{{ lines.length }}</strong></span>
+    <!-- 1. Document Header Panel -->
+    <div class="erp-panel">
+        <div class="erp-panel-header">
+            <h2 class="erp-panel-title">
+                <i class="fa-solid fa-circle-info"></i>@T("البيانات الأساسية للمستند", "Document Header Information")
+            </h2>
+            <div class="d-flex align-items-center gap-3 small text-muted">
+                <span class="d-none d-md-inline">
+                    <kbd class="erp-kbd">Alt+N</kbd> @T("سطر جديد", "New Line") &nbsp;
+                    <kbd class="erp-kbd">Ctrl+S</kbd> @T("حفظ", "Save")
+                </span>
+                <span>@T("إجمالي البنود:", "Lines:") <strong class="erp-num">{{ lines.length }}</strong></span>
+            </div>
         </div>
-        <div class="doc-panel-body">
-            <div class="row g-1">
+        <div class="erp-panel-body">
+            <div class="row g-2">
                 <!-- Date -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold">تاريخ المستند <span class="text-danger">*</span>:</label>
-                    <input type="date" class="form-control form-control-sm" v-model="header.documentDate" @@change="onDateChange" required />
+                <div class="col-12 col-sm-6 col-md-3 erp-field">
+                    <label class="erp-label">@T("تاريخ المستند", "Document Date") <span class="erp-required">*</span></label>
+                    <input type="date" class="form-control erp-input erp-date-input" v-model="header.documentDate" @@change="onDateChange" required />
                 </div>
 
                 <!-- Party (Customer or Vendor based on module) with Search Modal & Currency Sync -->
-                <div class="col-md-4" v-if="requiresParty">
+                <div class="col-12 col-sm-6 col-md-4 erp-field" v-if="requiresParty">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small fw-bold mb-0">
-                            {{ currentType.module === 1 ? 'العميل' : 'المورد' }} <span class="text-danger">*</span>:
+                        <label class="erp-label mb-0">
+                            {{ currentType.module === 1 ? '@T("العميل", "Customer")' : '@T("المورد", "Vendor")' }} <span class="erp-required">*</span>
                         </label>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-bold" @@click="openPartySearchModal">
-                            <i class="fa-solid fa-magnifying-glass me-1"></i> بحث متقدم
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" style="font-size: 11.5px;" @@click="openPartySearchModal">
+                            <i class="fa-solid fa-magnifying-glass me-1"></i>@T("بحث متقدم", "Advanced Lookup")
                         </button>
                     </div>
-                    <div class="input-group input-group-sm">
-                        <select class="form-select form-select-sm fw-bold" v-model.number="header.partyId" @@change="onPartySelectChange" required>
-                            <option :value="null">-- اختر {{ currentType.module === 1 ? 'العميل' : 'المورد' }} --</option>
+                    <div class="input-group input-group-sm erp-lookup-group">
+                        <select class="form-select erp-select fw-semibold" v-model.number="header.partyId" @@change="onPartySelectChange" required>
+                            <option :value="null">-- {{ currentType.module === 1 ? '@T("اختر العميل", "Select Customer")' : '@T("اختر المورد", "Select Vendor")' }} --</option>
                             <template v-if="currentType.module === 1">
                                 <option v-for="c in customersList" :key="c.id" :value="c.id">
                                     {{ c.code }} - {{ c.localizedName }}
@@ -137,32 +151,31 @@
                                 </option>
                             </template>
                         </select>
-                        <button class="btn btn-outline-primary" type="button" @@click="openPartySearchModal" title="بحث سريع">
+                        <button class="btn btn-erp-outline" type="button" @@click="openPartySearchModal" title="@T("بحث سريع", "Quick Search")" aria-label="@T("بحث سريع", "Quick Search")">
                             <i class="fa-solid fa-magnifying-glass"></i>
                         </button>
                     </div>
-                    <!-- Display Registered Party Currency Badge -->
-                    <div v-if="selectedPartyCurrencyInfo" class="mt-1 small">
-                        <span class="badge bg-info-subtle text-info border">
-                            <i class="fa-solid fa-coins me-1"></i> عملة العميل المسجلة: <strong>{{ selectedPartyCurrencyInfo.code }} - {{ selectedPartyCurrencyInfo.name }}</strong>
+                    <div v-if="selectedPartyCurrencyInfo" class="mt-1">
+                        <span class="erp-badge erp-badge-info">
+                            <i class="fa-solid fa-coins"></i>@T("عملة الطرف:", "Party Currency:") <strong>{{ selectedPartyCurrencyInfo.code }} - {{ selectedPartyCurrencyInfo.name }}</strong>
                         </span>
                     </div>
                 </div>
 
                 <!-- Payment Method -->
-                <div class="col-md-2" v-if="currentType.isCashAllowed && currentType.isCreditAllowed">
-                    <label class="form-label small fw-bold">طريقة السداد:</label>
-                    <select class="form-select form-select-sm" v-model.number="header.paymentMethod">
-                        <option :value="1">💵 نقداً (Cash)</option>
-                        <option :value="2">📝 آجل (Credit)</option>
+                <div class="col-12 col-sm-6 col-md-2 erp-field" v-if="currentType.isCashAllowed && currentType.isCreditAllowed">
+                    <label class="erp-label">@T("طريقة السداد", "Payment Method")</label>
+                    <select class="form-select erp-select" v-model.number="header.paymentMethod">
+                        <option :value="1">@T("نقداً (Cash)", "Cash")</option>
+                        <option :value="2">@T("آجل (Credit)", "Credit")</option>
                     </select>
                 </div>
 
                 <!-- Cash / Bank Account (If Cash) -->
-                <div class="col-md-3" v-if="header.paymentMethod === 1 && currentType.isCashAllowed">
-                    <label class="form-label small fw-bold">حساب الخزينة / البنك <span class="text-danger">*</span>:</label>
-                    <select class="form-select form-select-sm" v-model.number="header.cashBankAccountId">
-                        <option :value="null">-- اختر حساب السداد --</option>
+                <div class="col-12 col-sm-6 col-md-3 erp-field" v-if="header.paymentMethod === 1 && currentType.isCashAllowed">
+                    <label class="erp-label">@T("حساب الخزينة / البنك", "Cash / Bank Account") <span class="erp-required">*</span></label>
+                    <select class="form-select erp-select" v-model.number="header.cashBankAccountId">
+                        <option :value="null">-- @T("اختر حساب السداد", "Select Payment Account") --</option>
                         @foreach (var a in cashAccounts)
                         {
                             <option value="@a.Id">@a.Code - @a.LocalizedName</option>
@@ -171,10 +184,10 @@
                 </div>
 
                 <!-- Default Warehouse (If Inventory Effect) -->
-                <div class="col-md-3" v-if="currentType.inventoryEffect !== 0">
-                    <label class="form-label small fw-bold">المستودع الرئيسي <span class="text-danger">*</span>:</label>
-                    <select class="form-select form-select-sm" v-model.number="header.warehouseId">
-                        <option :value="null">-- اختر المستودع --</option>
+                <div class="col-12 col-sm-6 col-md-3 erp-field" v-if="currentType.inventoryEffect !== 0">
+                    <label class="erp-label">@T("المستودع الرئيسي", "Primary Warehouse") <span class="erp-required">*</span></label>
+                    <select class="form-select erp-select" v-model.number="header.warehouseId">
+                        <option :value="null">-- @T("اختر المستودع", "Select Warehouse") --</option>
                         @foreach (var w in warehouses)
                         {
                             <option value="@w.Id">@w.Code - @w.LocalizedName</option>
@@ -182,28 +195,28 @@
                     </select>
                 </div>
 
-                <!-- Currency & Exchange Rate (Party Currency Locked, Rate Auto-resolved by Document Date) -->
-                <div class="col-md-3">
+                <!-- Currency & Exchange Rate -->
+                <div class="col-12 col-sm-6 col-md-3 erp-field">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small fw-bold mb-0">
-                            العملة ومعامل الصرف <span class="text-danger">*</span>:
+                        <label class="erp-label mb-0">
+                            @T("العملة ومعامل الصرف", "Currency & Rate") <span class="erp-required">*</span>
                         </label>
-                        <span v-if="isPartyCurrencyLocked" class="badge bg-warning-subtle text-dark border px-1" title="عملة المستند مقيدة بعملة الطرف ولا يمكن تغييرها">
-                            <i class="fa-solid fa-lock me-1"></i> مقيدة بالطرف
+                        <span v-if="isPartyCurrencyLocked" class="erp-badge erp-badge-warning" title="@T("عملة المستند مقيدة بعملة الطرف", "Document currency is locked to party currency")">
+                            <i class="fa-solid fa-lock"></i>@T("مقيدة", "Locked")
                         </span>
                     </div>
                     <div class="input-group input-group-sm">
-                        <select class="form-select form-select-sm" v-model.number="header.currencyId" :disabled="isPartyCurrencyLocked" @@change="onCurrencyChange">
+                        <select class="form-select erp-select" v-model.number="header.currencyId" :disabled="isPartyCurrencyLocked" @@change="onCurrencyChange">
                             <option v-for="curr in currenciesList" :key="curr.id" :value="curr.id">
                                 {{ curr.code }} - {{ curr.localizedName }}
                             </option>
                         </select>
-                        <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end font-monospace fw-bold" 
-                               :class="{ 'border-danger bg-danger-subtle': isRateError }"
-                               style="max-width: 105px;" v-model.number="header.exchangeRate" placeholder="معامل الصرف"
+                        <input type="number" step="0.0001" min="0.0001" class="form-control erp-input erp-num text-end fw-bold"
+                               :class="{ 'is-invalid': isRateError }"
+                               style="max-width: 100px;" v-model.number="header.exchangeRate" placeholder="@T("السعر", "Rate")"
                                @(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "" : "readonly")
                                @@input="isRateError = !(header.exchangeRate > 0)"
-                               title="@(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? "معامل تحويل العملة (يمكنك تعديله يدوياً)" : "معامل تحويل العملة (يتم تحديثه آلياً حسب تاريخ المستند)")">
+                               title="@(CurrentUserContext.HasPermission("MasterData.CurrencyRates.Override") ? T("معامل تحويل العملة (قابل للتعديل)", "Exchange Rate (editable)") : T("معامل تحويل العملة المعتمد", "Approved Exchange Rate"))">
                     </div>
                     <div class="mt-1 small" v-if="rateStatusMessage">
                         <span :class="isRateError ? 'text-danger fw-bold' : 'text-muted'">
@@ -214,38 +227,37 @@
                 </div>
 
                 <!-- Reference Number -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold">رقم المرجع / الورقي:</label>
-                    <input type="text" class="form-control form-control-sm" v-model="header.referenceNumber" placeholder="رقم الفاتورة الورقية إن وجد" />
+                <div class="col-12 col-sm-6 col-md-3 erp-field">
+                    <label class="erp-label">@T("رقم المرجع / الورقي", "Reference Number")</label>
+                    <input type="text" class="form-control erp-input" v-model="header.referenceNumber" placeholder="@T("رقم الفاتورة الورقية إن وجد", "External / paper invoice #")" />
                 </div>
 
                 <!-- Notes -->
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold">ملاحظات المستند:</label>
-                    <input type="text" class="form-control form-control-sm" v-model="header.notes" placeholder="ملاحظات عامة..." />
+                <div class="col-12 col-sm-6 col-md-3 erp-field">
+                    <label class="erp-label">@T("ملاحظات المستند", "Document Notes")</label>
+                    <input type="text" class="form-control erp-input" v-model="header.notes" placeholder="@T("ملاحظات عامة...", "General notes...")" />
                 </div>
 
                 <!-- Accounting Impact Preview Strip -->
-                <div class="col-12 mt-2 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between small text-muted">
-                    <div>
-                        <i class="fa-solid fa-scale-balanced text-primary me-1"></i>
-                        <strong>الأثر المحاسبي التلقائي:</strong>
-                        <span class="badge bg-light text-dark border ms-1">
-                            <template v-if="currentType.accountingEffect === 1">قيد مالي تام (فاتورة + تكلفة المخزون)</template>
-                            <template v-else-if="currentType.accountingEffect === 2">قيد تكلفة المخزون فقط</template>
-                            <template v-else-if="currentType.accountingEffect === 3">قيد حسابات الذمم والضريبة فقط</template>
-                            <template v-else>بدون قيد محاسبي</template>
+                <div class="col-12 mt-2 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span><i class="fa-solid fa-scale-balanced text-primary me-1"></i><strong>@T("الأثر المحاسبي التلقائي:", "Auto Accounting Impact:")</strong></span>
+                        <span class="erp-badge erp-badge-neutral">
+                            <template v-if="currentType.accountingEffect === 1">@T("قيد مالي تام (فاتورة + تكلفة المخزون)", "Full GL Entry (Invoice + COGS)")</template>
+                            <template v-else-if="currentType.accountingEffect === 2">@T("قيد تكلفة المخزون فقط", "Inventory Costing Entry Only")</template>
+                            <template v-else-if="currentType.accountingEffect === 3">@T("قيد حسابات الذمم والضريبة فقط", "AR/AP & Tax Entry Only")</template>
+                            <template v-else>@T("بدون قيد محاسبي", "No Accounting Entry")</template>
                         </span>
                     </div>
-                    <div v-if="currentType.accountingEffect !== 0">
-                        <span v-if="currentType.defaultCreditAccountName" class="badge bg-light text-muted border me-1">
-                            دائن: {{ currentType.defaultCreditAccountName }}
+                    <div v-if="currentType.accountingEffect !== 0" class="d-flex flex-wrap gap-1">
+                        <span v-if="currentType.defaultCreditAccountName" class="erp-badge erp-badge-neutral">
+                            @T("دائن:", "CR:") {{ currentType.defaultCreditAccountName }}
                         </span>
-                        <span v-if="currentType.defaultDebitAccountName" class="badge bg-light text-muted border me-1">
-                            مدين: {{ currentType.defaultDebitAccountName }}
+                        <span v-if="currentType.defaultDebitAccountName" class="erp-badge erp-badge-neutral">
+                            @T("مدين:", "DR:") {{ currentType.defaultDebitAccountName }}
                         </span>
-                        <span v-if="currentType.defaultTaxAccountName" class="badge bg-light text-muted border">
-                            ضريبة: {{ currentType.defaultTaxAccountName }}
+                        <span v-if="currentType.defaultTaxAccountName" class="erp-badge erp-badge-neutral">
+                            @T("ضريبة:", "Tax:") {{ currentType.defaultTaxAccountName }}
                         </span>
                     </div>
                 </div>
@@ -254,113 +266,110 @@
     </div>
 
     <!-- Conversion Import Helper Banner -->
-    <div v-if="currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4" class="alert alert-info py-1 px-3 d-flex flex-wrap justify-content-between align-items-center mb-1 shadow-sm border-info-subtle">
-        <div class="small">
-            <i class="fa-solid fa-circle-info me-2 text-primary"></i>
+    <div v-if="currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4" class="erp-toolbar" style="background-color: var(--erp-info-subtle); border-color: var(--erp-info-border);">
+        <div class="small" style="color: var(--erp-info);">
+            <i class="fa-solid fa-circle-info me-2"></i>
             <strong>@T("استدعاء بنود:", "Import Lines:")</strong>
-            <span>@T("هل تريد استدعاء أصناف هذا المستند تلقائياً من مستند سابق (أمر شغل / أمر شراء / إذن تسليم أو استلام)؟", "Pull items automatically from a previous document (Order / Delivery / Receipt)?")</span>
+            <span>@T("استدعاء أصناف هذا المستند تلقائياً من مستند سابق (أمر شغل / أمر شراء / إذن تسليم أو استلام)", "Pull items automatically from a previous document (Order / Delivery / Receipt)")</span>
         </div>
-        <a :href="'@Url.Action("Convert", "Documents")?targetTransactionTypeId=' + currentType.id" class="btn btn-sm btn-steel fw-bold">
-            <i class="fa-solid fa-arrow-right-arrow-left me-1"></i>@T("فتح معالج الاستدعاء والتحويل", "Open Conversion Wizard")
+        <a :href="'@Url.Action("Convert", "Documents")?targetTransactionTypeId=' + currentType.id" class="btn btn-erp-secondary btn-sm">
+            <i class="fa-solid fa-arrow-right-arrow-left"></i>
+            <span>@T("فتح معالج الاستدعاء والتحويل", "Open Conversion Wizard")</span>
         </a>
     </div>
 
     <!-- 2. Detail Lines Panel -->
-    <div class="doc-panel">
-        <div class="doc-panel-head">
-            <h6 class="doc-panel-title">
-                <i class="fa-solid fa-list-check text-primary"></i>@T("بنود المستند (Document Lines)", "Document Lines")
-            </h6>
+    <div class="erp-panel">
+        <div class="erp-panel-header">
+            <h2 class="erp-panel-title">
+                <i class="fa-solid fa-list-check"></i>@T("بنود المستند", "Document Lines")
+            </h2>
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-steel fw-semibold" @@click="addNewLine">
-                    <i class="fa-solid fa-plus me-1"></i>@T("إضافة سطر", "Add Line")
+                <button type="button" class="btn btn-erp-secondary btn-sm" @@click="addNewLine">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>@T("إضافة سطر", "Add Line")</span>
                 </button>
             </div>
         </div>
-        <div class="doc-table-wrap">
-            <table class="table doc-table table-bordered align-middle mb-0">
-                <thead class="text-center">
+        <div class="erp-grid-scroll">
+            <table class="table erp-grid erp-tx-lines-table mb-0">
+                <thead>
                     <tr>
-                        <th style="width: 35px;">#</th>
+                        <th class="text-center" style="width: 40px;">#</th>
                         <th style="min-width: 240px;">@T("الصنف", "Item")</th>
                         <th v-if="currentType.showLineNotes" style="min-width: 165px;">@T("ملاحظات البند", "Line Notes")</th>
-                        <th style="width: 110px;">@T("الكمية", "Qty")</th>
+                        <th class="erp-col-num" style="width: 105px;">@T("الكمية", "Qty")</th>
                         @if (canViewPrice)
                         {
-                            <th style="width: 115px;">@T("سعر الوحدة", "Unit Price")</th>
-                            <th style="width: 100px;">@T("الخصم", "Discount")</th>
-                            <th v-if="isTaxSupported" style="width: 90px;">@T("الضريبة %", "Tax %")</th>
-                            <th style="width: 125px;">@T("الإجمالي الصافي", "Net Total")</th>
+                            <th class="erp-col-num" style="width: 115px;">@T("سعر الوحدة", "Unit Price")</th>
+                            <th class="erp-col-num" style="width: 100px;">@T("الخصم", "Discount")</th>
+                            <th v-if="isTaxSupported" class="erp-col-num" style="width: 90px;">@T("الضريبة %", "Tax %")</th>
+                            <th class="erp-col-num" style="width: 125px;">@T("الإجمالي الصافي", "Net Total")</th>
                         }
-                        <th v-if="currentType.inventoryEffect !== 0" style="width: 130px;">@T("السيريالات", "Serials")</th>
-                        <th style="width: 45px;">@T("حذف", "Del")</th>
+                        <th v-if="currentType.inventoryEffect !== 0" class="text-center" style="width: 130px;">@T("السيريالات", "Serials")</th>
+                        <th class="erp-col-actions" style="width: 46px;">@T("حذف", "Del")</th>
                     </tr>
                 </thead>
                     <tbody>
                         <tr v-for="(line, idx) in lines" :key="line.id">
-                            <td class="text-center fw-bold text-muted small">{{ idx + 1 }}</td>
+                            <td class="text-center fw-semibold text-muted erp-num">{{ idx + 1 }}</td>
 
                             <!-- Item Search / Select with Search Modal Button -->
-                            <td>
-                                <div class="input-group input-group-sm position-relative">
-                                    <input type="text" class="form-control form-control-sm font-monospace" v-model="line.itemQuery"
-                                           placeholder="كود، اسم، أو باركود..." @@input="searchItems(line)" @@focus="searchItems(line)" />
-                                    <button class="btn btn-outline-secondary" type="button" @@click="openItemModal(line)" title="بحث متقدم في الأصناف">
+                            <td style="position: relative;">
+                                <div class="input-group input-group-sm erp-lookup-group">
+                                    <input type="text" class="form-control erp-input erp-input-dense font-monospace" v-model="line.itemQuery"
+                                           placeholder="@T("كود، اسم، أو باركود...", "Code, name, or barcode...")" @@input="searchItems(line)" @@focus="searchItems(line)" />
+                                    <button class="btn btn-erp-outline" style="min-height: 28px; padding: 2px 8px;" type="button" @@click="openItemModal(line)" title="@T("بحث متقدم في الأصناف", "Advanced Item Lookup")" aria-label="@T("بحث متقدم في الأصناف", "Advanced Item Lookup")">
                                         <i class="fa-solid fa-magnifying-glass"></i>
                                     </button>
                                 </div>
                                 <!-- Autocomplete Dropdown List -->
-                                <div v-if="activeItemDropdown.show && activeItemDropdown.lineId === line.id" 
-                                     class="dropdown-menu show p-0 shadow-lg position-absolute w-100" 
+                                <div v-if="activeItemDropdown.show && activeItemDropdown.lineId === line.id"
+                                     class="dropdown-menu show p-0 shadow position-absolute w-100"
                                      style="max-height: 250px; overflow-y: auto; z-index: 1050;">
                                     <div v-if="activeItemDropdown.items.length === 0" class="p-2 text-center text-muted small">
-                                        لا توجد نتائج مطابقة
+                                        @T("لا توجد نتائج مطابقة", "No matching items")
                                     </div>
                                     <a v-for="item in activeItemDropdown.items" :key="item.id" href="#" class="dropdown-item py-1 px-2 border-bottom small"
                                        @@click.prevent="selectItem(line, item)">
                                         <div class="d-flex justify-content-between align-items-center">
-                                            <span><strong class="text-primary font-monospace">{{ item.code }}</strong> - {{ item.name }}</span>
-                                            <span v-if="item.isSerial" class="badge bg-warning-subtle text-dark border ms-1">سيريال</span>
+                                            <span><strong class="text-primary erp-code">{{ item.code }}</strong> - {{ item.name }}</span>
+                                            <span v-if="item.isSerial" class="erp-badge erp-badge-warning ms-1">@T("سيريال", "Serial")</span>
                                         </div>
                                         <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.75rem;">
-                                            <span>الوحدة: {{ item.unitName }} | السعر: {{ formatNumber((currentType.module === 1 ? item.salesPrice : item.purchasePrice) || 0) }} | الضريبة: {{ Number(item.taxRate || 0) }}%</span>
-                                            <span v-if="!item.isService" :class="{'badge font-monospace': true, 'bg-success': item.balance > 0, 'bg-danger': !item.balance || item.balance <= 0}">
-                                                <i class="fa-solid fa-boxes-stacked me-1"></i>رصيد: {{ formatNumber(item.balance || 0) }}
+                                            <span>@T("الوحدة:", "Unit:") {{ item.unitName }} | @T("السعر:", "Price:") <span class="erp-num">{{ formatNumber((currentType.module === 1 ? item.salesPrice : item.purchasePrice) || 0) }}</span> | @T("الضريبة:", "Tax:") {{ Number(item.taxRate || 0) }}%</span>
+                                            <span v-if="!item.isService" :class="['erp-badge erp-num', item.balance > 0 ? 'erp-badge-success' : 'erp-badge-danger']">
+                                                <i class="fa-solid fa-boxes-stacked"></i>{{ formatNumber(item.balance || 0) }}
                                             </span>
                                         </div>
                                     </a>
                                 </div>
                                 <!-- Live Stock Availability Strip -->
-                                <div v-if="line.itemId > 0 && (currentType.inventoryEffect === 2 || currentType.inventoryEffect === 4)" class="mt-1" style="font-size: 0.72rem;">
+                                <div v-if="line.itemId > 0 && (currentType.inventoryEffect === 2 || currentType.inventoryEffect === 4)" class="mt-1" style="font-size: 11px;">
                                     <div v-if="line.availabilityLoading" class="text-muted">
-                                        <i class="fa-solid fa-spinner fa-spin me-1"></i> جارٍ فحص الرصيد...
+                                        <i class="fa-solid fa-spinner fa-spin me-1"></i>@T("جارٍ فحص الرصيد...", "Checking stock...")
                                     </div>
                                     <div v-else-if="line.availability" class="d-flex flex-wrap gap-1 align-items-center">
-                                        <span class="badge bg-light text-dark border py-1" title="الرصيد الفعلي الحالي في المستودع">
-                                            الفعلي: <strong>{{ line.availability.onHandQuantity }}</strong>
+                                        <span class="erp-badge erp-badge-neutral">@T("الفعلي:", "On Hand:") <strong class="erp-num">{{ line.availability.onHandQuantity }}</strong></span>
+                                        <span class="erp-badge erp-badge-warning">@T("المحجوز:", "Reserved:") <strong class="erp-num">{{ line.availability.reservedQuantity }}</strong></span>
+                                        <span :class="['erp-badge', line.availability.availableQuantity >= line.quantity ? 'erp-badge-success' : 'erp-badge-danger']">
+                                            @T("المتاح:", "Avail:") <strong class="erp-num">{{ line.availability.availableQuantity }}</strong>
                                         </span>
-                                        <span class="badge bg-warning-subtle text-warning border py-1" title="الكميات المحجوزة لأوامر بيع">
-                                            المحجوز: <strong>{{ line.availability.reservedQuantity }}</strong>
-                                        </span>
-                                        <span :class="['badge border py-1', line.availability.availableQuantity >= line.quantity ? 'bg-success-subtle text-success' : 'bg-danger text-white']" 
-                                              title="الكمية المتاحة للبيع">
-                                            المتاح: <strong>{{ line.availability.availableQuantity }}</strong>
-                                        </span>
-                                        <span v-if="line.availability.availableQuantity < line.quantity" class="badge bg-danger text-white py-1">
-                                            <i class="fa-solid fa-triangle-exclamation me-1"></i> عجز: {{ (line.quantity - line.availability.availableQuantity) }}
+                                        <span v-if="line.availability.availableQuantity < line.quantity" class="erp-badge erp-badge-danger">
+                                            <i class="fa-solid fa-triangle-exclamation"></i>@T("عجز:", "Short:") {{ (line.quantity - line.availability.availableQuantity) }}
                                         </span>
                                     </div>
                                 </div>
                             </td>
 
-                            <!-- Dynamic Line Notes Field (Controlled by TransactionType.ShowLineNotes) -->
+                            <!-- Dynamic Line Notes Field -->
                             <td v-if="currentType.showLineNotes">
-                                <input type="text" class="form-control form-control-sm" v-model="line.notes" placeholder="ملاحظات البند..." />
+                                <input type="text" class="form-control erp-input erp-input-dense" v-model="line.notes" placeholder="@T("ملاحظات البند...", "Line notes...")" />
                             </td>
 
                             <!-- Quantity -->
                             <td>
-                                <input type="number" step="1" min="1" class="form-control form-control-sm text-end fw-bold font-monospace"
+                                <input type="number" step="1" min="1" class="form-control erp-input erp-input-dense erp-num text-end fw-bold"
                                        v-model.number="line.quantity" @@input="calcLine(line)" />
                             </td>
 
@@ -368,19 +377,19 @@
                             {
                             <!-- Unit Price -->
                             <td>
-                                <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end font-monospace"
+                                <input type="number" step="0.01" min="0" class="form-control erp-input erp-input-dense erp-num text-end"
                                        v-model.number="line.unitPrice" @@input="calcLine(line)" />
                             </td>
 
                             <!-- Discount -->
                             <td>
-                                <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end font-monospace"
+                                <input type="number" step="0.01" min="0" class="form-control erp-input erp-input-dense erp-num text-end"
                                        v-model.number="line.discountAmount" @@input="calcLine(line)" />
                             </td>
 
                             <!-- Tax Rate % -->
                             <td v-if="isTaxSupported">
-                                <select class="form-select form-select-sm text-end font-monospace"
+                                <select class="form-select erp-select erp-input-dense erp-num text-end"
                                         v-model.number="line.taxRate" @@change="calcLine(line)">
                                     <option v-for="tr in taxRatesList" :key="tr.id" :value="Number(tr.rate)">
                                         {{ Number(tr.rate) }}%
@@ -393,7 +402,7 @@
                             </td>
 
                             <!-- Line Total -->
-                            <td class="text-end fw-bold font-monospace text-primary bg-light">
+                            <td class="erp-col-num fw-bold erp-num" style="color: var(--erp-primary); background-color: var(--erp-surface-subtle);">
                                 {{ formatNumber(line.lineTotal) }}
                             </td>
                             }
@@ -405,20 +414,20 @@
                                             :class="['btn btn-sm py-0 px-2 fw-bold btn-open-serials', line.serialNumbers.length === line.quantity && line.quantity > 0 ? 'btn-success' : 'btn-outline-warning text-dark']"
                                             @@click="openSerialsModal(line)" style="font-size: 0.75rem;">
                                         <i class="fa-solid fa-barcode me-1"></i>
-                                        <span v-if="isIssueSerialMode">اختيار السيريالات ({{ line.serialNumbers.length }}/{{ line.quantity }})</span>
-                                        <span v-else>سيريالات ({{ line.serialNumbers.length }}/{{ line.quantity }})</span>
+                                        <span v-if="isIssueSerialMode">@T("اختيار السيريالات", "Pick Serials") ({{ line.serialNumbers.length }}/{{ line.quantity }})</span>
+                                        <span v-else>@T("سيريالات", "Serials") ({{ line.serialNumbers.length }}/{{ line.quantity }})</span>
                                     </button>
                                     <span v-if="isIssueSerialMode && line.availableSerialsCount !== null && line.availableSerialsCount !== undefined"
-                                          class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 0.68rem;">
-                                        المتاح للصرف: {{ line.availableSerialsCount }}
+                                          class="erp-badge erp-badge-info">
+                                        @T("المتاح:", "Avail:") {{ line.availableSerialsCount }}
                                     </span>
                                 </div>
                                 <span v-else class="text-muted small">-</span>
                             </td>
 
                             <!-- Remove Line -->
-                            <td class="text-center">
-                                <button type="button" class="btn btn-sm text-danger p-0" @@click="removeLine(idx)" :disabled="lines.length <= 1">
+                            <td class="erp-col-actions">
+                                <button type="button" class="btn btn-link btn-sm text-danger p-1" @@click="removeLine(idx)" :disabled="lines.length <= 1" title="@T("حذف السطر", "Remove Line")" aria-label="@T("حذف السطر", "Remove Line")">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </td>
@@ -428,140 +437,127 @@
         </div>
 
         <!-- Lines Subtotal Footer -->
-        <div class="doc-panel-head border-top border-bottom-0 bg-light py-2">
-            <span class="small fw-bold text-muted">@T("إجمالي سطور البنود:", "Lines:") <span class="badge bg-secondary doc-num">{{ lines.length }}</span></span>
-            <div>
-                <span class="small fw-bold me-2">@T("إجمالي البنود:", "Lines Subtotal:")</span>
-                <span class="fw-bold fs-6 doc-num text-primary">{{ formatNumber(linesSubtotal) }}</span>
+        <div class="erp-panel-header border-top border-bottom-0">
+            <span class="small fw-semibold text-muted">@T("إجمالي سطور البنود:", "Lines:") <span class="erp-badge erp-badge-neutral erp-num">{{ lines.length }}</span></span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="small fw-semibold text-muted">@T("إجمالي البنود:", "Lines Subtotal:")</span>
+                <span class="fw-bold fs-6 erp-num" style="color: var(--erp-primary);">{{ formatNumber(linesSubtotal) }}</span>
             </div>
         </div>
     </div>
 
     @if (canViewPrice)
     {
-    <!-- 3. Additional Charges & Discounts Panel -->
-    <div class="doc-panel">
-        <div class="doc-panel-head">
-            <h6 class="doc-panel-title">
-                <i class="fa-solid fa-calculator text-primary"></i>@T("المصاريف والخصومات الإضافية", "Additional Charges & Discounts")
-            </h6>
-            <button type="button" class="btn btn-sm btn-outline-primary" @@click="addAdjustmentRow" :disabled="allowedAdjustmentsList.length === 0">
-                <i class="fa-solid fa-plus me-1"></i>@T("إضافة مصروف / خصم", "Add Charge / Discount")
-            </button>
-        </div>
-        <div class="p-0">
-            <!-- If no allowed adjustments configured -->
-            <div class="p-3 text-center text-muted" v-if="allowedAdjustmentsList.length === 0">
-                <i class="fa-solid fa-circle-info text-primary fs-4 d-block mb-1"></i>
-                لم يتم ربط أي مصاريف أو خصومات مسموحة بنوع الحركة ({{ currentType.localizedName }}) بعد.
-                <div class="mt-2">
-                    <a asp-controller="DocumentAdjustments" asp-action="Index" class="btn btn-sm btn-outline-primary" target="_blank">
-                        <i class="fa-solid fa-sliders me-1"></i> فتح شاشة تهيئة المصاريف والخصومات لنوع الحركة
-                    </a>
+    <!-- 3. Additional Charges & Totals Grid -->
+    <div class="row g-3 align-items-start">
+        <div class="col-12 col-lg-8">
+            <div class="erp-panel mb-0">
+                <div class="erp-panel-header">
+                    <h2 class="erp-panel-title">
+                        <i class="fa-solid fa-calculator"></i>@T("المصاريف والخصومات الإضافية", "Additional Charges & Discounts")
+                    </h2>
+                    <button type="button" class="btn btn-erp-outline btn-sm" @@click="addAdjustmentRow" :disabled="allowedAdjustmentsList.length === 0">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>@T("إضافة مصروف / خصم", "Add Charge / Discount")</span>
+                    </button>
+                </div>
+                <div class="p-0">
+                    <div class="p-3 text-center text-muted small" v-if="allowedAdjustmentsList.length === 0">
+                        <i class="fa-solid fa-circle-info text-primary mb-1 d-block"></i>
+                        @T("لم يتم ربط أي مصاريف أو خصومات مسموحة بنوع الحركة", "No additional charges or discounts are configured for") ({{ currentType.localizedName }}).
+                        <div class="mt-2">
+                            <a asp-controller="DocumentAdjustments" asp-action="Index" class="btn btn-erp-outline btn-sm" target="_blank">
+                                <i class="fa-solid fa-sliders"></i>@T("تهيئة المصاريف والخصومات", "Configure Adjustments")
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="erp-grid-scroll" v-else>
+                        <table class="table erp-grid mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="text-center" style="width: 36px;">#</th>
+                                    <th style="min-width: 180px;">@T("نوع البند", "Adjustment Type")</th>
+                                    <th style="min-width: 180px;">@T("الحساب المحاسبي", "GL Account")</th>
+                                    <th style="width: 95px;">@T("العملة", "Currency")</th>
+                                    <th class="erp-col-num" style="width: 90px;">@T("المعامل", "Rate")</th>
+                                    <th class="erp-col-num" style="width: 95px;">@T("النسبة %", "Pct %")</th>
+                                    <th class="erp-col-num" style="width: 125px;">@T("المبلغ", "Amount")</th>
+                                    <th style="min-width: 140px;">@T("ملاحظات", "Notes")</th>
+                                    <th class="erp-col-actions" style="width: 42px;">@T("حذف", "Del")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="(adj, idx) in adjustments" :key="adj.id">
+                                    <td class="text-center text-muted erp-num">{{ idx + 1 }}</td>
+                                    <td>
+                                        <select class="form-select erp-select erp-input-dense fw-semibold" v-model.number="adj.documentAdjustmentId" @@change="onAdjustmentSelectChange(adj)">
+                                            <option v-for="opt in allowedAdjustmentsList" :key="opt.id" :value="opt.id">
+                                                {{ opt.adjustmentType === 1 ? '+' : '-' }} {{ opt.localizedName || opt.nameAr }} ({{ opt.code }})
+                                            </option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <span class="erp-badge erp-badge-neutral erp-code me-1">{{ adj.glAccountCode }}</span>
+                                        <span class="small fw-semibold">{{ adj.glAccountName }}</span>
+                                    </td>
+                                    <td>
+                                        <select class="form-select erp-select erp-input-dense erp-code" v-model.number="adj.currencyId" @@change="onAdjustmentCurrencyChange(adj)">
+                                            <option v-for="curr in currenciesList" :key="curr.id" :value="curr.id">{{ curr.code }}</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0.000001" class="form-control erp-input erp-input-dense erp-num text-end" v-model.number="adj.exchangeRate" />
+                                    </td>
+                                    <td>
+                                        <input type="number" step="0.01" min="0" max="100" class="form-control erp-input erp-input-dense erp-num text-end" v-model.number="adj.percentage" @@input="onAdjustmentPercentChange(adj)" />
+                                    </td>
+                                    <td>
+                                        <input type="number" step="0.01" min="0" class="form-control erp-input erp-input-dense erp-num text-end fw-bold" v-model.number="adj.amount" @@input="onAdjustmentAmountChange(adj)" />
+                                    </td>
+                                    <td>
+                                        <input type="text" class="form-control erp-input erp-input-dense" v-model="adj.notes" placeholder="@T("ملاحظات...", "Notes...")" />
+                                    </td>
+                                    <td class="erp-col-actions">
+                                        <button type="button" class="btn btn-link btn-sm text-danger p-1" @@click="removeAdjustmentRow(idx)" title="@T("حذف", "Remove")" aria-label="@T("حذف", "Remove")">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr v-if="adjustments.length === 0">
+                                    <td colspan="9" class="text-center text-muted py-3 small">
+                                        @T("لا توجد مصاريف أو خصومات إضافية مضافة على هذا المستند.", "No additional charges or discounts added to this document.")
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
-
-            <!-- If allowed adjustments exist -->
-            <div class="table-responsive" v-else>
-                <table class="table table-bordered table-sm align-middle mb-0 text-center" style="font-size: 0.85rem;">
-                    <thead class="table-light small">
-                        <tr>
-                            <th style="width: 35px;">#</th>
-                            <th style="min-width: 220px;">نوع البند (Adjustment Type)</th>
-                            <th style="min-width: 220px;">الحساب المحاسبي المرتبط (Account)</th>
-                            <th style="width: 130px;">العملة</th>
-                            <th style="width: 110px;">المعامل</th>
-                            <th style="width: 130px;">النسبة (%)</th>
-                            <th style="width: 160px;">القيمة / المبلغ (Amount)</th>
-                            <th style="min-width: 200px;">ملاحظات / بيان (Notes)</th>
-                            <th style="width: 45px;">حذف</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="(adj, idx) in adjustments" :key="adj.id">
-                            <td class="text-center fw-bold text-muted small">{{ idx + 1 }}</td>
-                            <td>
-                                <select class="form-select form-select-sm fw-bold" v-model.number="adj.documentAdjustmentId" @@change="onAdjustmentSelectChange(adj)">
-                                    <option v-for="opt in allowedAdjustmentsList" :key="opt.id" :value="opt.id">
-                                        {{ opt.adjustmentType === 1 ? '➕' : '➖' }} {{ opt.localizedName || opt.nameAr }} ({{ opt.code }})
-                                    </option>
-                                </select>
-                            </td>
-                            <td class="text-start">
-                                <span class="badge bg-light text-dark border font-monospace me-1">{{ adj.glAccountCode }}</span>
-                                <span class="small fw-semibold">{{ adj.glAccountName }}</span>
-                                <span class="badge ms-1" :class="adj.affectsPartyBalance !== false ? 'bg-success-subtle text-success border' : 'bg-secondary-subtle text-secondary border'">
-                                    {{ adj.affectsPartyBalance !== false ? 'يؤثر في كشف الحساب' : 'لا يؤثر في كشف الحساب' }}
-                                </span>
-                            </td>
-                            <td>
-                                <select class="form-select form-select-sm font-monospace" v-model.number="adj.currencyId" @@change="onAdjustmentCurrencyChange(adj)">
-                                    <option v-for="curr in currenciesList" :key="curr.id" :value="curr.id">{{ curr.code }}</option>
-                                </select>
-                            </td>
-                            <td>
-                                <input type="number" step="any" min="0.000001" class="form-control form-control-sm text-end font-monospace"
-                                       v-model.number="adj.exchangeRate" />
-                            </td>
-                            <td>
-                                <div class="input-group input-group-sm">
-                                    <input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm text-end font-monospace"
-                                           v-model.number="adj.percentage" @@input="onAdjustmentPercentChange(adj)" />
-                                    <span class="input-group-text small">%</span>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text small fw-bold" :class="adj.adjustmentType === 1 ? 'text-primary' : 'text-danger'">
-                                        {{ adj.adjustmentType === 1 ? '+' : '-' }}
-                                    </span>
-                                    <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end font-monospace fw-bold"
-                                           v-model.number="adj.amount" @@input="onAdjustmentAmountChange(adj)" />
-                                </div>
-                            </td>
-                            <td>
-                                <input type="text" class="form-control form-control-sm" v-model="adj.notes" placeholder="ملاحظات البند..." />
-                            </td>
-                            <td class="text-center">
-                                <button type="button" class="btn btn-sm text-danger p-0" @@click="removeAdjustmentRow(idx)">
-                                    <i class="fa-solid fa-trash-can"></i>
-                                </button>
-                            </td>
-                        </tr>
-                        <tr v-if="adjustments.length === 0">
-                            <td colspan="9" class="text-muted py-2 small">
-                                لا توجد مصاريف أو خصومات إضافية مضافة على هذا المستند. اضغط "إضافة مصروف / خصم" لإضافة بند.
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
         </div>
-    </div>
 
-    <!-- 4. Grand Totals Summary Card -->
-    <div class="card shadow-sm border-0 mb-3 bg-light">
-        <div class="card-body py-2">
-            <div class="row g-2 align-items-center text-center">
-                <div class="col-md-2 border-end">
-                    <span class="small text-muted d-block">الإجمالي قبل الخصم</span>
-                    <span class="fw-bold font-monospace fs-6">{{ formatNumber(header.totalAmountBeforeTax) }}</span>
+        <!-- 4. Financial Totals Box -->
+        <div class="col-12 col-lg-4">
+            <div class="erp-tx-totals-box">
+                <div class="erp-tx-total-row">
+                    <span>@T("الإجمالي قبل الخصم", "Subtotal Before Discount")</span>
+                    <strong class="erp-num">{{ formatNumber(header.totalAmountBeforeTax) }}</strong>
                 </div>
-                <div class="col-md-2 border-end">
-                    <span class="small text-danger d-block">إجمالي الخصومات</span>
-                    <span class="fw-bold font-monospace fs-6 text-danger">- {{ formatNumber(header.discountAmount) }}</span>
+                <div class="erp-tx-total-row text-danger">
+                    <span>@T("إجمالي الخصومات", "Total Discounts")</span>
+                    <strong class="erp-num">- {{ formatNumber(header.discountAmount) }}</strong>
                 </div>
-                <div class="col-md-2 border-end">
-                    <span class="small text-primary d-block">المصاريف والإضافات</span>
-                    <span class="fw-bold font-monospace fs-6 text-primary">+ {{ formatNumber(header.totalAdditions) }}</span>
+                <div class="erp-tx-total-row" style="color: var(--erp-secondary);">
+                    <span>@T("المصاريف والإضافات", "Additional Charges")</span>
+                    <strong class="erp-num">+ {{ formatNumber(header.totalAdditions) }}</strong>
                 </div>
-                <div class="col-md-2 border-end" v-if="isTaxSupported">
-                    <span class="small text-muted d-block">ضريبة القيمة المضافة</span>
-                    <span class="fw-bold font-monospace fs-6 text-dark">+ {{ formatNumber(header.taxAmount) }}</span>
+                <div class="erp-tx-total-row" v-if="isTaxSupported">
+                    <span>@T("ضريبة القيمة المضافة", "VAT / Tax")</span>
+                    <strong class="erp-num">+ {{ formatNumber(header.taxAmount) }}</strong>
                 </div>
-                <div class="col-md-4">
-                    <span class="small text-muted d-block">الصافي النهائي المطلوب</span>
-                    <span class="fw-bold font-monospace fs-4 text-success">{{ formatNumber(header.totalAmountNet) }}</span>
+                <div class="erp-tx-total-row is-grand">
+                    <span>@T("الصافي النهائي المطلوب", "Net Grand Total")</span>
+                    <span class="erp-num text-success">{{ formatNumber(header.totalAmountNet) }}</span>
                 </div>
             </div>
         </div>
@@ -569,75 +565,78 @@
     }
     else
     {
-        <div class="alert alert-light border text-muted small mb-3">
-            <i class="fa-solid fa-eye-slash me-1"></i> الأسعار والخصومات والإجماليات المالية مخفية وفق صلاحيات الدور.
+        <div class="erp-panel p-3 text-muted small mb-0">
+            <i class="fa-solid fa-eye-slash me-1"></i>@T("الأسعار والخصومات والإجماليات المالية مخفية وفق صلاحيات الدور.", "Prices, discounts, and financial totals are hidden by role permissions.")
         </div>
     }
 
-    <!-- Action Buttons -->
-    <div class="doc-action-bar">
-        <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
-            <i class="fa-solid fa-xmark me-1"></i>@T("إلغاء", "Cancel")
-        </a>
-        <div class="d-flex gap-2">
-            <button type="button" class="btn btn-success btn-sm px-4 fw-bold" @@click="saveDocument" :disabled="isSubmitting">
-                <span v-if="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
-                <i v-else class="fa-solid fa-save me-1"></i> {{ currentType.autoPost ? '@T("حفظ وترحيل فوري", "Save & Post Immediately")' : '@T("حفظ المستند", "Save Document")' }}
+    <!-- 5. Sticky Action Footer -->
+    <div class="erp-toolbar erp-toolbar-sticky">
+        <div class="erp-toolbar-group">
+            <a asp-action="Index" class="btn btn-erp-outline">
+                <i class="fa-solid fa-xmark"></i>
+                <span>@T("إلغاء", "Cancel")</span>
+            </a>
+        </div>
+        <div class="erp-toolbar-group">
+            <button type="button" class="btn btn-erp-primary px-4" @@click="saveDocument" :disabled="isSubmitting">
+                <span v-if="isSubmitting" class="spinner-border spinner-border-sm"></span>
+                <i v-else class="fa-solid fa-floppy-disk"></i>
+                <span>{{ currentType.autoPost ? '@T("حفظ وترحيل فوري", "Save & Post Immediately")' : '@T("حفظ المستند", "Save Document")' }}</span>
             </button>
         </div>
     </div>
 
-    <!-- 3. Customer / Vendor Search Modal -->
-    <div class="modal fade" id="partySearchModal" tabindex="-1">
+    <!-- Customer / Vendor Search Modal -->
+    <div class="modal fade erp-modal" id="partySearchModal" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
-                <div class="modal-header bg-primary text-white py-2">
-                    <h6 class="modal-title fw-bold">
-                        <i class="fa-solid fa-users me-1"></i> بحث عن {{ currentType.module === 1 ? 'عميل' : 'مورد' }}
+                <div class="modal-header">
+                    <h6 class="modal-title">
+                        <i class="fa-solid fa-users text-primary"></i>
+                        <span>{{ currentType.module === 1 ? '@T("بحث عن عميل", "Search Customer")' : '@T("بحث عن مورد", "Search Vendor")' }}</span>
                     </h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T("إغلاق", "Close")"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <div class="input-group">
+                        <div class="input-group input-group-sm">
                             <span class="input-group-text bg-light"><i class="fa-solid fa-magnifying-glass"></i></span>
-                            <input type="text" class="form-control" v-model="partySearchQuery" @@input="onPartySearchInput"
-                                   placeholder="ابحث بالكود، الاسم، رقم الهاتف، أو الرقم الضريبي..." id="partySearchInputBox" />
+                            <input type="text" class="form-control erp-input" v-model="partySearchQuery" @@input="onPartySearchInput"
+                                   placeholder="@T("ابحث بالكود، الاسم، رقم الهاتف، أو الرقم الضريبي...", "Search by code, name, phone, or tax ID...")" id="partySearchInputBox" />
                         </div>
                     </div>
-                    <div class="table-responsive" style="max-height: 350px; overflow-y: auto;">
-                        <table class="table table-hover table-sm align-middle text-center small mb-0">
-                            <thead class="table-light sticky-top">
+                    <div class="erp-grid-wrap" style="max-height: 350px; overflow-y: auto;">
+                        <table class="table erp-grid mb-0">
+                            <thead>
                                 <tr>
-                                    <th>الكود</th>
-                                    <th>الاسم</th>
-                                    <th>الهاتف</th>
-                                    <th>الرقم الضريبي</th>
-                                    <th>العملة المسجلة</th>
-                                    <th>إجراء</th>
+                                    <th>@T("الكود", "Code")</th>
+                                    <th>@T("الاسم", "Name")</th>
+                                    <th>@T("الهاتف", "Phone")</th>
+                                    <th>@T("الرقم الضريبي", "Tax ID")</th>
+                                    <th class="text-center">@T("العملة", "Currency")</th>
+                                    <th class="erp-col-actions">@T("إجراء", "Action")</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr v-for="party in partySearchResults" :key="party.id">
-                                    <td class="fw-bold font-monospace text-primary">{{ party.code }}</td>
-                                    <td class="text-start">{{ party.localizedName || party.name }}</td>
-                                    <td>{{ party.phone || '-' }}</td>
-                                    <td>{{ party.taxNumber || '-' }}</td>
-                                    <td>
-                                        <span v-if="party.currencyCode" class="badge bg-info-subtle text-info border">
-                                            {{ party.currencyCode }}
-                                        </span>
+                                    <td class="fw-bold erp-code text-primary">{{ party.code }}</td>
+                                    <td>{{ party.localizedName || party.name }}</td>
+                                    <td class="erp-num">{{ party.phone || '-' }}</td>
+                                    <td class="erp-code">{{ party.taxNumber || '-' }}</td>
+                                    <td class="text-center">
+                                        <span v-if="party.currencyCode" class="erp-badge erp-badge-info">{{ party.currencyCode }}</span>
                                         <span v-else class="text-muted">-</span>
                                     </td>
-                                    <td>
-                                        <button type="button" class="btn btn-sm btn-primary py-0 px-2" @@click="selectPartyFromModal(party)">
-                                            اختيار
+                                    <td class="erp-col-actions">
+                                        <button type="button" class="btn btn-erp-primary btn-sm py-0 px-2" style="min-height: 24px;" @@click="selectPartyFromModal(party)">
+                                            @T("اختيار", "Select")
                                         </button>
                                     </td>
                                 </tr>
                                 <tr v-if="isLoadingParties">
-                                    <td colspan="6" class="text-muted py-3">
-                                        <i class="fa-solid fa-spinner fa-spin me-1"></i> جاري البحث...
+                                    <td colspan="6" class="text-center text-muted py-3">
+                                        <i class="fa-solid fa-spinner fa-spin me-1"></i>@T("جاري البحث...", "Searching...")
                                     </td>
                                 </tr>
                                 <tr v-else-if="partySearchResults.length === 0">
@@ -1484,9 +1483,11 @@
 
                 function fetchPartyLookup(queryText, page, append) {
                     const endpoint = currentType.module === 1 ? 'customer' : 'vendor';
-                    const brId = header.branchId || '';
+                    const brId = Number(header.branchId) || 0;
                     isLoadingParties.value = true;
-                    $.get(`/api/Lookup/${endpoint}?q=${encodeURIComponent(queryText || '')}&page=${page}&branchId=${brId}`, function(res) {
+                    const params = new URLSearchParams({ q: queryText || '', page: String(page) });
+                    if (brId > 0) params.set('branchId', String(brId));
+                    $.get(`/api/Lookup/${endpoint}?${params.toString()}`, function(res) {
                         const items = (res && res.results) ? res.results : [];
                         if (append) {
                             partySearchResults.value.push(...items);
@@ -1541,9 +1542,12 @@
                     clearTimeout(searchTimeout);
                     searchTimeout = setTimeout(() => {
                         const q = (line.itemQuery || '').trim();
-                        const whId = line.warehouseId || header.warehouseId || '';
-                        const brId = header.branchId || '';
-                        $.get(`/api/lookup/item?q=${encodeURIComponent(q)}&warehouseId=${whId}&branchId=${brId}`, function(res) {
+                        const whId = Number(line.warehouseId || header.warehouseId) || 0;
+                        const brId = Number(header.branchId) || 0;
+                        const params = new URLSearchParams({ q: q });
+                        if (whId > 0) params.set('warehouseId', String(whId));
+                        if (brId > 0) params.set('branchId', String(brId));
+                        $.get(`/api/lookup/item?${params.toString()}`, function(res) {
                             activeItemDropdown.items = (res && res.results) ? res.results : [];
                             activeItemDropdown.lineId = line.id;
                             activeItemDropdown.show = true;
@@ -1600,9 +1604,12 @@
 
                 function fetchItemModalResults() {
                     const q = (itemModalSearchQuery.value || '').trim();
-                    const whId = (activeModalTargetLine.value && activeModalTargetLine.value.warehouseId) || header.warehouseId || '';
-                    const brId = header.branchId || '';
-                    $.get(`/api/lookup/item?q=${encodeURIComponent(q)}&warehouseId=${whId}&branchId=${brId}`, function(res) {
+                    const whId = Number((activeModalTargetLine.value && activeModalTargetLine.value.warehouseId) || header.warehouseId) || 0;
+                    const brId = Number(header.branchId) || 0;
+                    const params = new URLSearchParams({ q: q });
+                    if (whId > 0) params.set('warehouseId', String(whId));
+                    if (brId > 0) params.set('branchId', String(brId));
+                    $.get(`/api/lookup/item?${params.toString()}`, function(res) {
                         itemModalResults.value = (res && res.results) ? res.results : [];
                     });
                 }
@@ -2099,6 +2106,21 @@
                     } else if (header.currencyId) {
                         fetchRateForCurrency(header.currencyId, header.documentDate);
                     }
+
+                    // Register ERP Design System Screen Shortcuts
+                    if (window.ErpUI && window.ErpUI.registerShortcut) {
+                        window.ErpUI.registerShortcut({ keys: 'Alt + N', descriptionAr: 'إضافة سطر صنف جديد', descriptionEn: 'Add new document line' });
+                        window.ErpUI.registerShortcut({ keys: 'Ctrl + S', descriptionAr: 'حفظ المستند', descriptionEn: 'Save document' });
+                    }
+                    document.addEventListener('keydown', function (e) {
+                        if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n') {
+                            e.preventDefault();
+                            addNewLine();
+                        } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+                            e.preventDefault();
+                            if (!isSubmitting.value) saveDocument();
+                        }
+                    });
                 });
 
                 return {

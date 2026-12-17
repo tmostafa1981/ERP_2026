@@ -1,0 +1,50 @@
+@model ERP.Web.Models.UI.ErpPageHeaderModel
+@using System.Globalization
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    var backArrow = isRtl ? "fa-arrow-right" : "fa-arrow-left";
+}
+
+<div class="erp-page-header">
+    <div class="erp-page-header-main">
+        @if (!string.IsNullOrWhiteSpace(Model.Icon))
+        {
+            <span class="erp-page-header-icon">
+                <i class="@Model.Icon"></i>
+            </span>
+        }
+        <div class="min-w-0">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <h1 class="erp-page-title">@Model.Title</h1>
+                @foreach (var badge in Model.Badges)
+                {
+                    <span class="erp-badge erp-badge-@badge.Variant">
+                        @if (badge.ShowDot)
+                        {
+                            <span class="erp-badge-dot"></span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(badge.Icon))
+                        {
+                            <i class="@badge.Icon"></i>
+                        }
+                        @badge.Text
+                    </span>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.Subtitle))
+            {
+                <p class="erp-page-subtitle">@Model.Subtitle</p>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.BackUrl))
+    {
+        <div class="erp-page-header-actions">
+            <a href="@Model.BackUrl" class="btn btn-erp-outline">
+                <i class="fa-solid @backArrow"></i>
+                <span>@(Model.BackLabel ?? (isRtl ? "العودة" : "Back"))</span>
+            </a>
+        </div>
+    }
+</div>

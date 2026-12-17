@@ -441,9 +441,14 @@ namespace ERP.Web.Controllers
                 .Take(PageSize)
                 .ToListAsync();
 
-            int effectiveBranchId = (branchId.HasValue && branchId.Value > 0 && _currentUser.CanAccessBranch(branchId.Value))
-                ? branchId.Value
-                : (_currentUser.BranchId > 0 ? _currentUser.BranchId : 1);
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
+            {
+                return Forbid();
+            }
+
+            int effectiveBranchId = _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : (branchId.HasValue && branchId.Value > 0 && _currentUser.CanAccessBranch(branchId.Value) ? branchId.Value : 1);
 
             Dictionary<int, decimal> stockBalances = new();
             if (_availabilityService != null && rawItems.Any())

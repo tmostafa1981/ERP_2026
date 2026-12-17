@@ -1,0 +1,29 @@
+@model ERP.Web.Models.UI.ErpStateModel
+
+<div class="erp-error-state" role="alert">
+    <div class="erp-state-icon">
+        <i class="@(string.IsNullOrWhiteSpace(Model.Icon) ? "fa-solid fa-circle-exclamation" : Model.Icon)"></i>
+    </div>
+    <h6 class="erp-state-title">
+        @Model.Title
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorCode))
+        {
+            <span class="erp-badge erp-badge-danger ms-1 erp-code">@Model.ErrorCode</span>
+        }
+    </h6>
+    @if (!string.IsNullOrWhiteSpace(Model.Description))
+    {
+        <p class="erp-state-desc">@Model.Description</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ActionText))
+    {
+        if (!string.IsNullOrWhiteSpace(Model.ActionUrl))
+        {
+            <a href="@Model.ActionUrl" class="btn btn-erp-outline btn-sm">@Model.ActionText</a>
+        }
+        else if (!string.IsNullOrWhiteSpace(Model.ActionOnClick))
+        {
+            <button type="button" class="btn btn-erp-outline btn-sm" onclick="@Model.ActionOnClick">@Model.ActionText</button>
+        }
+    }
+</div>

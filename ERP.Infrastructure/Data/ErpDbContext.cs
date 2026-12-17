@@ -96,6 +96,8 @@ namespace ERP.Infrastructure.Data
         public DbSet<DocumentAdjustmentLine> DocumentAdjustmentLines { get; set; } = null!;
         public DbSet<SystemFeedback> SystemFeedbacks { get; set; } = null!;
         public DbSet<SystemSetting> SystemSettings { get; set; } = null!;
+        public DbSet<PrintTemplate> PrintTemplates { get; set; } = null!;
+        public DbSet<PrintProfile> PrintProfiles { get; set; } = null!;
 
         // ─── Phase 8 – Foreign Currency Revaluation Module ──────────────────────────
         public DbSet<RevaluationHeader> RevaluationHeaders { get; set; } = null!;
@@ -2091,6 +2093,72 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(d => d.ImportShipmentExpense).WithMany(e => e.AllocationDetails).HasForeignKey(d => d.ImportShipmentExpenseId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(d => d.ReceiptDocumentLine).WithMany().HasForeignKey(d => d.ReceiptDocumentLineId).OnDelete(DeleteBehavior.Restrict);
                 b.HasQueryFilter(d => CurrentBranchId <= 0 || (d.LandedCostAllocation != null && d.LandedCostAllocation.BranchId == CurrentBranchId));
+            });
+
+            // ─── Flexible Print Templates & Print Profiles Module ────────────────────
+            builder.Entity<PrintProfile>(b =>
+            {
+                b.ToTable("PrintProfiles");
+                b.HasKey(p => p.Id);
+                b.Property(p => p.Code).HasMaxLength(50).IsRequired();
+                b.Property(p => p.NameAr).HasMaxLength(150).IsRequired();
+                b.Property(p => p.NameEn).HasMaxLength(150).IsRequired();
+                b.Property(p => p.Description).HasMaxLength(500);
+                b.Property(p => p.RequiredPermissionCode).HasMaxLength(150);
+
+                b.HasIndex(p => p.Code)
+                    .IsUnique()
+                    .HasDatabaseName("UX_PrintProfiles_Code");
+            });
+
+            builder.Entity<PrintTemplate>(b =>
+            {
+                b.ToTable("PrintTemplates");
+                b.HasKey(t => t.Id);
+                b.Property(t => t.RowVersion).IsRowVersion();
+                b.Property(t => t.ReportKey).HasMaxLength(150).IsRequired();
+                b.Property(t => t.DocumentType).HasMaxLength(100);
+                b.Property(t => t.DocumentSubType).HasMaxLength(50);
+                b.Property(t => t.ReportType).HasMaxLength(100);
+                b.Property(t => t.DefaultScopeKey).HasMaxLength(350);
+                b.Property(t => t.NameAr).HasMaxLength(200).IsRequired();
+                b.Property(t => t.NameEn).HasMaxLength(200);
+                b.Property(t => t.Description).HasMaxLength(500);
+                b.Property(t => t.ConfigJson).IsRequired();
+                b.Property(t => t.CreatedByUserId).HasMaxLength(450);
+                b.Property(t => t.UpdatedByUserId).HasMaxLength(450);
+                b.Property(t => t.ApprovedByUserId).HasMaxLength(450);
+
+                b.HasIndex(t => new { t.ReportKey, t.CompanyId, t.BranchId })
+                    .HasDatabaseName("IX_PrintTemplates_Report_Company_Branch");
+
+                b.HasIndex(t => new { t.DocumentType, t.TransactionTypeId, t.DocumentSubType, t.ReportType, t.PrintProfileId, t.CompanyId, t.BranchId })
+                    .HasDatabaseName("IX_PrintTemplates_Scope_Resolution");
+
+                b.HasIndex(t => t.DefaultScopeKey)
+                    .IsUnique()
+                    .HasFilter("[DefaultScopeKey] IS NOT NULL")
+                    .HasDatabaseName("UX_PrintTemplates_DefaultScopeKey");
+
+                b.HasOne(t => t.Company)
+                    .WithMany()
+                    .HasForeignKey(t => t.CompanyId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne(t => t.Branch)
+                    .WithMany()
+                    .HasForeignKey(t => t.BranchId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne(t => t.TransactionType)
+                    .WithMany()
+                    .HasForeignKey(t => t.TransactionTypeId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne(t => t.PrintProfile)
+                    .WithMany()
+                    .HasForeignKey(t => t.PrintProfileId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // Widen all decimal/decimal? columns to decimal(24, 8) to safely support 0..8 display decimals without truncation

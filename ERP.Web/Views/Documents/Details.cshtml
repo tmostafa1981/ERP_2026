@@ -7,6 +7,7 @@
 }
 
 <div class="container-fluid py-3">
+    @await Html.PartialAsync("_PrintPartyMetadata", ViewBag.PrintPartyInfo as ERP.Application.DTOs.Printing.PrintPartyInfoDto)
     @await Html.PartialAsync("_TransactionNavigationBar", new ERP.Web.Models.TransactionNavigationBarModel
     {
         EntityKind = ERP.Application.DTOs.TransactionEntityKind.UniversalDocument,
@@ -209,7 +210,31 @@
             <h6 class="mb-0 fw-bold text-dark"><i class="fa-solid fa-circle-info text-primary me-2"></i>بيانات المستند الأساسية</h6>
         </div>
         <div class="card-body">
-            <div class="row g-3">
+            @{
+                string paymentTypeLabel = Model.PaymentMethod == VoucherPaymentMethod.Cash
+                    ? "كاش (نقدي)"
+                    : (Model.PaymentMethod == VoucherPaymentMethod.Cheque
+                        ? "شيك"
+                        : (Model.PaymentMethod == VoucherPaymentMethod.BankTransfer ? "تحويل بنكي" : "آجل"));
+                string createdByLabel = ViewBag.DocumentCreatedBy as string ?? "";
+                DateTime? createdAtVal = ViewBag.DocumentCreatedAt as DateTime?;
+                string createdAtLabel = createdAtVal.HasValue ? SystemFormat.FormatDateTime(createdAtVal.Value.ToLocalTime()) : "";
+            }
+            <div class="row g-3"
+                 data-print-meta-container
+                 data-print-document-id="@Model.Id"
+                 data-print-transaction-type-id="@Model.TransactionTypeId"
+                 data-print-doc-subtype="@(Model.PaymentMethod == VoucherPaymentMethod.Cash ? "Cash" : "Credit")"
+                 data-print-doc-number="@Model.DocumentNumber"
+                 data-print-doc-date="@SystemFormat.FormatDate(Model.DocumentDate)"
+                 data-print-tx-type="@Model.TransactionTypeName"
+                 data-print-payment-type="@paymentTypeLabel"
+                 data-print-currency="@Model.CurrencyCode"
+                 data-print-ref-number="@(Model.ReferenceNumber ?? "")"
+                 data-print-created-by="@createdByLabel"
+                 data-print-created-at="@createdAtLabel"
+                 data-print-doc-notes="@(Model.Notes ?? "")">
+                <span class="d-none" data-print-meta-label="رقم المستند" data-print-meta-value="@Model.DocumentNumber"></span>
                 <div class="col-md-3">
                     <span class="small text-muted d-block">كود ونوع الحركة:</span>
                     <span class="fw-bold">@Model.TransactionTypeName (<span class="badge bg-secondary">@Model.TransactionTypeCode</span>)</span>
@@ -278,7 +303,7 @@
             }
         </div>
         <div class="card-body p-0 table-responsive">
-            <table class="table table-hover table-bordered mb-0 align-middle">
+            <table class="table table-hover table-bordered mb-0 align-middle" data-print-table>
                 <thead class="table-light text-nowrap">
                     <tr>
                         <th style="width: 40px;" class="text-center">#</th>
@@ -459,7 +484,7 @@
     <div class="row justify-content-end mb-4">
         <div class="col-md-5">
             <div class="card shadow-sm border-0">
-                <div class="card-body p-3">
+                <div class="card-body p-3" data-print-summary>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">الإجمالي قبل الخصم والضريبة:</span>
                         <span class="fw-bold font-monospace">@SystemFormat.FormatAmount(Model.TotalAmountBeforeTax)</span>

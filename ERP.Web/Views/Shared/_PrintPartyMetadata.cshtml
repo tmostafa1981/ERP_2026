@@ -1,0 +1,19 @@
+@model ERP.Application.DTOs.Printing.PrintPartyInfoDto?
+@if (Model != null)
+{
+    <div class="d-none"
+         data-print-party
+         data-party-type="@Model.PartyType"
+         data-party-title="@Model.SectionTitle"
+         data-party-code="@(Model.Code ?? "")"
+         data-party-name="@(Model.Name ?? "")"
+         data-party-phone="@(Model.Phone ?? "")"
+         data-party-address="@(Model.Address ?? "")"
+         data-party-tax="@(Model.TaxNumber ?? "")"
+         data-party-cr="@(Model.CommercialRegister ?? "")"
+         data-party-email="@(Model.Email ?? "")"
+         data-party-salesman="@(Model.SalesmanName ?? "")"
+         data-party-category="@(Model.CategoryName ?? "")"
+         data-party-notes="@(Model.Notes ?? "")">
+    </div>
+}

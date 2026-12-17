@@ -27,6 +27,8 @@ namespace ERP.Application.DTOs
         public DateTime DocumentDate { get; set; }
         public string TransactionTypeName { get; set; } = string.Empty;
         public string? PartyName { get; set; }
+        public int? WarehouseId { get; set; }
+        public string? WarehouseName { get; set; }
         public decimal TotalAmountNet { get; set; }
         public List<AvailableForConversionLineDto> AvailableLines { get; set; } = new();
     }

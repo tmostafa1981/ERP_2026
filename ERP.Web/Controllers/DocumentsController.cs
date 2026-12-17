@@ -85,7 +85,9 @@ namespace ERP.Web.Controllers
             DocumentStatus? status,
             DocumentConversionStatus? conversionStatus,
             int? currencyId,
-            string? searchTerm)
+            string? searchTerm,
+            int page = 1,
+            int pageSize = 20)
         {
             if (module.HasValue && !CanViewDocumentModule(module.Value))
             {
@@ -98,6 +100,11 @@ namespace ERP.Web.Controllers
                 TempData["ErrorMessage"] = "يجب اختيار فرع صالح أولاً لمتابعة المستندات.";
                 return RedirectToAction("Index", "Home");
             }
+
+            // Clamp pagination inputs safely
+            int[] allowedPageSizes = new[] { 10, 20, 50, 100 };
+            if (!allowedPageSizes.Contains(pageSize)) pageSize = 20;
+            page = Math.Max(1, page);
 
             // Filter dropdown types and creatable types by module when a specific module is selected
             var allowedTypes = (await _ttService.GetAllowedTypesAsync(_currentUser.UserId ?? "", branchId, module))
@@ -117,36 +124,14 @@ namespace ERP.Web.Controllers
                 .Select(c => new { c.Id, c.Code, c.LocalizedName })
                 .ToListAsync();
 
-            var docs = await _docService.GetDocumentsListAsync(branchId, module, transactionTypeId, status);
-            var viewableTypeIds = allowedTypes.Where(t => t.CanView).Select(t => t.Id).ToHashSet();
-            docs = docs.Where(d => viewableTypeIds.Contains(d.TransactionTypeId)).ToList();
-            if (conversionStatus.HasValue)
-            {
-                docs = docs.Where(d => d.ConversionStatus == conversionStatus.Value).ToList();
-            }
-            if (currencyId.HasValue && currencyId.Value > 0)
-            {
-                docs = docs.Where(d => d.CurrencyId == currencyId.Value).ToList();
-            }
-            if (!string.IsNullOrWhiteSpace(searchTerm))
-            {
-                var term = searchTerm.Trim().ToLower();
-                docs = docs.Where(d =>
-                    (!string.IsNullOrEmpty(d.DocumentNumber) && d.DocumentNumber.ToLower().Contains(term)) ||
-                    (!string.IsNullOrEmpty(d.PartyName) && d.PartyName.ToLower().Contains(term)) ||
-                    (!string.IsNullOrEmpty(d.JournalEntryNumber) && d.JournalEntryNumber.ToLower().Contains(term)) ||
-                    (!string.IsNullOrEmpty(d.TransactionTypeName) && d.TransactionTypeName.ToLower().Contains(term)) ||
-                    (!string.IsNullOrEmpty(d.TransactionTypeCode) && d.TransactionTypeCode.ToLower().Contains(term))
-                ).ToList();
-            }
-
-            ViewBag.CanViewPriceByModule = new Dictionary<TransactionModule, bool>
+            var canViewPriceByModule = new Dictionary<TransactionModule, bool>
             {
                 [TransactionModule.Sales] = CanViewPriceForModule(TransactionModule.Sales),
                 [TransactionModule.Purchase] = CanViewPriceForModule(TransactionModule.Purchase),
                 [TransactionModule.Inventory] = CanViewPriceForModule(TransactionModule.Inventory),
                 [TransactionModule.Transfer] = CanViewPriceForModule(TransactionModule.Transfer)
             };
+            ViewBag.CanViewPriceByModule = canViewPriceByModule;
             ViewBag.CanViewCostByModule = new Dictionary<TransactionModule, bool>
             {
                 [TransactionModule.Sales] = CanViewCostForModule(TransactionModule.Sales),
@@ -154,6 +139,167 @@ namespace ERP.Web.Controllers
                 [TransactionModule.Inventory] = CanViewCostForModule(TransactionModule.Inventory),
                 [TransactionModule.Transfer] = CanViewCostForModule(TransactionModule.Transfer)
             };
+
+            var viewableTypeIds = allowedTypes.Where(t => t.CanView).Select(t => t.Id).ToList();
+            if (!viewableTypeIds.Any())
+            {
+                ViewBag.CurrentPage = 1;
+                ViewBag.PageSize = pageSize;
+                ViewBag.TotalPages = 1;
+                ViewBag.TotalCount = 0;
+                ViewBag.PostedCount = 0;
+                ViewBag.PendingConversionCount = 0;
+                ViewBag.PostedNetTotal = 0m;
+                return View(new List<DocumentHeaderDto>());
+            }
+
+            // Build SQL-translatable branch-isolated, RBAC-scoped query (no full-table materialization)
+            var query = _context.DocumentHeaders
+                .AsNoTracking()
+                .Where(h => h.BranchId == branchId && viewableTypeIds.Contains(h.TransactionTypeId));
+
+            if (module.HasValue)
+            {
+                query = query.Where(h => h.TransactionType != null && h.TransactionType.Module == module.Value);
+            }
+            if (transactionTypeId.HasValue && transactionTypeId.Value > 0)
+            {
+                query = query.Where(h => h.TransactionTypeId == transactionTypeId.Value);
+            }
+            if (status.HasValue)
+            {
+                query = query.Where(h => h.Status == status.Value);
+            }
+            if (conversionStatus.HasValue)
+            {
+                query = query.Where(h => h.ConversionStatus == conversionStatus.Value);
+            }
+            if (currencyId.HasValue && currencyId.Value > 0)
+            {
+                query = query.Where(h => h.CurrencyId == currencyId.Value);
+            }
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var term = searchTerm.Trim();
+                var matchingCustomerIds = _context.Customers.AsNoTracking()
+                    .Where(c => c.BranchId == branchId && (c.Code.Contains(term) || c.NameAr.Contains(term) || c.NameEn.Contains(term)))
+                    .Select(c => c.Id);
+                var matchingVendorIds = _context.Vendors.AsNoTracking()
+                    .Where(v => v.BranchId == branchId && (v.Code.Contains(term) || v.NameAr.Contains(term) || v.NameEn.Contains(term)))
+                    .Select(v => v.Id);
+
+                query = query.Where(h =>
+                    h.DocumentNumber.Contains(term) ||
+                    (h.ReferenceNumber != null && h.ReferenceNumber.Contains(term)) ||
+                    (h.JournalEntryHeader != null && h.JournalEntryHeader.EntryNumber.Contains(term)) ||
+                    (h.TransactionType != null && (h.TransactionType.Code.Contains(term) || h.TransactionType.NameAr.Contains(term) || h.TransactionType.NameEn.Contains(term))) ||
+                    (h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue && matchingCustomerIds.Contains(h.PartyId.Value)) ||
+                    (h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue && matchingVendorIds.Contains(h.PartyId.Value)));
+            }
+
+            // SQL-level aggregate metrics for accurate KPI strip across all filtered records
+            int totalCount = await query.CountAsync();
+            int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+            if (page > totalPages) page = totalPages;
+
+            int postedCount = await query.CountAsync(h => h.Status == DocumentStatus.Posted);
+            int pendingConversionCount = await query.CountAsync(h =>
+                h.Status == DocumentStatus.Posted && h.ConversionStatus != DocumentConversionStatus.FullyConverted);
+
+            var priceVisibleModules = canViewPriceByModule.Where(kv => kv.Value).Select(kv => kv.Key).ToList();
+            decimal postedNetTotal = priceVisibleModules.Any()
+                ? (await query
+                    .Where(h => h.Status == DocumentStatus.Posted && h.TransactionType != null && priceVisibleModules.Contains(h.TransactionType.Module))
+                    .SumAsync(h => (decimal?)h.TotalAmountNet)) ?? 0m
+                : 0m;
+
+            // Fetch ONLY the requested page via SQL OFFSET / FETCH (Skip / Take)
+            var pageEntities = await query
+                .Include(h => h.TransactionType)
+                .Include(h => h.Branch)
+                .Include(h => h.Currency)
+                .Include(h => h.JournalEntryHeader)
+                .OrderByDescending(h => h.DocumentDate)
+                .ThenByDescending(h => h.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            var customerIds = pageEntities
+                .Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue)
+                .Select(h => h.PartyId!.Value)
+                .Distinct()
+                .ToList();
+            var vendorIds = pageEntities
+                .Where(h => h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue)
+                .Select(h => h.PartyId!.Value)
+                .Distinct()
+                .ToList();
+
+            var customersMap = customerIds.Any()
+                ? await _context.Customers.IgnoreQueryFilters().AsNoTracking()
+                    .Where(c => customerIds.Contains(c.Id))
+                    .ToDictionaryAsync(c => c.Id, c => c.LocalizedName)
+                : new Dictionary<int, string>();
+            var vendorsMap = vendorIds.Any()
+                ? await _context.Vendors.IgnoreQueryFilters().AsNoTracking()
+                    .Where(v => vendorIds.Contains(v.Id))
+                    .ToDictionaryAsync(v => v.Id, v => v.LocalizedName)
+                : new Dictionary<int, string>();
+
+            bool isRtl = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+            var docs = pageEntities.Select(h =>
+            {
+                string? partyName = null;
+                if (h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue)
+                    customersMap.TryGetValue(h.PartyId.Value, out partyName);
+                else if (h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue)
+                    vendorsMap.TryGetValue(h.PartyId.Value, out partyName);
+
+                return new DocumentHeaderDto
+                {
+                    Id = h.Id,
+                    BranchId = h.BranchId,
+                    BranchName = h.Branch?.LocalizedName,
+                    FiscalYearId = h.FiscalYearId,
+                    TransactionTypeId = h.TransactionTypeId,
+                    TransactionTypeCode = h.TransactionType?.Code ?? string.Empty,
+                    TransactionTypeName = h.TransactionType != null
+                        ? (isRtl ? h.TransactionType.NameAr : (!string.IsNullOrWhiteSpace(h.TransactionType.NameEn) ? h.TransactionType.NameEn : h.TransactionType.NameAr))
+                        : string.Empty,
+                    Module = h.TransactionType?.Module ?? TransactionModule.Sales,
+                    BaseNature = h.TransactionType?.BaseNature ?? default,
+                    DocumentNumber = h.DocumentNumber,
+                    DocumentDate = h.DocumentDate,
+                    DueDate = h.DueDate,
+                    PartyType = h.PartyType,
+                    PartyId = h.PartyId,
+                    PartyName = partyName,
+                    PaymentMethod = h.PaymentMethod,
+                    CurrencyId = h.CurrencyId,
+                    CurrencyCode = h.Currency?.Code,
+                    ExchangeRate = h.ExchangeRate,
+                    TotalAmountBeforeTax = h.TotalAmountBeforeTax,
+                    DiscountAmount = h.DiscountAmount,
+                    TotalAdditions = h.TotalAdditions,
+                    TaxAmount = h.TaxAmount,
+                    TotalAmountNet = h.TotalAmountNet,
+                    Status = h.Status,
+                    ConversionStatus = h.ConversionStatus,
+                    JournalEntryHeaderId = h.JournalEntryHeaderId,
+                    JournalEntryNumber = h.JournalEntryHeader?.EntryNumber,
+                    ReferenceNumber = h.ReferenceNumber,
+                    Notes = h.Notes
+                };
+            }).ToList();
+
+            ViewBag.CurrentPage = page;
+            ViewBag.PageSize = pageSize;
+            ViewBag.TotalPages = totalPages;
+            ViewBag.TotalCount = totalCount;
+            ViewBag.PostedCount = postedCount;
+            ViewBag.PendingConversionCount = pendingConversionCount;
+            ViewBag.PostedNetTotal = postedNetTotal;
 
             return View(docs);
         }
@@ -448,6 +594,96 @@ namespace ERP.Web.Controllers
             ViewBag.LinkedShipments = linkedShipmentsList;
             ViewBag.CanViewPrice = !docModule.HasValue || CanViewPriceForModule(docModule.Value);
             ViewBag.CanViewCost = !docModule.HasValue || CanViewCostForModule(docModule.Value);
+
+            // Load document creator info for print footer (registration user & timestamp)
+            var docAuditInfo = await _context.DocumentHeaders.AsNoTracking()
+                .Where(d => d.Id == id)
+                .Select(d => new { d.CreatedByUserId, d.CreatedAt })
+                .FirstOrDefaultAsync();
+            if (docAuditInfo != null)
+            {
+                string? creatorName = docAuditInfo.CreatedByUserId;
+                if (!string.IsNullOrWhiteSpace(docAuditInfo.CreatedByUserId))
+                {
+                    var u = await _context.Users.AsNoTracking()
+                        .Where(x => x.Id == docAuditInfo.CreatedByUserId || x.UserName == docAuditInfo.CreatedByUserId)
+                        .Select(x => new { x.FullNameAr, x.FullName, x.UserName })
+                        .FirstOrDefaultAsync();
+                    if (u != null)
+                    {
+                        creatorName = !string.IsNullOrWhiteSpace(u.FullNameAr)
+                            ? u.FullNameAr
+                            : (!string.IsNullOrWhiteSpace(u.FullName) ? u.FullName : u.UserName);
+                    }
+                }
+                ViewBag.DocumentCreatedBy = creatorName;
+                ViewBag.DocumentCreatedAt = docAuditInfo.CreatedAt;
+            }
+
+            // Load rich Party (Customer / Vendor) details for flexible print templates
+            if (doc.PartyId.HasValue && doc.PartyId.Value > 0)
+            {
+                if (doc.PartyType == DocumentPartyType.Customer)
+                {
+                    var cust = await _context.Customers.AsNoTracking()
+                        .Include(c => c.City)
+                        .Include(c => c.Governorate)
+                        .Include(c => c.Salesman)
+                        .Include(c => c.CustomerCategory)
+                        .FirstOrDefaultAsync(c => c.Id == doc.PartyId.Value && c.BranchId == doc.BranchId);
+                    if (cust != null)
+                    {
+                        var addrParts = new[] { cust.Address, cust.City?.LocalizedName, cust.Governorate?.LocalizedName }
+                            .Where(s => !string.IsNullOrWhiteSpace(s));
+                        var phoneParts = new[] { cust.Phone, cust.Mobile, cust.Mobile2 }
+                            .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct();
+                        ViewBag.PrintPartyInfo = new ERP.Application.DTOs.Printing.PrintPartyInfoDto
+                        {
+                            PartyType = "Customer",
+                            SectionTitle = "بيانات العميل",
+                            Code = cust.Code,
+                            Name = cust.LocalizedName,
+                            Phone = string.Join(" / ", phoneParts),
+                            Address = string.Join(" - ", addrParts),
+                            TaxNumber = cust.TaxNumber,
+                            CommercialRegister = cust.CommercialRegister,
+                            Email = cust.Email,
+                            SalesmanName = cust.Salesman?.LocalizedName,
+                            CategoryName = cust.CustomerCategory?.LocalizedName,
+                            Notes = cust.Notes
+                        };
+                    }
+                }
+                else if (doc.PartyType == DocumentPartyType.Vendor)
+                {
+                    var vend = await _context.Vendors.AsNoTracking()
+                        .Include(v => v.City)
+                        .Include(v => v.Governorate)
+                        .Include(v => v.VendorCategory)
+                        .FirstOrDefaultAsync(v => v.Id == doc.PartyId.Value && v.BranchId == doc.BranchId);
+                    if (vend != null)
+                    {
+                        var addrParts = new[] { vend.Address, vend.City?.LocalizedName, vend.Governorate?.LocalizedName }
+                            .Where(s => !string.IsNullOrWhiteSpace(s));
+                        var phoneParts = new[] { vend.Phone, vend.Mobile, vend.Mobile2 }
+                            .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct();
+                        ViewBag.PrintPartyInfo = new ERP.Application.DTOs.Printing.PrintPartyInfoDto
+                        {
+                            PartyType = "Vendor",
+                            SectionTitle = "بيانات المورد",
+                            Code = vend.Code,
+                            Name = vend.LocalizedName,
+                            Phone = string.Join(" / ", phoneParts),
+                            Address = string.Join(" - ", addrParts),
+                            TaxNumber = vend.TaxNumber,
+                            CommercialRegister = vend.CommercialRegister,
+                            Email = vend.Email,
+                            CategoryName = vend.VendorCategory?.LocalizedName,
+                            Notes = vend.Notes
+                        };
+                    }
+                }
+            }
 
             return View(doc);
         }

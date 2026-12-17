@@ -1,0 +1,193 @@
+/* ==========================================================================
+   ERP 2026 — Centralized Design Tokens (Light + Dark Theme Ready)
+   File: wwwroot/css/design-system/tokens.css
+   Architecture: Hybrid Enterprise · Balanced Density · Logical RTL/LTR
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+    /* ── Brand & Accent Palette ── */
+    --erp-primary: #0F294A;
+    --erp-primary-hover: #163A66;
+    --erp-primary-active: #0A1D36;
+    --erp-primary-subtle: #EBF2FA;
+    --erp-primary-border: #C3D6ED;
+
+    --erp-secondary: #1D63B8;
+    --erp-secondary-hover: #175199;
+    --erp-secondary-subtle: #EFF6FF;
+    --erp-secondary-border: #BFDBFE;
+
+    /* ── Neutrals & Surfaces ── */
+    --erp-bg: #F4F6F9;
+    --erp-surface: #FFFFFF;
+    --erp-surface-subtle: #F8FAFC;
+    --erp-surface-hover: #F1F5F9;
+    --erp-surface-active: #E8EFF7;
+
+    --erp-border: #D8E0EA;
+    --erp-border-subtle: #E8EDF3;
+    --erp-border-strong: #B8C5D6;
+
+    /* ── Text Hierarchy ── */
+    --erp-text-primary: #0F172A;
+    --erp-text-secondary: #475569;
+    --erp-text-muted: #64748B;
+    --erp-text-inverse: #FFFFFF;
+
+    /* ── Semantic Status Palette ── */
+    --erp-success: #157347;
+    --erp-success-hover: #115C39;
+    --erp-success-subtle: #E9F7EF;
+    --erp-success-border: #B7E4C7;
+
+    --erp-warning: #B45309;
+    --erp-warning-hover: #92400E;
+    --erp-warning-subtle: #FEF3C7;
+    --erp-warning-border: #FCD34D;
+
+    --erp-danger: #C81E1E;
+    --erp-danger-hover: #A61818;
+    --erp-danger-subtle: #FEF2F2;
+    --erp-danger-border: #FECACA;
+
+    --erp-info: #0369A1;
+    --erp-info-hover: #075985;
+    --erp-info-subtle: #E0F2FE;
+    --erp-info-border: #BAE6FD;
+
+    /* ── Application Shell Tokens ── */
+    --erp-sidebar-bg: #0B192C;
+    --erp-sidebar-brand-bg: #071120;
+    --erp-sidebar-submenu-bg: #081322;
+    --erp-sidebar-surface-hover: #152945;
+    --erp-sidebar-surface-active: #1C375C;
+    --erp-sidebar-accent: #3B82F6;
+    --erp-sidebar-text: #CBD5E1;
+    --erp-sidebar-text-muted: #94A3B8;
+    --erp-sidebar-border: rgba(255, 255, 255, 0.08);
+
+    --erp-topbar-bg: #FFFFFF;
+    --erp-tabs-bg: #EEF2F6;
+    --erp-tab-active-bg: #FFFFFF;
+
+    /* ── Typography ── */
+    --erp-font-ar: 'Cairo', 'Segoe UI', Tahoma, Geneva, sans-serif;
+    --erp-font-en: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    --erp-font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+    --erp-font-main: var(--erp-font-en);
+
+    --erp-text-xs: 0.71875rem;   /* 11.5px */
+    --erp-text-sm: 0.78125rem;   /* 12.5px */
+    --erp-text-base: 0.8125rem;  /* 13px */
+    --erp-text-md: 0.875rem;     /* 14px */
+    --erp-text-lg: 1rem;         /* 16px */
+    --erp-text-xl: 1.125rem;     /* 18px */
+    --erp-text-kpi: 1.0625rem;   /* 17px */
+
+    /* ── 4px Spacing Scale ── */
+    --erp-space-1: 4px;
+    --erp-space-2: 8px;
+    --erp-space-3: 12px;
+    --erp-space-4: 16px;
+    --erp-space-5: 20px;
+    --erp-space-6: 24px;
+    --erp-space-8: 32px;
+
+    /* ── Layout & Component Dimensions ── */
+    --erp-sidebar-width: 256px;
+    --erp-sidebar-collapsed-width: 64px;
+    --erp-topbar-height: 52px;
+    --erp-tabs-height: 34px;
+    --erp-breadcrumb-height: 34px;
+    --erp-footer-height: 30px;
+
+    --erp-control-height: 32px;
+    --erp-control-height-sm: 28px;
+    --erp-btn-height: 32px;
+    --erp-table-head-height: 36px;
+    --erp-table-row-height: 36px;
+    --erp-modal-padding: 16px 20px;
+
+    /* ── Radius, Shadows & Focus ── */
+    --erp-radius-xs: 3px;
+    --erp-radius-sm: 4px;
+    --erp-radius-md: 6px;
+    --erp-radius-lg: 8px;
+
+    --erp-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --erp-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+    --erp-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+    --erp-focus-ring: 0 0 0 3px rgba(29, 99, 184, 0.22);
+    --erp-focus-ring-danger: 0 0 0 3px rgba(200, 30, 30, 0.20);
+
+    /* ── Z-Index Scale ── */
+    --erp-z-sticky: 1005;
+    --erp-z-topbar: 1010;
+    --erp-z-overlay: 1015;
+    --erp-z-sidebar: 1020;
+    --erp-z-dropdown: 1040;
+    --erp-z-modal: 1055;
+    --erp-z-select2: 1065;
+    --erp-z-lookup: 1070;
+    --erp-z-toast: 1090;
+
+    /* ── Legacy Compatibility Aliases (Preserves non-migrated screens) ── */
+    --erp-navbar-height: var(--erp-topbar-height);
+    --erp-bg-main: var(--erp-bg);
+    --erp-bg-card: var(--erp-surface);
+    --erp-border-light: var(--erp-border-subtle);
+    --erp-text-dark: var(--erp-text-primary);
+    --erp-sidebar-hover: var(--erp-sidebar-surface-hover);
+    --erp-sidebar-active: var(--erp-sidebar-accent);
+}
+
+/* ── Prepared Dark Theme Architecture ── */
+[data-theme="dark"] {
+    --erp-primary: #3B82F6;
+    --erp-primary-hover: #60A5FA;
+    --erp-primary-active: #2563EB;
+    --erp-primary-subtle: rgba(59, 130, 246, 0.16);
+    --erp-primary-border: rgba(59, 130, 246, 0.35);
+
+    --erp-secondary: #60A5FA;
+    --erp-secondary-hover: #93C5FD;
+    --erp-secondary-subtle: rgba(96, 165, 250, 0.14);
+    --erp-secondary-border: rgba(96, 165, 250, 0.30);
+
+    --erp-bg: #0B1220;
+    --erp-surface: #111A2C;
+    --erp-surface-subtle: #162238;
+    --erp-surface-hover: #1D2C47;
+    --erp-surface-active: #243656;
+
+    --erp-border: #25344E;
+    --erp-border-subtle: #1C2940;
+    --erp-border-strong: #374B6E;
+
+    --erp-text-primary: #F1F5F9;
+    --erp-text-secondary: #CBD5E1;
+    --erp-text-muted: #94A3B8;
+    --erp-text-inverse: #0B1220;
+
+    --erp-success: #34D399;
+    --erp-success-subtle: rgba(52, 211, 153, 0.14);
+    --erp-success-border: rgba(52, 211, 153, 0.30);
+
+    --erp-warning: #FBBF24;
+    --erp-warning-subtle: rgba(251, 191, 36, 0.14);
+    --erp-warning-border: rgba(251, 191, 36, 0.30);
+
+    --erp-danger: #F87171;
+    --erp-danger-subtle: rgba(248, 113, 113, 0.14);
+    --erp-danger-border: rgba(248, 113, 113, 0.30);
+
+    --erp-info: #38BDF8;
+    --erp-info-subtle: rgba(56, 189, 248, 0.14);
+    --erp-info-border: rgba(56, 189, 248, 0.30);
+
+    --erp-topbar-bg: #111A2C;
+    --erp-tabs-bg: #0D1626;
+    --erp-tab-active-bg: #162238;
+}

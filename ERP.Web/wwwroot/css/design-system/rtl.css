@@ -1,0 +1,43 @@
+/* ==========================================================================
+   ERP 2026 — Direction-Aware RTL / LTR Refinements
+   File: wwwroot/css/design-system/rtl.css
+   Handles library quirks (Select2, Bootstrap Breadcrumb, Chevron Flips)
+   ========================================================================== */
+
+/* RTL Chevron Rotation for Expanded Sidebar Submenus */
+html[dir="rtl"] .erp-nav-link[aria-expanded="true"] .arrow-icon {
+    transform: rotate(-90deg);
+}
+
+/* RTL Breadcrumb Separator */
+html[dir="rtl"] .erp-breadcrumb .breadcrumb-item + .breadcrumb-item::before {
+    content: "‹";
+}
+
+/* Select2 RTL Invalid State & Clear Button Alignment */
+html[dir="rtl"] .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+    padding-inline-start: 0;
+    padding-inline-end: 20px;
+}
+
+html[dir="rtl"] .is-invalid + .select2-container--bootstrap-5 .select2-selection,
+html[dir="rtl"] .is-invalid + .select2-container .select2-selection {
+    background-position: left calc(0.375em + 0.1875rem) center;
+}
+
+/* Dropdown Menu Alignment Safety */
+html[dir="rtl"] .dropdown-menu-end {
+    --bs-position: end;
+}
+
+/* Date Input Alignment in RTL */
+html[dir="rtl"] input[type="date"].erp-input,
+html[dir="rtl"] input[type="date"].form-control {
+    text-align: right;
+}
+
+/* Ensure Code & Numeric Badges Always Render LTR Digits Cleanly */
+html[dir="rtl"] .font-monospace {
+    direction: ltr;
+    unicode-bidi: isolate;
+}

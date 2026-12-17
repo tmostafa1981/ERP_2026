@@ -1,0 +1,64 @@
+@model ERP.Web.Models.UI.ErpPaginationModel
+@using System.Globalization
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    int currentPage = Math.Max(1, Model.CurrentPage);
+    int totalPages = Math.Max(1, Model.TotalPages);
+    int pageSize = Math.Max(1, Model.PageSize);
+    int startRow = Model.TotalCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int endRow = Math.Min(currentPage * pageSize, Model.TotalCount);
+
+    string BuildPageUrl(int targetPage)
+    {
+        var query = new List<string> { $"page={targetPage}" };
+        foreach (var kv in Model.QueryParams)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Value) && !string.Equals(kv.Key, "page", StringComparison.OrdinalIgnoreCase))
+            {
+                query.Add($"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value)}");
+            }
+        }
+        var sep = Model.BaseUrl.Contains('?') ? "&" : "?";
+        return $"{Model.BaseUrl}{sep}{string.Join("&", query)}";
+    }
+
+    int windowStart = Math.Max(1, currentPage - 2);
+    int windowEnd = Math.Min(totalPages, currentPage + 2);
+}
+
+<div class="erp-pagination-bar">
+    <div>
+        @if (isRtl)
+        {
+            <span>عرض <strong class="erp-num">@startRow - @endRow</strong> من <strong class="erp-num">@Model.TotalCount</strong> سجل</span>
+        }
+        else
+        {
+            <span>Showing <strong class="erp-num">@startRow - @endRow</strong> of <strong class="erp-num">@Model.TotalCount</strong> records</span>
+        }
+    </div>
+
+    @if (totalPages > 1)
+    {
+        <nav aria-label="@(isRtl ? "التنقل بين الصفحات" : "Pagination")">
+            <ul class="pagination pagination-sm">
+                <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                    <a class="page-link" href="@(currentPage <= 1 ? "#" : BuildPageUrl(currentPage - 1))" aria-label="@(isRtl ? "السابق" : "Previous")">
+                        <i class="fa-solid @(isRtl ? "fa-chevron-right" : "fa-chevron-left")"></i>
+                    </a>
+                </li>
+                @for (int p = windowStart; p <= windowEnd; p++)
+                {
+                    <li class="page-item @(p == currentPage ? "active" : "")">
+                        <a class="page-link erp-num" href="@BuildPageUrl(p)">@p</a>
+                    </li>
+                }
+                <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                    <a class="page-link" href="@(currentPage >= totalPages ? "#" : BuildPageUrl(currentPage + 1))" aria-label="@(isRtl ? "التالي" : "Next")">
+                        <i class="fa-solid @(isRtl ? "fa-chevron-left" : "fa-chevron-right")"></i>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    }
+</div>

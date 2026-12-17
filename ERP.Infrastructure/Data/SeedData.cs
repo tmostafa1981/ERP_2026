@@ -925,6 +925,13 @@ namespace ERP.Infrastructure.Data
                 ("SystemSettings.Format.Edit",  "Administration", "SystemFormat", "Edit",  "تعديل إعدادات الأرقام والتاريخ",   "Edit Format Settings",  98),
                 ("SystemSettings.Format.Reset", "Administration", "SystemFormat", "Reset", "استعادة إعدادات التنسيق الافتراضية", "Reset Format Settings", 99),
 
+                // Print Template Designer & Layout Settings
+                ("SystemSettings.PrintTemplates.View",           "Administration", "PrintTemplates", "View",           "عرض قوالب وتصميم الطباعة",              "View Print Templates",         100),
+                ("SystemSettings.PrintTemplates.QuickCustomize", "Administration", "PrintTemplates", "QuickCustomize", "تخصيص الطباعة السريع واختيار الأعمدة", "Quick Customize Print Layout", 101),
+                ("SystemSettings.PrintTemplates.Edit",           "Administration", "PrintTemplates", "Edit",           "تصميم وتعديل قوالب الطباعة (المصمم)",   "Design & Edit Print Templates",102),
+                ("SystemSettings.PrintTemplates.Approve",        "Administration", "PrintTemplates", "Approve",        "اعتماد قوالب الطباعة",                  "Approve Print Templates",      104),
+                ("SystemSettings.PrintTemplates.Delete",         "Administration", "PrintTemplates", "Delete",         "حذف قوالب الطباعة",                     "Delete Print Templates",       103),
+
                 // ─── Phase 3 – Master Data Permissions ──────────────────────────────
                 // Governorates
                 ("MasterData.Governorates.View", "MasterData", "Governorates", "View", "عرض المحافظات", "View Governorates", 100),
@@ -2561,6 +2568,37 @@ namespace ERP.Infrastructure.Data
                     SettingValue = "210103",
                     ValueType = "string",
                     CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            if (!await context.PrintProfiles.AnyAsync())
+            {
+                context.PrintProfiles.AddRange(
+                    new PrintProfile { Code = "DEFAULT", NameAr = "النسخة الافتراضية", NameEn = "Default Copy", Description = "النسخة القياسية للطباعة المباشرة", RequiredPermissionCode = null, HidePricesByDefault = false, HideCostByDefault = true, IsSystem = true, IsActive = true, SortOrder = 1 },
+                    new PrintProfile { Code = "CUSTOMER_COPY", NameAr = "نسخة العميل", NameEn = "Customer Copy", Description = "نسخة مخصصة للعميل بدون تكلفة أو هوامش داخلية", RequiredPermissionCode = null, HidePricesByDefault = false, HideCostByDefault = true, IsSystem = true, IsActive = true, SortOrder = 2 },
+                    new PrintProfile { Code = "ACCOUNTING_COPY", NameAr = "نسخة الحسابات", NameEn = "Accounting Copy", Description = "نسخة مالية متكاملة لقسم الحسابات والمراجعة", RequiredPermissionCode = null, HidePricesByDefault = false, HideCostByDefault = false, IsSystem = true, IsActive = true, SortOrder = 3 },
+                    new PrintProfile { Code = "WAREHOUSE_COPY", NameAr = "نسخة المخزن", NameEn = "Warehouse Copy", Description = "نسخة تسليم مخزنية بدون أسعار أو مبالغ مالية", RequiredPermissionCode = null, HidePricesByDefault = true, HideCostByDefault = true, IsSystem = true, IsActive = true, SortOrder = 4 },
+                    new PrintProfile { Code = "MANAGEMENT_COPY", NameAr = "نسخة الإدارة", NameEn = "Management Copy", Description = "نسخة إدارية تتضمن التكلفة والربحية للمصرح لهم", RequiredPermissionCode = "Sales.SalesInvoice.ViewCost,Purchases.PurchaseInvoice.ViewCost,Inventory.Documents.ViewCost", HidePricesByDefault = false, HideCostByDefault = false, IsSystem = true, IsActive = true, SortOrder = 5 },
+                    new PrintProfile { Code = "DETAILED_A4", NameAr = "تفصيلي A4", NameEn = "Detailed A4", Description = "نسخة تفصيلية على ورق A4", RequiredPermissionCode = null, HidePricesByDefault = false, HideCostByDefault = true, IsSystem = true, IsActive = true, SortOrder = 6 },
+                    new PrintProfile { Code = "COMPACT_THERMAL", NameAr = "حراري 80mm", NameEn = "Compact Thermal 80mm", Description = "إيصال مختصر لطابعات الكاشير 80mm", RequiredPermissionCode = null, HidePricesByDefault = false, HideCostByDefault = true, IsSystem = true, IsActive = true, SortOrder = 7 }
+                );
+            }
+
+            if (!await context.PrintTemplates.AnyAsync(t => t.ReportKey == "GLOBAL_DEFAULT"))
+            {
+                context.PrintTemplates.Add(new PrintTemplate
+                {
+                    ReportKey = "GLOBAL_DEFAULT",
+                    NameAr = "القالب الافتراضي الموحّد (ERP 2026)",
+                    NameEn = "Default Unified Template",
+                    Description = "القالب الافتراضي للطباعة المباشرة لجميع تقارير ومستندات النظام",
+                    IsDefault = true,
+                    IsActive = true,
+                    ConfigJson = System.Text.Json.JsonSerializer.Serialize(
+                        ERP.Application.DTOs.Printing.PrintTemplateConfigDto.CreateDefault(),
+                        new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }),
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedByUserId = "system"
                 });
             }
 

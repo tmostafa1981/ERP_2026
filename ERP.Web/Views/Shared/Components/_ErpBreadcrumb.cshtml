@@ -1,0 +1,71 @@
+@using System.Globalization
+@using Microsoft.Extensions.Localization
+@using ERP.Web.Models.UI
+@inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    var breadcrumbs = ViewData["Breadcrumbs"] as IEnumerable<ErpBreadcrumbItem>;
+    var pageTitle = ViewData["Title"]?.ToString() ?? Localizer["Dashboard"].Value;
+}
+
+<div class="erp-breadcrumb-bar no-print">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb erp-breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="@Url.Action("Index", "Home")">
+                    <i class="fa-solid fa-house me-1"></i>@Localizer["Home"]
+                </a>
+            </li>
+            @if (breadcrumbs != null && breadcrumbs.Any())
+            {
+                var items = breadcrumbs.ToList();
+                for (int i = 0; i < items.Count; i++)
+                {
+                    var item = items[i];
+                    var isLast = i == items.Count - 1;
+                    if (!isLast && !string.IsNullOrWhiteSpace(item.Url))
+                    {
+                        <li class="breadcrumb-item">
+                            <a href="@item.Url">
+                                @if (!string.IsNullOrWhiteSpace(item.Icon))
+                                {
+                                    <i class="@item.Icon me-1"></i>
+                                }
+                                @item.Label
+                            </a>
+                        </li>
+                    }
+                    else
+                    {
+                        <li class="breadcrumb-item active" aria-current="page">
+                            @if (!string.IsNullOrWhiteSpace(item.Icon))
+                            {
+                                <i class="@item.Icon me-1"></i>
+                            }
+                            @item.Label
+                        </li>
+                    }
+                }
+            }
+            else
+            {
+                <li class="breadcrumb-item active" aria-current="page">@pageTitle</li>
+            }
+        </ol>
+    </nav>
+
+    <div class="d-none d-md-flex align-items-center gap-3 text-muted" style="font-size: 11.5px;">
+        <button type="button"
+                class="btn btn-link btn-sm p-0 text-muted text-decoration-none d-inline-flex align-items-center gap-1"
+                id="erpShortcutsOpenBtn"
+                title="@(isRtl ? "اختصارات لوحة المفاتيح (Shift + ?)" : "Keyboard Shortcuts (Shift + ?)")"
+                aria-label="@(isRtl ? "اختصارات لوحة المفاتيح" : "Keyboard Shortcuts")">
+            <i class="fa-regular fa-keyboard"></i>
+            <span class="d-none d-lg-inline">@(isRtl ? "اختصارات" : "Shortcuts")</span>
+            <kbd class="erp-kbd">?</kbd>
+        </button>
+        <span class="text-success d-inline-flex align-items-center gap-1">
+            <i class="fa-solid fa-circle" style="font-size: 7px;"></i>@Localizer["ServerOnline"]
+        </span>
+    </div>
+</div>

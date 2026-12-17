@@ -6,70 +6,73 @@
 (function ($) {
     'use strict';
 
+    var isRtl = function () { return document.documentElement.getAttribute('dir') === 'rtl'; };
+    var L = function (ar, en) { return isRtl() ? ar : en; };
+
     var entityTitles = {
-        account: { title: 'دليل الحسابات المالية', icon: 'fa-book-bookmark', codeLabel: 'رقم الحساب', infoLabel: 'المجموعة / النوع' },
-        customer: { title: 'دليل العملاء', icon: 'fa-users', codeLabel: 'كود العميل', infoLabel: 'الرقم الضريبي / الهاتف' },
-        vendor: { title: 'دليل الموردين', icon: 'fa-truck-field', codeLabel: 'كود المورد', infoLabel: 'الرقم الضريبي / الهاتف' },
-        costcenter: { title: 'مراكز التكلفة', icon: 'fa-diagram-project', codeLabel: 'كود المركز', infoLabel: 'التوجيه المالي' },
-        item: { title: 'دليل الأصناف', icon: 'fa-boxes-stacked', codeLabel: 'كود الصنف', infoLabel: 'الباركود / المجموعة' },
-        warehouse: { title: 'المستودعات', icon: 'fa-warehouse', codeLabel: 'كود المستودع', infoLabel: 'الفرع' },
-        salesman: { title: 'مناديب المبيعات', icon: 'fa-user-tie', codeLabel: 'كود المندوب', infoLabel: 'البيانات' },
-        branch: { title: 'الفروع', icon: 'fa-code-branch', codeLabel: 'كود الفرع', infoLabel: 'الاسم' },
-        currency: { title: 'العملات', icon: 'fa-coins', codeLabel: 'كود العملة', infoLabel: 'معامل الصرف' },
-        user: { title: 'دليل المستخدمين', icon: 'fa-user-gear', codeLabel: 'كود الدخول / الموظف', infoLabel: 'البريد / الهاتف' },
-        customercategory: { title: 'تصنيفات العملاء', icon: 'fa-tags', codeLabel: 'كود التصنيف', infoLabel: 'الفرع' },
-        vendorcategory: { title: 'تصنيفات الموردين', icon: 'fa-tags', codeLabel: 'كود التصنيف', infoLabel: 'الفرع' },
-        itemgroup: { title: 'مجموعات وتصنيفات الأصناف', icon: 'fa-layer-group', codeLabel: 'كود المجموعة', infoLabel: 'المجموعة الرئيسية' },
-        unit: { title: 'وحدات القياس', icon: 'fa-ruler-combined', codeLabel: 'كود الوحدة', infoLabel: 'الاسم' },
-        bank: { title: 'دليل البنوك التجارية', icon: 'fa-building-columns', codeLabel: 'كود البنك', infoLabel: 'كود السويفت / الاسم' },
-        cheque: { title: 'دليل الشيكات', icon: 'fa-money-check-dollar', codeLabel: 'رقم الشيك', infoLabel: 'الرصيد والاستحقاق' }
+        account: { title: L('دليل الحسابات المالية', 'Chart of Accounts'), icon: 'fa-book-bookmark', codeLabel: L('رقم الحساب', 'Account #'), infoLabel: L('المجموعة / النوع', 'Group / Type') },
+        customer: { title: L('دليل العملاء', 'Customers Directory'), icon: 'fa-users', codeLabel: L('كود العميل', 'Customer Code'), infoLabel: L('الرقم الضريبي / الهاتف', 'Tax ID / Phone') },
+        vendor: { title: L('دليل الموردين', 'Vendors Directory'), icon: 'fa-truck-field', codeLabel: L('كود المورد', 'Vendor Code'), infoLabel: L('الرقم الضريبي / الهاتف', 'Tax ID / Phone') },
+        costcenter: { title: L('مراكز التكلفة', 'Cost Centers'), icon: 'fa-diagram-project', codeLabel: L('كود المركز', 'Center Code'), infoLabel: L('التوجيه المالي', 'Financial Mapping') },
+        item: { title: L('دليل الأصناف', 'Items Catalog'), icon: 'fa-boxes-stacked', codeLabel: L('كود الصنف', 'Item Code'), infoLabel: L('الباركود / المجموعة', 'Barcode / Group') },
+        warehouse: { title: L('المستودعات', 'Warehouses'), icon: 'fa-warehouse', codeLabel: L('كود المستودع', 'Warehouse Code'), infoLabel: L('الفرع', 'Branch') },
+        salesman: { title: L('مناديب المبيعات', 'Salesmen'), icon: 'fa-user-tie', codeLabel: L('كود المندوب', 'Salesman Code'), infoLabel: L('البيانات', 'Details') },
+        branch: { title: L('الفروع', 'Branches'), icon: 'fa-code-branch', codeLabel: L('كود الفرع', 'Branch Code'), infoLabel: L('الاسم', 'Name') },
+        currency: { title: L('العملات', 'Currencies'), icon: 'fa-coins', codeLabel: L('كود العملة', 'Currency Code'), infoLabel: L('معامل الصرف', 'Exchange Rate') },
+        user: { title: L('دليل المستخدمين', 'Users Directory'), icon: 'fa-user-gear', codeLabel: L('كود الدخول / الموظف', 'Username / Code'), infoLabel: L('البريد / الهاتف', 'Email / Phone') },
+        customercategory: { title: L('تصنيفات العملاء', 'Customer Categories'), icon: 'fa-tags', codeLabel: L('كود التصنيف', 'Category Code'), infoLabel: L('الفرع', 'Branch') },
+        vendorcategory: { title: L('تصنيفات الموردين', 'Vendor Categories'), icon: 'fa-tags', codeLabel: L('كود التصنيف', 'Category Code'), infoLabel: L('الفرع', 'Branch') },
+        itemgroup: { title: L('مجموعات وتصنيفات الأصناف', 'Item Groups'), icon: 'fa-layer-group', codeLabel: L('كود المجموعة', 'Group Code'), infoLabel: L('المجموعة الرئيسية', 'Parent Group') },
+        unit: { title: L('وحدات القياس', 'Units of Measure'), icon: 'fa-ruler-combined', codeLabel: L('كود الوحدة', 'Unit Code'), infoLabel: L('الاسم', 'Name') },
+        bank: { title: L('دليل البنوك التجارية', 'Commercial Banks'), icon: 'fa-building-columns', codeLabel: L('كود البنك', 'Bank Code'), infoLabel: L('كود السويفت / الاسم', 'SWIFT / Name') },
+        cheque: { title: L('دليل الشيكات', 'Cheques Directory'), icon: 'fa-money-check-dollar', codeLabel: L('رقم الشيك', 'Cheque #'), infoLabel: L('الرصيد والاستحقاق', 'Balance & Due Date') }
     };
 
     var modalHtml = `
-    <div class="modal fade" id="erpGlobalLookupModal" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
+    <div class="modal fade erp-modal" id="erpGlobalLookupModal" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-            <div class="modal-content shadow border-0">
-                <div class="modal-header bg-primary text-white py-2">
-                    <h6 class="modal-title fw-bold d-flex align-items-center" id="erpGlobalLookupModalTitle">
-                        <i class="fa-solid fa-magnifying-glass me-2"></i> بحث متقدم
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title" id="erpGlobalLookupModalTitle">
+                        <i class="fa-solid fa-magnifying-glass text-primary"></i> ${L('بحث متقدم', 'Advanced Lookup')}
                     </h6>
-                    <span class="badge bg-light text-primary ms-3 fw-normal small">
-                        <i class="fa-solid fa-computer-mouse me-1"></i>دبل كليك على أي سطر للاختيار السريع
+                    <span class="erp-badge erp-badge-neutral ms-2">
+                        <i class="fa-solid fa-computer-mouse"></i> ${L('دبل كليك للاختيار السريع', 'Double-click to select')}
                     </span>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${L('إغلاق', 'Close')}"></button>
                 </div>
                 <div class="modal-body p-3">
                     <!-- Search Input Box -->
                     <div class="input-group input-group-sm mb-3">
                         <span class="input-group-text bg-light text-muted"><i class="fa-solid fa-search"></i></span>
-                        <input type="text" class="form-control" id="erpGlobalLookupSearchInput" 
-                               placeholder="اكتب للبحث (الكود، الاسم بالعربي، الاسم بالإنجليزي، الرقم الضريبي...)" autocomplete="off">
-                        <button class="btn btn-outline-secondary" type="button" id="erpGlobalLookupClearBtn" title="تفريغ">
+                        <input type="text" class="form-control erp-input" id="erpGlobalLookupSearchInput" 
+                               placeholder="${L('اكتب للبحث (الكود، الاسم بالعربي، الاسم بالإنجليزي...)', 'Type to search (code, name, tax ID...)')}" autocomplete="off">
+                        <button class="btn btn-erp-outline" type="button" id="erpGlobalLookupClearBtn" title="${L('تفريغ', 'Clear')}">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
-                        <button class="btn btn-primary px-3" type="button" id="erpGlobalLookupSearchBtn">
-                            بحث
+                        <button class="btn btn-erp-primary px-3" type="button" id="erpGlobalLookupSearchBtn">
+                            ${L('بحث', 'Search')}
                         </button>
                     </div>
 
                     <!-- Loading Spinner -->
                     <div id="erpGlobalLookupLoading" class="text-center py-4 d-none">
                         <div class="spinner-border text-primary" role="status">
-                            <span class="visually-hidden">جاري التحميل...</span>
+                            <span class="visually-hidden">${L('جاري التحميل...', 'Loading...')}</span>
                         </div>
-                        <div class="small text-muted mt-2">جاري البحث في قاعدة البيانات...</div>
+                        <div class="small text-muted mt-2">${L('جاري البحث في قاعدة البيانات...', 'Searching records...')}</div>
                     </div>
 
                     <!-- Results Table -->
-                    <div class="table-responsive border rounded" id="erpGlobalLookupTableWrapper" style="min-height: 240px; max-height: 380px;">
-                        <table class="table table-hover table-striped table-sm align-middle mb-0" id="erpGlobalLookupTable">
-                            <thead class="table-light sticky-top small">
+                    <div class="erp-grid-wrap" id="erpGlobalLookupTableWrapper" style="min-height: 240px; max-height: 380px; overflow: auto;">
+                        <table class="table erp-grid mb-0" id="erpGlobalLookupTable">
+                            <thead>
                                 <tr>
-                                    <th style="width: 120px;" id="erpGlobalLookupThCode">الكود</th>
-                                    <th>الاسم</th>
-                                    <th style="min-width: 150px;" id="erpGlobalLookupThInfo">معلومات إضافية</th>
-                                    <th style="width: 110px;" class="text-center d-none" id="erpGlobalLookupThBalance">رصيد المخزن</th>
-                                    <th style="width: 80px;" class="text-center">اختيار</th>
+                                    <th style="width: 120px;" id="erpGlobalLookupThCode">${L('الكود', 'Code')}</th>
+                                    <th>${L('الاسم', 'Name')}</th>
+                                    <th style="min-width: 150px;" id="erpGlobalLookupThInfo">${L('معلومات إضافية', 'Additional Info')}</th>
+                                    <th style="width: 110px;" class="text-center d-none" id="erpGlobalLookupThBalance">${L('رصيد المخزن', 'Stock Balance')}</th>
+                                    <th style="width: 80px;" class="text-center">${L('اختيار', 'Select')}</th>
                                 </tr>
                             </thead>
                             <tbody id="erpGlobalLookupTbody" class="small">
@@ -79,15 +82,15 @@
                     </div>
 
                     <!-- No Results Alert -->
-                    <div id="erpGlobalLookupEmpty" class="alert alert-warning text-center py-3 my-2 d-none">
-                        <i class="fa-solid fa-circle-exclamation me-1"></i> لا توجد نتائج مطابقة لبحثك.
+                    <div id="erpGlobalLookupEmpty" class="erp-empty-state my-2 d-none">
+                        <i class="fa-solid fa-circle-exclamation text-warning me-1"></i> ${L('لا توجد نتائج مطابقة لبحثك.', 'No matching records found.')}
                     </div>
                 </div>
 
                 <!-- Footer Pagination -->
-                <div class="modal-footer bg-light py-2 d-flex justify-content-between align-items-center">
+                <div class="modal-footer d-flex justify-content-between align-items-center">
                     <span class="small text-muted" id="erpGlobalLookupPaginationInfo">
-                        عرض 0 - 0 من 0 سجل
+                        ${L('عرض 0 - 0 من 0 سجل', 'Showing 0 - 0 of 0 records')}
                     </span>
                     <nav aria-label="Lookup navigation">
                         <ul class="pagination pagination-sm mb-0" id="erpGlobalLookupPaginationUl">
@@ -224,7 +227,7 @@
             },
             error: function (xhr) {
                 $('#erpGlobalLookupLoading').addClass('d-none');
-                $('#erpGlobalLookupEmpty').removeClass('d-none').text('حدث خطأ أثناء تحميل البيانات من الخادم.');
+                $('#erpGlobalLookupEmpty').removeClass('d-none').text(L('حدث خطأ أثناء تحميل البيانات من الخادم.', 'Error loading data from server.'));
             }
         });
     }
@@ -241,7 +244,7 @@
         if (items.length === 0) {
             $('#erpGlobalLookupEmpty').removeClass('d-none');
             $('#erpGlobalLookupTableWrapper').addClass('d-none');
-            $('#erpGlobalLookupPaginationInfo').text('عرض 0 من 0');
+            $('#erpGlobalLookupPaginationInfo').text(L('عرض 0 من 0', 'Showing 0 of 0'));
             $('#erpGlobalLookupPaginationUl').empty();
             return;
         }
@@ -294,7 +297,7 @@
                 }
             }
 
-            $tr.append(`<td class="text-center"><button type="button" class="btn btn-sm btn-primary py-0 px-2 erp-lookup-select-row-btn">اختيار</button></td>`);
+            $tr.append(`<td class="text-center"><button type="button" class="btn btn-erp-primary btn-sm py-0 px-2 erp-lookup-select-row-btn" style="min-height:24px;font-size:11.5px;">${L('اختيار', 'Select')}</button></td>`);
 
             $tbody.append($tr);
         });
@@ -302,7 +305,11 @@
         // Pagination info
         var start = (page - 1) * size + 1;
         var end = Math.min(page * size, total);
-        $('#erpGlobalLookupPaginationInfo').text(`عرض ${start} - ${end} من إجمالي ${total.toLocaleString()} سجل`);
+        $('#erpGlobalLookupPaginationInfo').text(
+            isRtl()
+                ? `عرض ${start} - ${end} من إجمالي ${total.toLocaleString()} سجل`
+                : `Showing ${start} - ${end} of ${total.toLocaleString()} records`
+        );
 
         // Render pagination buttons
         renderPagination(total, page, size);

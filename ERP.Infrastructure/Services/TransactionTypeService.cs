@@ -462,12 +462,7 @@ namespace ERP.Infrastructure.Services
             var userPerms = await _context.UserTransactionTypePermissions
                 .AsNoTracking()
                 .Where(p => p.UserId == userId)
-                .ToDictionaryAsync(p => p.TransactionTypeId);
-
-            if (userPerms.Any())
-            {
-                return (true, userPerms);
-            }
+                .ToListAsync();
 
             var roleIds = await _context.UserRoles
                 .AsNoTracking()
@@ -475,48 +470,58 @@ namespace ERP.Infrastructure.Services
                 .Select(ur => ur.RoleId)
                 .ToListAsync();
 
-            if (!roleIds.Any())
+            var rolePerms = roleIds.Any()
+                ? await _context.RoleTransactionTypePermissions
+                    .AsNoTracking()
+                    .Where(rp => roleIds.Contains(rp.RoleId))
+                    .ToListAsync()
+                : new List<RoleTransactionTypePermission>();
+
+            if (!userPerms.Any() && !rolePerms.Any())
             {
                 return (false, new Dictionary<int, UserTransactionTypePermission>());
             }
 
-            var rolePerms = await _context.RoleTransactionTypePermissions
-                .AsNoTracking()
-                .Where(rp => roleIds.Contains(rp.RoleId))
-                .ToListAsync();
-
-            if (!rolePerms.Any())
-            {
-                return (false, new Dictionary<int, UserTransactionTypePermission>());
-            }
-
+            // Merge (union/OR) role-level and user-level transaction type permissions
+            // so role permissions configured on /Role are never silently hidden by stale user rows.
             var merged = new Dictionary<int, UserTransactionTypePermission>();
-            foreach (var rp in rolePerms)
+
+            void MergePerm(int ttId, bool canView, bool canCreate, bool canEdit, bool canDelete, bool canPost, bool canUnpost, bool canConvert)
             {
-                if (!merged.TryGetValue(rp.TransactionTypeId, out var acc))
+                if (!merged.TryGetValue(ttId, out var acc))
                 {
-                    merged[rp.TransactionTypeId] = new UserTransactionTypePermission
+                    merged[ttId] = new UserTransactionTypePermission
                     {
-                        TransactionTypeId = rp.TransactionTypeId,
-                        CanView = rp.CanView,
-                        CanCreate = rp.CanCreate,
-                        CanEdit = rp.CanEdit,
-                        CanDelete = rp.CanDelete,
-                        CanPost = rp.CanPost,
-                        CanUnpost = rp.CanUnpost,
-                        CanConvert = rp.CanConvert
+                        TransactionTypeId = ttId,
+                        CanView = canView,
+                        CanCreate = canCreate,
+                        CanEdit = canEdit,
+                        CanDelete = canDelete,
+                        CanPost = canPost,
+                        CanUnpost = canUnpost,
+                        CanConvert = canConvert
                     };
                 }
                 else
                 {
-                    acc.CanView |= rp.CanView;
-                    acc.CanCreate |= rp.CanCreate;
-                    acc.CanEdit |= rp.CanEdit;
-                    acc.CanDelete |= rp.CanDelete;
-                    acc.CanPost |= rp.CanPost;
-                    acc.CanUnpost |= rp.CanUnpost;
-                    acc.CanConvert |= rp.CanConvert;
+                    acc.CanView |= canView;
+                    acc.CanCreate |= canCreate;
+                    acc.CanEdit |= canEdit;
+                    acc.CanDelete |= canDelete;
+                    acc.CanPost |= canPost;
+                    acc.CanUnpost |= canUnpost;
+                    acc.CanConvert |= canConvert;
                 }
+            }
+
+            foreach (var rp in rolePerms)
+            {
+                MergePerm(rp.TransactionTypeId, rp.CanView, rp.CanCreate, rp.CanEdit, rp.CanDelete, rp.CanPost, rp.CanUnpost, rp.CanConvert);
+            }
+
+            foreach (var up in userPerms)
+            {
+                MergePerm(up.TransactionTypeId, up.CanView, up.CanCreate, up.CanEdit, up.CanDelete, up.CanPost, up.CanUnpost, up.CanConvert);
             }
 
             return (true, merged);

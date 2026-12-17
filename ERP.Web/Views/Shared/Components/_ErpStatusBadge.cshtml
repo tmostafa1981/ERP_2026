@@ -1,0 +1,15 @@
+@model ERP.Web.Models.UI.ErpStatusBadgeModel
+@{
+    var variant = string.IsNullOrWhiteSpace(Model.Variant) ? "neutral" : Model.Variant.ToLowerInvariant();
+}
+<span class="erp-badge erp-badge-@variant">
+    @if (Model.ShowDot)
+    {
+        <span class="erp-badge-dot"></span>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Icon))
+    {
+        <i class="@Model.Icon"></i>
+    }
+    <span>@Model.Text</span>
+</span>

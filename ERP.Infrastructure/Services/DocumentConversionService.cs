@@ -92,8 +92,10 @@ namespace ERP.Infrastructure.Services
             var query = _context.DocumentHeaders
                 .AsNoTracking()
                 .Include(h => h.TransactionType)
+                .Include(h => h.Warehouse)
                 .Include(h => h.Lines).ThenInclude(l => l.Item)
                 .Include(h => h.Lines).ThenInclude(l => l.Unit)
+                .Include(h => h.Lines).ThenInclude(l => l.Warehouse)
                 .Where(h => h.BranchId == branchId &&
                             allowedSourceTypeIds.Contains(h.TransactionTypeId) &&
                             h.Status == DocumentStatus.Posted &&
@@ -147,6 +149,7 @@ namespace ERP.Infrastructure.Services
 
                 if (availableLines.Any())
                 {
+                    var docWarehouse = doc.Warehouse ?? doc.Lines.Select(l => l.Warehouse).FirstOrDefault(w => w != null);
                     result.Add(new AvailableForConversionDocumentDto
                     {
                         DocumentId = doc.Id,
@@ -154,6 +157,8 @@ namespace ERP.Infrastructure.Services
                         DocumentDate = doc.DocumentDate,
                         TransactionTypeName = doc.TransactionType?.LocalizedName ?? "",
                         PartyName = partyName,
+                        WarehouseId = doc.WarehouseId ?? docWarehouse?.Id,
+                        WarehouseName = docWarehouse != null ? $"{docWarehouse.Code} - {docWarehouse.LocalizedName}" : null,
                         TotalAmountNet = doc.TotalAmountNet,
                         AvailableLines = availableLines
                     });

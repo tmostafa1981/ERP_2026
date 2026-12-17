@@ -1,0 +1,308 @@
+/* ERP 2026 Unified Flexible Print Engine Styles */
+.erp-print-paper {
+    background: #ffffff;
+    color: #1e293b;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.14);
+    position: relative;
+    box-sizing: border-box;
+    overflow: hidden;
+    direction: rtl;
+    text-align: right;
+}
+
+.erp-print-watermark {
+    position: absolute;
+    top: 48%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-30deg);
+    font-size: 4.5rem;
+    font-weight: 800;
+    color: rgba(15, 23, 42, 0.07);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.erp-print-content {
+    position: relative;
+    z-index: 1;
+}
+
+.erp-print-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+}
+
+.erp-print-header.logo-center {
+    flex-direction: column;
+    text-align: center;
+}
+
+.erp-print-header.logo-left {
+    flex-direction: row-reverse;
+}
+
+.erp-print-header-docinfo {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 12px;
+    margin-top: 4px;
+    font-size: 0.82em;
+    color: #334155;
+}
+.erp-print-header.logo-center .erp-print-header-docinfo {
+    justify-content: center;
+}
+.erp-print-footer-audit {
+    font-size: 0.92em;
+    color: #334155;
+}
+
+.erp-print-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    font-size: 0.9em;
+}
+
+.erp-print-party-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    background: #ffffff;
+    font-size: 0.9em;
+    page-break-inside: avoid;
+}
+.erp-print-party-box.align-right {
+    width: 52%;
+    margin-left: auto;
+    margin-right: 0;
+}
+.erp-print-party-box.align-left {
+    width: 52%;
+    margin-right: auto;
+    margin-left: 0;
+}
+.erp-print-party-meta-row {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 12px;
+    align-items: stretch;
+    margin-bottom: 12px;
+    page-break-inside: avoid;
+}
+.erp-print-party-meta-row .erp-print-party-box,
+.erp-print-party-meta-row .erp-print-meta-bar {
+    margin-bottom: 0;
+}
+.erp-print-party-meta-row .erp-print-meta-bar {
+    flex-direction: column;
+    gap: 4px;
+    border: 1px solid #cbd5e1;
+}
+.erp-print-party-title {
+    font-weight: 800;
+    font-size: 0.98em;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed #cbd5e1;
+}
+.erp-print-party-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 16px;
+}
+.erp-print-party-grid.cols-1 {
+    grid-template-columns: 1fr;
+}
+.erp-print-party-grid.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.erp-print-party-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.erp-print-party-grid.cols-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+}
+.erp-print-party-item {
+    line-height: 1.45;
+}
+.erp-print-party-grid:not(.cols-1):not(.cols-inline) .erp-print-party-item.span-2 {
+    grid-column: span 2;
+}
+.erp-print-party-grid:not(.cols-inline) .erp-print-party-item.span-full {
+    grid-column: 1 / -1;
+}
+.erp-print-party-grid.cols-inline .erp-print-party-item.span-full {
+    flex-basis: 100%;
+}
+.erp-print-party-label {
+    color: #64748b;
+    font-weight: 600;
+    margin-left: 4px;
+}
+.erp-print-party-val {
+    font-weight: 700;
+}
+
+.erp-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+}
+
+.erp-print-table th,
+.erp-print-table td {
+    padding: 5px 7px;
+    vertical-align: middle;
+}
+
+.erp-print-table.border-full th,
+.erp-print-table.border-full td {
+    border: 1px solid #cbd5e1;
+}
+
+.erp-print-table.border-horizontal th,
+.erp-print-table.border-horizontal td {
+    border-bottom: 1px solid #cbd5e1;
+}
+
+.erp-print-table.striped tbody tr:nth-child(even) {
+    background-color: #f8fafc;
+}
+
+.erp-print-summary {
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    max-width: 380px;
+    margin-right: auto;
+    margin-left: 0;
+}
+.erp-print-summary .d-flex {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center;
+    margin-bottom: 5px;
+    gap: 12px;
+}
+.erp-print-summary hr {
+    border: 0;
+    border-top: 1px solid #cbd5e1;
+    margin: 7px 0;
+}
+.erp-print-summary .fw-bold { font-weight: 700; }
+.erp-print-summary .fs-5 { font-size: 1.1em; }
+.erp-print-summary .fs-4 { font-size: 1.25em; }
+.erp-print-summary .text-success { color: #15803d; }
+.erp-print-summary .text-danger { color: #b91c1c; }
+.erp-print-summary .text-primary { color: #0d6efd; }
+.erp-print-summary .text-muted { color: #475569; }
+
+.erp-print-notes {
+    padding: 8px 12px;
+    border: 1px dashed #94a3b8;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    white-space: pre-wrap;
+}
+
+.erp-print-signatures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    margin-bottom: 12px;
+}
+
+.erp-print-sig-box {
+    border: 1px dashed #94a3b8;
+    border-radius: 6px;
+    padding: 8px;
+    min-height: 70px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: center;
+}
+
+.erp-print-footer {
+    border-top: 1px solid #cbd5e1;
+    padding-top: 6px;
+    margin-top: 12px;
+    font-size: 0.85em;
+    color: #475569;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Modal Preview Stage */
+#erpSmartPrintModal .modal-dialog {
+    max-width: 94vw;
+}
+#erpSmartPrintModal .smart-print-grid {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    gap: 16px;
+    min-height: 72vh;
+}
+@media (max-width: 991px) {
+    #erpSmartPrintModal .smart-print-grid {
+        grid-template-columns: 1fr;
+    }
+}
+#erpSmartPrintModal .smart-print-preview-stage {
+    background: #e2e8f0;
+    border-radius: 8px;
+    padding: 16px;
+    overflow: auto;
+    max-height: 74vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+/* Effortless Column Toggle Chips */
+.sp-col-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.sp-col-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    transition: all 0.12s ease;
+}
+.sp-col-chip.active {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #ffffff;
+}
+.sp-col-chip:hover {
+    opacity: 0.9;
+}
+

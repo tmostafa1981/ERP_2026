@@ -1,0 +1,30 @@
+@model ERP.Web.Models.UI.ErpLoadingModel
+@using System.Globalization
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    var msg = Model.Message ?? (isRtl ? "جاري التحميل..." : "Loading...");
+}
+
+@if (string.Equals(Model.Mode, "overlay", StringComparison.OrdinalIgnoreCase))
+{
+    <div class="erp-loading-overlay" role="status" aria-live="polite">
+        <div class="spinner-border text-primary" style="width: 1.75rem; height: 1.75rem;" aria-hidden="true"></div>
+        <span class="small text-muted fw-semibold">@msg</span>
+    </div>
+}
+else if (string.Equals(Model.Mode, "skeleton", StringComparison.OrdinalIgnoreCase))
+{
+    <div class="d-flex flex-column gap-2 p-3" aria-busy="true" aria-label="@msg">
+        @for (int i = 0; i < Math.Max(1, Model.SkeletonRows); i++)
+        {
+            <div class="erp-skeleton-row" style="width: @(i % 2 == 0 ? "100%" : "82%");"></div>
+        }
+    </div>
+}
+else
+{
+    <span class="erp-loading-inline" role="status" aria-live="polite">
+        <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+        <span>@msg</span>
+    </span>
+}
