@@ -53,6 +53,28 @@ namespace ERP.Application.DTOs
 
         public string? ReferenceNumber { get; set; }
         public string? Notes { get; set; }
+
+        // Additional Data & Commission Fields
+        public int? SalesmanId { get; set; }
+        public string? SalesmanCode { get; set; }
+        public string? SalesmanName { get; set; }
+
+        public int? DriverId { get; set; }
+        public string? DriverCode { get; set; }
+        public string? DriverName { get; set; }
+
+        public int? VehicleId { get; set; }
+        public string? VehicleCode { get; set; }
+        public string? VehicleName { get; set; }
+        public string? VehiclePlateNumber { get; set; }
+
+        public string? AccountantNotes { get; set; }
+
+        public int? CommissionAccountId { get; set; }
+        public string? CommissionAccountCode { get; set; }
+        public string? CommissionAccountName { get; set; }
+        public decimal? CommissionAmount { get; set; }
+
         public bool? AllowNegativeStock { get; set; }
         public List<int>? SourceDocumentIds { get; set; }
 

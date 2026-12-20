@@ -489,6 +489,10 @@ namespace ERP.Web.Controllers
                 return Forbid();
             }
 
+            bool canCreateSameType = await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", doc.TransactionTypeId, "create");
+            ViewBag.CanCreateSameType = canCreateSameType;
+            ViewBag.DocumentModule = docModule;
+
             // Quick Full Return eligibility check (Invoice -> Return conversion + dedicated permission)
             ViewBag.CanQuickFullReturn = false;
             if (doc.Status == DocumentStatus.Posted &&
@@ -595,10 +599,15 @@ namespace ERP.Web.Controllers
             ViewBag.CanViewPrice = !docModule.HasValue || CanViewPriceForModule(docModule.Value);
             ViewBag.CanViewCost = !docModule.HasValue || CanViewCostForModule(docModule.Value);
 
-            // Load document creator info for print footer (registration user & timestamp)
+            // Load document creator info for print footer (registration user & timestamp) and driver phone for print header
             var docAuditInfo = await _context.DocumentHeaders.AsNoTracking()
                 .Where(d => d.Id == id)
-                .Select(d => new { d.CreatedByUserId, d.CreatedAt })
+                .Select(d => new
+                {
+                    d.CreatedByUserId,
+                    d.CreatedAt,
+                    DriverPhone = d.Driver != null ? d.Driver.Phone : null
+                })
                 .FirstOrDefaultAsync();
             if (docAuditInfo != null)
             {
@@ -618,6 +627,7 @@ namespace ERP.Web.Controllers
                 }
                 ViewBag.DocumentCreatedBy = creatorName;
                 ViewBag.DocumentCreatedAt = docAuditInfo.CreatedAt;
+                ViewBag.DriverPhone = docAuditInfo.DriverPhone;
             }
 
             // Load rich Party (Customer / Vendor) details for flexible print templates
@@ -723,6 +733,9 @@ namespace ERP.Web.Controllers
             int branchId = doc.BranchId;
             var targetTT = await _ttService.GetByIdAsync(doc.TransactionTypeId, _currentUser.UserId ?? "");
             if (targetTT == null) return NotFound();
+
+            bool canCreateSameType = await _ttService.HasPermissionAsync(_currentUser.UserId ?? "", doc.TransactionTypeId, "create");
+            ViewBag.CanCreateSameType = canCreateSameType;
 
             ViewBag.SelectedType = targetTT;
             ViewBag.Module = targetTT.Module;

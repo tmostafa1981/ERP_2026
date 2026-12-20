@@ -234,15 +234,21 @@
                     }
                 }
 
-                const html = window.ErpPrintEngine.buildDocumentHtml(cfg, resolved, {
+                const useServer = window.ErpPrintEngine.needsServerRender && window.ErpPrintEngine.needsServerRender(cfg);
+                const rendered = await window.ErpPrintEngine.renderDocumentHtmlAsync(cfg, resolved, {
                     title: titleEl ? titleEl.textContent.trim() : document.title,
                     party,
                     docInfo,
                     metaItems,
-                    headers: activeHeaders,
-                    rows: activeRows,
+                    headers: useServer ? headers : activeHeaders,
+                    rows: useServer ? rows : activeRows,
                     summaryHtml: summaryEl ? summaryEl.innerHTML : ''
-                }, true);
+                }, true, {
+                    reportKey: 'Cheques.PrintReceipt',
+                    templateId: resolved.activeTemplateId,
+                    documentType: 'ChequeReceipt'
+                });
+                const html = rendered.html;
 
                 const host = document.getElementById('savedChequeTemplateHost');
                 host.innerHTML = html;

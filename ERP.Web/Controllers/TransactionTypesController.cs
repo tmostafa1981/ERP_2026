@@ -145,6 +145,10 @@ namespace ERP.Web.Controllers
                 IsCreditAllowed = isCredit,
                 AutoPost = Request.Form["AutoPost"].Count > 0 && Request.Form["AutoPost"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
                 ShowLineNotes = Request.Form["ShowLineNotes"].Count > 0 && Request.Form["ShowLineNotes"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                ShowAdditionalDataTab = Request.Form["ShowAdditionalDataTab"].Count > 0 && Request.Form["ShowAdditionalDataTab"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                ShowRepresentative = Request.Form["ShowRepresentative"].Count > 0 && Request.Form["ShowRepresentative"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                ShowDriver = Request.Form["ShowDriver"].Count > 0 && Request.Form["ShowDriver"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
+                ShowVehicle = Request.Form["ShowVehicle"].Count > 0 && Request.Form["ShowVehicle"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase),
                 CodeSequencePrefix = model.CodeSequencePrefix,
                 DefaultWarehouseId = model.DefaultWarehouseId,
                 DefaultDebitAccountId = model.DefaultDebitAccountId,
@@ -192,6 +196,10 @@ namespace ERP.Web.Controllers
             existing.IsCreditAllowed = isCredit;
             existing.AutoPost = Request.Form["AutoPost"].Count > 0 && Request.Form["AutoPost"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
             existing.ShowLineNotes = Request.Form["ShowLineNotes"].Count > 0 && Request.Form["ShowLineNotes"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
+            existing.ShowAdditionalDataTab = Request.Form["ShowAdditionalDataTab"].Count > 0 && Request.Form["ShowAdditionalDataTab"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
+            existing.ShowRepresentative = Request.Form["ShowRepresentative"].Count > 0 && Request.Form["ShowRepresentative"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
+            existing.ShowDriver = Request.Form["ShowDriver"].Count > 0 && Request.Form["ShowDriver"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
+            existing.ShowVehicle = Request.Form["ShowVehicle"].Count > 0 && Request.Form["ShowVehicle"].ToString().Contains("true", StringComparison.OrdinalIgnoreCase);
             existing.CodeSequencePrefix = model.CodeSequencePrefix;
             existing.DefaultWarehouseId = model.DefaultWarehouseId;
             existing.DefaultDebitAccountId = model.DefaultDebitAccountId;

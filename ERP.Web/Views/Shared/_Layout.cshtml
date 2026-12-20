@@ -263,6 +263,7 @@
                                 {
                                     <li><a href="@Url.Action("Index", "PrintTemplates")" class="erp-nav-link"><i class="fa-solid fa-pen-ruler nav-icon"></i><span class="nav-text">@T("مصمّم قوالب الطباعة", "Print Templates Designer")</span></a></li>
                                 }
+                                <li><a href="@Url.Action("WorkstationPrinters", "PrintTemplates")" class="erp-nav-link"><i class="fa-solid fa-plug-circle-bolt nav-icon"></i><span class="nav-text">@T("طابعات هذا الجهاز (طباعة مباشرة)", "Workstation Printers")</span></a></li>
                                 <li><a href="@Url.Action("Index", "SystemFeedback")" class="erp-nav-link"><i class="fa-solid fa-clipboard-question nav-icon"></i><span class="nav-text">@T("اختبارات وملاحظات النظام", "System Feedback")</span></a></li>
                             </ul>
                         </li>
@@ -272,6 +273,8 @@
                     @if (CurrentUserContext.HasPermission("MasterData.Governorates.View") ||
                          CurrentUserContext.HasPermission("MasterData.Cities.View") ||
                          CurrentUserContext.HasPermission("MasterData.Salesmen.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Drivers.View") ||
+                         CurrentUserContext.HasPermission("MasterData.Vehicles.View") ||
                          CurrentUserContext.HasPermission("MasterData.Currencies.View") ||
                          CurrentUserContext.HasPermission("MasterData.CustomerCategories.View") ||
                          CurrentUserContext.HasPermission("MasterData.Customers.View") ||
@@ -302,6 +305,14 @@
                                 @if (CurrentUserContext.HasPermission("MasterData.Salesmen.View"))
                                 {
                                     <li><a href="@Url.Action("Index", "Salesman")" class="erp-nav-link"><i class="fa-solid fa-user-tie nav-icon"></i><span class="nav-text">@Localizer["Salesmen"]</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Drivers.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Driver")" class="erp-nav-link"><i class="fa-solid fa-id-card nav-icon"></i><span class="nav-text">@T("السائقين", "Drivers")</span></a></li>
+                                }
+                                @if (CurrentUserContext.HasPermission("MasterData.Vehicles.View"))
+                                {
+                                    <li><a href="@Url.Action("Index", "Vehicle")" class="erp-nav-link"><i class="fa-solid fa-truck nav-icon"></i><span class="nav-text">@T("السيارات", "Vehicles")</span></a></li>
                                 }
                                 @if (CurrentUserContext.HasPermission("MasterData.Currencies.View"))
                                 {
@@ -924,6 +935,44 @@
 
                     @if (CurrentUserContext.IsAuthenticated)
                     {
+                        <!-- Print Settings Shortcut Dropdown on Surface Topbar -->
+                        <div class="dropdown">
+                            <button class="erp-lang-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@T("إعدادات الطباعة وطابعات الجهاز", "Print Settings & Workstation Printers")">
+                                <i class="fa-solid fa-print text-primary"></i>
+                                <span class="d-none d-lg-inline">@T("إعدادات الطباعة", "Print Settings")</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12.5px; min-width: 245px;">
+                                <li class="dropdown-header fw-bold text-primary">@T("الطباعة وطابعات الجهاز", "Printing & Device Setup")</li>
+                                <li>
+                                    <a class="dropdown-item" href="@Url.Action("WorkstationPrinters", "PrintTemplates")">
+                                        <i class="fa-solid fa-plug-circle-bolt text-success me-2"></i>@T("طابعات هذا الجهاز (طباعة مباشرة)", "Workstation Printers (Silent Print)")
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="@Url.Action("DownloadPrintAgent", "PrintTemplates")">
+                                        <i class="fa-solid fa-download text-dark me-2"></i>@T("تحميل أداة الطباعة المباشرة (ERP.PrintAgent)", "Download ERP.PrintAgent (Windows)")
+                                    </a>
+                                </li>
+                                @if (CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.View"))
+                                {
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <a class="dropdown-item" href="@Url.Action("Index", "PrintTemplates")">
+                                            <i class="fa-solid fa-layer-group text-primary me-2"></i>@T("قوالب الطباعة والتقارير", "Print Templates")
+                                        </a>
+                                    </li>
+                                }
+                                @if (CurrentUserContext.HasPermission("SystemSettings.PrintTemplates.Edit"))
+                                {
+                                    <li>
+                                        <a class="dropdown-item" href="@Url.Action("Designer", "PrintTemplates")">
+                                            <i class="fa-solid fa-pen-ruler text-info me-2"></i>@T("مصمّم قوالب الطباعة (جديد)", "Print Designer (New)")
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+
                         <!-- Notifications Dropdown -->
                         <div class="dropdown">
                             <button class="erp-topbar-icon-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="@Localizer["Notifications"]" aria-label="@Localizer["Notifications"]">

@@ -174,6 +174,11 @@ namespace ERP.Infrastructure.Services
                 dto.ExchangeRate = resolvedRate;
             }
 
+            // Additional Data & Commission Server-Side Validation (Salesman, Driver, Vehicle, Commission Creditors Account, Commission Amount)
+            var (isAdditionalValid, additionalError) = await ValidateAdditionalDataAsync(dto, branchId, existing: null);
+            if (!isAdditionalValid)
+                return (false, additionalError!, null, null);
+
             var header = new DocumentHeader
             {
                 BranchId = branchId,
@@ -194,6 +199,12 @@ namespace ERP.Infrastructure.Services
                 ConversionStatus = DocumentConversionStatus.Unconverted,
                 ReferenceNumber = dto.ReferenceNumber?.Trim(),
                 Notes = dto.Notes?.Trim(),
+                SalesmanId = dto.SalesmanId,
+                DriverId = dto.DriverId,
+                VehicleId = dto.VehicleId,
+                AccountantNotes = string.IsNullOrWhiteSpace(dto.AccountantNotes) ? null : dto.AccountantNotes.Trim(),
+                CommissionAccountId = dto.CommissionAccountId,
+                CommissionAmount = dto.CommissionAmount,
                 CreatedByUserId = userId,
                 CreatedAt = DateTime.UtcNow
             };
@@ -569,6 +580,12 @@ namespace ERP.Infrastructure.Services
                             header.TransactionTypeId,
                             header.PartyId,
                             header.TotalAmountNet,
+                            header.SalesmanId,
+                            header.DriverId,
+                            header.VehicleId,
+                            header.AccountantNotes,
+                            header.CommissionAccountId,
+                            header.CommissionAmount,
                             LinesCount = header.Lines.Count
                         },
                         description: $"إنشاء وترحيل مستند ({tt.LocalizedName}) برقم {header.DocumentNumber}"
@@ -703,6 +720,11 @@ namespace ERP.Infrastructure.Services
                 }
             }
 
+            // Additional Data & Commission Server-Side Validation
+            var (isAdditionalValid, additionalError) = await ValidateAdditionalDataAsync(dto, header.BranchId, existing: header);
+            if (!isAdditionalValid)
+                return (false, additionalError!);
+
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync<(bool Success, string Message)>(async () =>
             {
@@ -721,7 +743,13 @@ namespace ERP.Infrastructure.Services
                         header.CurrencyId,
                         header.ExchangeRate,
                         header.ReferenceNumber,
-                        header.Notes
+                        header.Notes,
+                        header.SalesmanId,
+                        header.DriverId,
+                        header.VehicleId,
+                        header.AccountantNotes,
+                        header.CommissionAccountId,
+                        header.CommissionAmount
                     };
 
                     // If document had a linked Journal Entry, detach FK and remove old one so it regenerates updated entries
@@ -759,6 +787,12 @@ namespace ERP.Infrastructure.Services
                     header.ExchangeRate = targetRate > 0 ? targetRate : (dto.ExchangeRate > 0 ? dto.ExchangeRate : 1.0m);
                     header.ReferenceNumber = dto.ReferenceNumber?.Trim();
                     header.Notes = dto.Notes?.Trim();
+                    header.SalesmanId = dto.SalesmanId;
+                    header.DriverId = dto.DriverId;
+                    header.VehicleId = dto.VehicleId;
+                    header.AccountantNotes = string.IsNullOrWhiteSpace(dto.AccountantNotes) ? null : dto.AccountantNotes.Trim();
+                    header.CommissionAccountId = dto.CommissionAccountId;
+                    header.CommissionAmount = dto.CommissionAmount;
                     header.UpdatedAt = DateTime.UtcNow;
 
                     List<ItemSerialNumber> existingReceivedSerials = new();
@@ -1222,7 +1256,13 @@ namespace ERP.Infrastructure.Services
                         header.CurrencyId,
                         header.ExchangeRate,
                         header.ReferenceNumber,
-                        header.Notes
+                        header.Notes,
+                        header.SalesmanId,
+                        header.DriverId,
+                        header.VehicleId,
+                        header.AccountantNotes,
+                        header.CommissionAccountId,
+                        header.CommissionAmount
                     };
 
                     await _audit.LogUpdateAsync(
@@ -1769,6 +1809,10 @@ namespace ERP.Infrastructure.Services
                 .Include(h => h.Currency)
                 .Include(h => h.CashBankAccount)
                 .Include(h => h.JournalEntryHeader)
+                .Include(h => h.Salesman)
+                .Include(h => h.Driver)
+                .Include(h => h.Vehicle)
+                .Include(h => h.CommissionAccount)
                 .Include(h => h.Lines).ThenInclude(l => l.Item)
                 .Include(h => h.Lines).ThenInclude(l => l.Unit)
                 .Include(h => h.Lines).ThenInclude(l => l.Warehouse)
@@ -1847,6 +1891,21 @@ namespace ERP.Infrastructure.Services
                 JournalEntryNumber = h.JournalEntryHeader?.EntryNumber,
                 ReferenceNumber = h.ReferenceNumber,
                 Notes = h.Notes,
+                SalesmanId = h.SalesmanId,
+                SalesmanCode = h.Salesman?.Code,
+                SalesmanName = h.Salesman?.LocalizedName,
+                DriverId = h.DriverId,
+                DriverCode = h.Driver?.Code,
+                DriverName = h.Driver?.LocalizedName,
+                VehicleId = h.VehicleId,
+                VehicleCode = h.Vehicle?.Code,
+                VehicleName = h.Vehicle?.LocalizedName,
+                VehiclePlateNumber = h.Vehicle?.PlateNumber,
+                AccountantNotes = h.AccountantNotes,
+                CommissionAccountId = h.CommissionAccountId,
+                CommissionAccountCode = h.CommissionAccount?.Code,
+                CommissionAccountName = h.CommissionAccount?.LocalizedName,
+                CommissionAmount = h.CommissionAmount,
                 Lines = h.Lines.OrderBy(l => l.LineNumber).Select(l => new DocumentLineDto
                 {
                     Id = l.Id,
@@ -3714,6 +3773,87 @@ namespace ERP.Infrastructure.Services
             }
 
             return linkedAdjRecords;
+        }
+
+        private async Task<(bool IsValid, string? ErrorMessage)> ValidateAdditionalDataAsync(
+            DocumentHeaderDto dto,
+            int branchId,
+            DocumentHeader? existing)
+        {
+            if (dto.CommissionAmount.HasValue && dto.CommissionAmount.Value < 0m)
+            {
+                return (false, "قيمة العمولة لا يمكن أن تكون سالبة.");
+            }
+
+            if (dto.SalesmanId.HasValue)
+            {
+                if (dto.SalesmanId.Value <= 0)
+                    return (false, "المندوب المختار غير صالح.");
+
+                var salesman = await _context.Salesmen
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == dto.SalesmanId.Value);
+
+                if (salesman == null || salesman.BranchId != branchId)
+                    return (false, "المندوب المختار غير موجود أو لا يتبع هذا الفرع.");
+
+                bool unchanged = existing != null && existing.SalesmanId == dto.SalesmanId.Value;
+                if (!salesman.IsActive && !unchanged)
+                    return (false, "المندوب المختار غير نشط ولا يمكن استخدامه في مستند جديد.");
+            }
+
+            if (dto.DriverId.HasValue)
+            {
+                if (dto.DriverId.Value <= 0)
+                    return (false, "السائق المختار غير صالح.");
+
+                var driver = await _context.Drivers
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(d => d.Id == dto.DriverId.Value);
+
+                if (driver == null || driver.BranchId != branchId)
+                    return (false, "السائق المختار غير موجود أو لا يتبع هذا الفرع.");
+
+                bool unchanged = existing != null && existing.DriverId == dto.DriverId.Value;
+                if (!driver.IsActive && !unchanged)
+                    return (false, "السائق المختار غير نشط ولا يمكن استخدامه في مستند جديد.");
+            }
+
+            if (dto.VehicleId.HasValue)
+            {
+                if (dto.VehicleId.Value <= 0)
+                    return (false, "السيارة المختارة غير صالحة.");
+
+                var vehicle = await _context.Vehicles
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(v => v.Id == dto.VehicleId.Value);
+
+                if (vehicle == null || vehicle.BranchId != branchId)
+                    return (false, "السيارة المختارة غير موجودة أو لا تتبع هذا الفرع.");
+
+                bool unchanged = existing != null && existing.VehicleId == dto.VehicleId.Value;
+                if (!vehicle.IsActive && !unchanged)
+                    return (false, "السيارة المختارة غير نشطة ولا يمكن استخدامها في مستند جديد.");
+            }
+
+            if (dto.CommissionAccountId.HasValue)
+            {
+                if (dto.CommissionAccountId.Value <= 0)
+                    return (false, "حساب مستحق العمولة المختار غير صالح.");
+
+                bool isCommissionCreditor = await CommissionCreditorsAccountResolver
+                    .IsValidCommissionCreditorAccountAsync(_context, dto.CommissionAccountId.Value, branchId);
+
+                if (!isCommissionCreditor)
+                {
+                    return (false, "حساب مستحق العمولة المختار غير مسموح به؛ يجب اختيار حساب فرعي نشط من شجرة دائنون العمولات فقط.");
+                }
+            }
+
+            return (true, null);
         }
     }
 }

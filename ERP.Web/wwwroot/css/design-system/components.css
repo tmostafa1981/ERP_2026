@@ -816,13 +816,86 @@
 .erp-tx-workspace {
     display: flex;
     flex-direction: column;
-    gap: var(--erp-space-3);
+    gap: 8px;
 }
 
 .erp-tx-workspace > .erp-page-header,
 .erp-tx-workspace > .erp-panel,
-.erp-tx-workspace > .erp-kpi-strip {
-    margin-bottom: 0;
+.erp-tx-workspace > .erp-kpi-strip,
+.erp-tx-workspace > .erp-tx-nav-bar {
+    margin-bottom: 0 !important;
+}
+
+.erp-tx-workspace > .erp-tx-nav-bar {
+    border: 1px solid var(--erp-border) !important;
+    border-radius: var(--erp-radius-md);
+    box-shadow: var(--erp-shadow-xs) !important;
+}
+
+.erp-tx-workspace > .erp-tx-nav-bar > .card-body {
+    padding: 5px 10px !important;
+    background-color: var(--erp-surface-subtle) !important;
+}
+
+.erp-tx-header-compact {
+    padding: 7px 12px;
+    gap: 8px;
+}
+
+.erp-tx-header-compact .erp-page-header-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+}
+
+.erp-tx-header-compact .erp-page-title {
+    font-size: 15px;
+}
+
+.erp-tx-net-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: var(--erp-radius-sm);
+    background-color: var(--erp-success-subtle);
+    border: 1px solid var(--erp-success-border);
+    color: var(--erp-success);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.erp-tx-net-pill .erp-tx-net-label {
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+.erp-tx-header-panel > .erp-panel-header {
+    padding: 6px 12px;
+}
+
+.erp-tx-header-panel > .erp-panel-body {
+    padding: 10px 12px;
+}
+
+.erp-tx-header-panel .erp-label {
+    margin-bottom: 2px;
+}
+
+.erp-tx-acct-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 12px;
+    background-color: var(--erp-surface-subtle);
+    border-top: 1px solid var(--erp-border-subtle);
+    border-end-start-radius: var(--erp-radius-md);
+    border-end-end-radius: var(--erp-radius-md);
+    font-size: 11.5px;
+    color: var(--erp-text-secondary);
 }
 
 .erp-tx-lines-table thead th {
@@ -869,4 +942,193 @@
     font-size: 15px;
     font-weight: 700;
     color: var(--erp-primary);
+}
+
+/* ── Additional Data Tab — 3-Group Semantic Layout (Design Identity C · Compact Balanced) ── */
+.erp-add-data-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.erp-add-group {
+    border-radius: var(--erp-radius-md);
+    border: 1px solid var(--erp-border);
+    padding: 7px 11px 9px;
+    background-color: var(--erp-surface-subtle);
+    box-shadow: none;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.erp-add-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 5px;
+    margin-bottom: 7px;
+    border-bottom: 1px solid var(--erp-border-subtle);
+}
+
+.erp-add-group-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.erp-add-group-icon {
+    width: 21px;
+    height: 21px;
+    border-radius: var(--erp-radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.erp-add-group-hint {
+    font-size: 11px;
+    color: var(--erp-text-muted);
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* Group 1: Representative & Delivery (Calm Blue) */
+.erp-add-group--ops {
+    background-color: #F5F9FF;
+    border-color: #D0E1F7;
+}
+
+.erp-add-group--ops .erp-add-group-header {
+    border-bottom-color: #DCE9F9;
+}
+
+.erp-add-group--ops .erp-add-group-title {
+    color: #16447D;
+}
+
+.erp-add-group--ops .erp-add-group-icon {
+    background-color: #E3EFFC;
+    color: #1D63B8;
+}
+
+/* Group 2: Accountant Notes (Calm Neutral Gray) */
+.erp-add-group--notes {
+    background-color: #F8FAFC;
+    border-color: #DCE3EC;
+}
+
+.erp-add-group--notes .erp-add-group-header {
+    border-bottom-color: #E5EBF2;
+}
+
+.erp-add-group--notes .erp-add-group-title {
+    color: #334155;
+}
+
+.erp-add-group--notes .erp-add-group-icon {
+    background-color: #E9EEF4;
+    color: #475569;
+}
+
+/* Group 3: Commission Data (Calm Orange / Gold) */
+.erp-add-group--commission {
+    background-color: #FFFBF2;
+    border-color: #F1DCBA;
+}
+
+.erp-add-group--commission .erp-add-group-header {
+    border-bottom-color: #F5E5CB;
+}
+
+.erp-add-group--commission .erp-add-group-title {
+    color: #92400E;
+}
+
+.erp-add-group--commission .erp-add-group-icon {
+    background-color: #FCEFD5;
+    color: #B45309;
+}
+
+/* Uniform compact white inputs & aligned heights */
+.erp-add-group .erp-label,
+.erp-add-group .form-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--erp-text-secondary);
+    margin-bottom: 3px;
+    line-height: 1.2;
+    display: block;
+}
+
+.erp-add-group .form-control,
+.erp-add-group .erp-input {
+    background-color: var(--erp-surface) !important;
+    border-color: var(--erp-border);
+    color: var(--erp-text-primary);
+    min-height: var(--erp-control-height-sm);
+    height: var(--erp-control-height-sm);
+    padding: 3px 8px;
+    font-size: 12.5px;
+    line-height: 1.3;
+}
+
+.erp-add-group textarea.form-control,
+.erp-add-group textarea.erp-input {
+    height: auto;
+    min-height: 44px;
+    padding: 4px 8px;
+    line-height: 1.35;
+    resize: vertical;
+}
+
+.erp-add-group .input-group .form-control {
+    height: var(--erp-control-height-sm);
+}
+
+.erp-add-group .input-group .btn {
+    height: var(--erp-control-height-sm);
+    min-width: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--erp-surface);
+    border-color: var(--erp-border);
+    color: var(--erp-text-secondary);
+}
+
+.erp-add-group .input-group .btn:hover {
+    background-color: var(--erp-surface-hover);
+    color: var(--erp-primary);
+}
+
+.erp-add-group .erp-add-readonly-value {
+    background-color: var(--erp-surface);
+    border: 1px solid var(--erp-border-subtle);
+    border-radius: var(--erp-radius-sm);
+    padding: 4px 8px;
+    min-height: var(--erp-control-height-sm);
+    display: flex;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--erp-text-primary);
+    line-height: 1.3;
+}
+
+.erp-add-group .erp-add-readonly-value--multiline {
+    min-height: 44px;
+    align-items: flex-start;
+    white-space: pre-wrap;
+    font-weight: 500;
 }

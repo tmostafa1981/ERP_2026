@@ -11,6 +11,7 @@
     var taxRates = ViewBag.TaxRates as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
     bool canViewPrice = ViewBag.CanViewPrice as bool? ?? true;
     bool canViewCost = ViewBag.CanViewCost as bool? ?? true;
+    bool canCreateSameType = ViewBag.CanCreateSameType as bool? ?? false;
 }
 
 <div class="container-fluid px-4 py-3" id="docApp" v-cloak>
@@ -24,7 +25,11 @@
         DocumentNumber = existingDoc?.DocumentNumber,
         DocumentDate = existingDoc?.DocumentDate.ToString("yyyy-MM-dd"),
         TransactionTypeName = Model.LocalizedName,
-        BranchName = ViewBag.CurrentBranchName as string
+        BranchName = ViewBag.CurrentBranchName as string,
+        NewDocumentUrl = canCreateSameType
+            ? Url.Action("Create", "Documents", new { transactionTypeId = Model.Id, module = Model.Module })
+            : null,
+        OpenNewDocumentInNewTab = true
     })
     <form id="afForm" style="display:none">
         @Html.AntiForgeryToken()
@@ -62,10 +67,31 @@
 
     <!-- 1. Header Information Card -->
     <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-warning text-dark py-2 d-flex justify-content-between align-items-center fw-bold">
-            <h6 class="mb-0 fw-bold">
-                <i class="fa-solid fa-circle-info me-1"></i> البيانات الأساسية للمستند
-            </h6>
+        <div class="card-header bg-warning text-dark py-2 d-flex flex-wrap justify-content-between align-items-center fw-bold gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h6 class="mb-0 fw-bold">
+                    <i class="fa-solid fa-circle-info me-1"></i> البيانات الأساسية للمستند
+                </h6>
+                <ul class="nav nav-pills nav-sm ms-2" role="tablist" v-if="showAdditionalTab" id="docHeaderTabs">
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link py-1 px-2 small fw-semibold"
+                                :class="{ active: activeHeaderTab === 'basic', 'text-dark': activeHeaderTab !== 'basic' }"
+                                data-testid="tab-doc-basic"
+                                @@click="activeHeaderTab = 'basic'">
+                            <i class="fa-solid fa-file-lines me-1"></i>البيانات الأساسية
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link py-1 px-2 small fw-semibold"
+                                :class="{ active: activeHeaderTab === 'additional', 'text-dark': activeHeaderTab !== 'additional' }"
+                                data-testid="tab-doc-additional"
+                                @@click="activeHeaderTab = 'additional'">
+                            <i class="fa-solid fa-layer-group me-1"></i>بيانات إضافية
+                            <span v-if="hasAnyAdditionalData" class="badge bg-info text-dark ms-1" style="font-size:10px;">●</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
             <div>
                 <span v-if="currentType.inventoryEffect === 2" class="badge bg-danger-subtle text-danger border">صرف من المخزن</span>
                 <span v-else-if="currentType.inventoryEffect === 3" class="badge bg-success-subtle text-success border">استلام بالمخزن</span>
@@ -73,7 +99,7 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="row g-3">
+            <div class="row g-3" v-show="activeHeaderTab === 'basic' || !showAdditionalTab">
                 <!-- Date -->
                 <div class="col-md-3">
                     <label class="form-label small fw-bold">تاريخ المستند <span class="text-danger">*</span>:</label>
@@ -192,6 +218,133 @@
                     <input type="text" class="form-control form-control-sm" v-model="header.notes" placeholder="ملاحظات عامة..." />
                 </div>
             </div>
+
+            <!-- Additional Data Tab Pane (بيانات إضافية) -->
+            <div v-if="showAdditionalTab" v-show="activeHeaderTab === 'additional'" id="docAdditionalDataPane" data-testid="pane-doc-additional">
+                <div class="erp-add-data-stack">
+                    <!-- Group 1: بيانات المندوب والتسليم -->
+                    <section class="erp-add-group erp-add-group--ops"
+                             v-if="currentType.showRepresentative || currentType.showDriver || currentType.showVehicle || header.salesmanId || header.driverId || header.vehicleId"
+                             data-testid="group-doc-delivery">
+                        <div class="erp-add-group-header">
+                            <div class="erp-add-group-title">
+                                <span class="erp-add-group-icon"><i class="fa-solid fa-truck-fast"></i></span>
+                                <span>بيانات المندوب والتسليم</span>
+                            </div>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <!-- المندوب (Representative) -->
+                            <div class="col-12 col-sm-6 col-lg-3" v-if="currentType.showRepresentative || header.salesmanId" data-testid="field-doc-representative">
+                                <label class="form-label">المندوب</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm" :value="additionalDisplay.salesmanText"
+                                           placeholder="ابحث عن المندوب..." readonly
+                                           @@click="openAdditionalLookup('salesman')" style="cursor:pointer;" />
+                                    <button type="button" class="btn btn-outline-secondary" v-if="header.salesmanId" @@click="clearAdditionalField('salesman')" title="تفريغ">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" data-testid="btn-lookup-salesman" @@click="openAdditionalLookup('salesman')" title="بحث في المناديب">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- السائق (Driver) -->
+                            <div class="col-12 col-sm-6 col-lg-3" v-if="currentType.showDriver || header.driverId" data-testid="field-doc-driver">
+                                <label class="form-label">السائق</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm" :value="additionalDisplay.driverText"
+                                           placeholder="ابحث عن السائق..." readonly
+                                           @@click="openAdditionalLookup('driver')" style="cursor:pointer;" />
+                                    <button type="button" class="btn btn-outline-secondary" v-if="header.driverId" @@click="clearAdditionalField('driver')" title="تفريغ">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" data-testid="btn-lookup-driver" @@click="openAdditionalLookup('driver')" title="بحث في السائقين">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- السيارة (Vehicle) -->
+                            <div class="col-12 col-sm-6 col-lg-3" v-if="currentType.showVehicle || header.vehicleId" data-testid="field-doc-vehicle">
+                                <label class="form-label">السيارة</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm" :value="additionalDisplay.vehicleText"
+                                           placeholder="ابحث عن السيارة..." readonly
+                                           @@click="openAdditionalLookup('vehicle')" style="cursor:pointer;" />
+                                    <button type="button" class="btn btn-outline-secondary" v-if="header.vehicleId" @@click="clearAdditionalField('vehicle')" title="تفريغ">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" data-testid="btn-lookup-vehicle" @@click="openAdditionalLookup('vehicle')" title="بحث في السيارات">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- رقم اللوحة (Auto-displayed from Vehicle) -->
+                            <div class="col-12 col-sm-6 col-lg-3" v-if="currentType.showVehicle || header.vehicleId" data-testid="field-doc-plate">
+                                <label class="form-label">رقم اللوحة</label>
+                                <input type="text" class="form-control form-control-sm font-monospace" :value="additionalDisplay.vehiclePlateNumber"
+                                       placeholder="يعرض تلقائياً عند اختيار السيارة" readonly />
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Row 2: Compact Side-by-Side Groups on Wide Screens (Notes + Commission) -->
+                    <div class="row g-2 align-items-stretch">
+                        <!-- Group 2: ملاحظات المحاسب -->
+                        <div class="col-12 col-lg-5">
+                            <section class="erp-add-group erp-add-group--notes" data-testid="group-doc-accountant-notes">
+                                <div class="erp-add-group-header">
+                                    <div class="erp-add-group-title">
+                                        <span class="erp-add-group-icon"><i class="fa-solid fa-file-signature"></i></span>
+                                        <span>ملاحظات المحاسب</span>
+                                    </div>
+                                    <span class="erp-add-group-hint">ملاحظات داخلية فقط</span>
+                                </div>
+                                <div class="flex-grow-1" data-testid="field-doc-accountant-notes">
+                                    <textarea class="form-control form-control-sm w-100" rows="2" maxlength="2000" v-model="header.accountantNotes"
+                                              placeholder="أدخل ملاحظات المحاسب هنا..."></textarea>
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- Group 3: بيانات العمولة -->
+                        <div class="col-12 col-lg-7">
+                            <section class="erp-add-group erp-add-group--commission" data-testid="group-doc-commission">
+                                <div class="erp-add-group-header">
+                                    <div class="erp-add-group-title">
+                                        <span class="erp-add-group-icon"><i class="fa-solid fa-hand-holding-dollar"></i></span>
+                                        <span>بيانات العمولة</span>
+                                    </div>
+                                    <span class="erp-add-group-hint">تسجيل فقط — لا ينشئ قيداً تلقائياً</span>
+                                </div>
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-12 col-sm-8" data-testid="field-doc-commission-account">
+                                        <label class="form-label">حساب مستحق العمولة (دائنون العمولات)</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" class="form-control form-control-sm" :value="additionalDisplay.commissionAccountText"
+                                                   placeholder="ابحث في حسابات دائنون العمولات..." readonly
+                                                   @@click="openAdditionalLookup('commission_creditor_account')" style="cursor:pointer;" />
+                                            <button type="button" class="btn btn-outline-secondary" v-if="header.commissionAccountId" @@click="clearAdditionalField('commission_creditor_account')" title="تفريغ">
+                                                <i class="fa-solid fa-xmark"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-primary" data-testid="btn-lookup-commission-account" @@click="openAdditionalLookup('commission_creditor_account')" title="بحث في دائنون العمولات">
+                                                <i class="fa-solid fa-magnifying-glass"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-sm-4" data-testid="field-doc-commission-amount">
+                                        <label class="form-label">قيمة العمولة</label>
+                                        <input type="number" class="form-control form-control-sm text-end font-monospace" min="0" step="any"
+                                               v-model="header.commissionAmount" placeholder="0.00" />
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -228,7 +381,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(line, idx) in lines" :key="line.id">
+                        <tr v-for="(line, idx) in lines" :key="line.id" :data-line-idx="idx">
                             <td class="text-center fw-bold text-muted small">{{ idx + 1 }}</td>
 
                             <!-- Item Search / Select with Search Modal Button -->
@@ -1030,12 +1183,87 @@
                     exchangeRate: existingDoc.exchangeRate || 1.0,
                     referenceNumber: existingDoc.referenceNumber || '',
                     notes: existingDoc.notes || '',
+                    salesmanId: existingDoc.salesmanId || null,
+                    driverId: existingDoc.driverId || null,
+                    vehicleId: existingDoc.vehicleId || null,
+                    accountantNotes: existingDoc.accountantNotes || '',
+                    commissionAccountId: existingDoc.commissionAccountId || null,
+                    commissionAmount: (existingDoc.commissionAmount !== undefined && existingDoc.commissionAmount !== null) ? existingDoc.commissionAmount : null,
                     totalAmountBeforeTax: existingDoc.totalAmountBeforeTax || 0,
                     discountAmount: existingDoc.discountAmount || 0,
                     totalAdditions: existingDoc.totalAdditions || 0,
                     taxAmount: existingDoc.taxAmount || 0,
                     totalAmountNet: existingDoc.totalAmountNet || 0
                 });
+
+                const activeHeaderTab = ref('basic');
+                const formatPair = (code, name) => (code && name) ? (code + ' - ' + name) : (name || code || '');
+                const additionalDisplay = reactive({
+                    salesmanText: formatPair(existingDoc.salesmanCode, existingDoc.salesmanName),
+                    driverText: formatPair(existingDoc.driverCode, existingDoc.driverName),
+                    vehicleText: formatPair(existingDoc.vehicleCode, existingDoc.vehicleName),
+                    vehiclePlateNumber: existingDoc.vehiclePlateNumber || '',
+                    commissionAccountText: formatPair(existingDoc.commissionAccountCode, existingDoc.commissionAccountName)
+                });
+
+                const hasAnyAdditionalData = computed(() => !!(
+                    header.salesmanId ||
+                    header.driverId ||
+                    header.vehicleId ||
+                    (header.accountantNotes && header.accountantNotes.trim().length > 0) ||
+                    header.commissionAccountId ||
+                    (header.commissionAmount !== null && header.commissionAmount !== '' && Number(header.commissionAmount) >= 0)
+                ));
+
+                const showAdditionalTab = computed(() => !!(
+                    currentType.showAdditionalDataTab ||
+                    currentType.showRepresentative ||
+                    currentType.showDriver ||
+                    currentType.showVehicle ||
+                    hasAnyAdditionalData.value
+                ));
+
+                function openAdditionalLookup(type) {
+                    if (!window.ErpLookup) return;
+                    window.ErpLookup.openModal({
+                        type: type,
+                        filters: { branchId: header.branchId || @(ViewBag.CurrentBranchId ?? 0) },
+                        onSelect: function (item) {
+                            const label = item.code ? (item.code + ' - ' + (item.nameAr || item.nameEn || '')) : (item.nameAr || item.nameEn || '');
+                            if (type === 'salesman') {
+                                header.salesmanId = item.id;
+                                additionalDisplay.salesmanText = label;
+                            } else if (type === 'driver') {
+                                header.driverId = item.id;
+                                additionalDisplay.driverText = label;
+                            } else if (type === 'vehicle') {
+                                header.vehicleId = item.id;
+                                additionalDisplay.vehicleText = label;
+                                additionalDisplay.vehiclePlateNumber = (item.extraData && item.extraData.plateNumber) ? item.extraData.plateNumber : (item.badgeText || '');
+                            } else if (type === 'commission_creditor_account') {
+                                header.commissionAccountId = item.id;
+                                additionalDisplay.commissionAccountText = label;
+                            }
+                        }
+                    });
+                }
+
+                function clearAdditionalField(type) {
+                    if (type === 'salesman') {
+                        header.salesmanId = null;
+                        additionalDisplay.salesmanText = '';
+                    } else if (type === 'driver') {
+                        header.driverId = null;
+                        additionalDisplay.driverText = '';
+                    } else if (type === 'vehicle') {
+                        header.vehicleId = null;
+                        additionalDisplay.vehicleText = '';
+                        additionalDisplay.vehiclePlateNumber = '';
+                    } else if (type === 'commission_creditor_account') {
+                        header.commissionAccountId = null;
+                        additionalDisplay.commissionAccountText = '';
+                    }
+                }
 
                 const isTaxSupported = computed(() => {
                     return !!(currentType.defaultTaxAccountId && currentType.defaultTaxAccountId > 0);
@@ -2028,6 +2256,12 @@
                         exchangeRate: header.exchangeRate,
                         referenceNumber: header.referenceNumber,
                         notes: header.notes,
+                        salesmanId: header.salesmanId,
+                        driverId: header.driverId,
+                        vehicleId: header.vehicleId,
+                        accountantNotes: header.accountantNotes,
+                        commissionAccountId: header.commissionAccountId,
+                        commissionAmount: (header.commissionAmount === null || header.commissionAmount === undefined || header.commissionAmount === '') ? null : Number(header.commissionAmount),
                         totalAdditions: header.totalAdditions,
                         adjustments: adjustments.value.map(a => ({
                             documentAdjustmentId: a.documentAdjustmentId,
@@ -2090,6 +2324,68 @@
                         }
                     });
                 }
+
+                Vue.onMounted(() => {
+                    if (window.ErpUI && window.ErpUI.registerShortcut) {
+                        window.ErpUI.registerShortcut({ keys: 'Ctrl + S', descriptionAr: 'حفظ التعديلات', descriptionEn: 'Save changes', scopeAr: 'تعديل المستند', scopeEn: 'Edit Document', group: 'screen' });
+                        window.ErpUI.registerShortcut({ keys: 'Alt + N', descriptionAr: 'إضافة سطر صنف جديد', descriptionEn: 'Add new item line', scopeAr: 'تعديل المستند', scopeEn: 'Edit Document', group: 'screen' });
+                        window.ErpUI.registerShortcut({ keys: 'F2', descriptionAr: 'فتح البحث المتقدم للأصناف في السطر الحالي', descriptionEn: 'Open Advanced Item Lookup for current line', scopeAr: 'تعديل المستند', scopeEn: 'Edit Document', group: 'screen' });
+                        if (requiresParty.value) {
+                            window.ErpUI.registerShortcut({ keys: 'F3', descriptionAr: 'فتح البحث المتقدم للعميل / المورد', descriptionEn: 'Open Advanced Customer / Vendor Lookup', scopeAr: 'تعديل المستند', scopeEn: 'Edit Document', group: 'screen' });
+                        }
+                        window.ErpUI.registerShortcut({ keys: 'Alt + Delete', descriptionAr: 'حذف سطر الصنف الحالي', descriptionEn: 'Delete current item line', scopeAr: 'تعديل المستند', scopeEn: 'Edit Document', group: 'screen' });
+                        window.ErpUI.registerShortcut({ keys: 'Ctrl + P', descriptionAr: 'طباعة المستند', descriptionEn: 'Print document', scopeAr: 'تعديل المستند', scopeEn: 'Edit Document', group: 'screen' });
+                    }
+
+                    function getActiveLineIndex() {
+                        const row = document.activeElement && document.activeElement.closest ? document.activeElement.closest('tr[data-line-idx]') : null;
+                        if (row) {
+                            const idx = parseInt(row.getAttribute('data-line-idx'), 10);
+                            if (!isNaN(idx) && idx >= 0 && idx < lines.value.length) return idx;
+                        }
+                        return Math.max(0, lines.value.length - 1);
+                    }
+
+                    document.addEventListener('keydown', function (e) {
+                        const code = e.code || '';
+                        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (code === 'KeyS' || e.key.toLowerCase() === 's')) {
+                            e.preventDefault();
+                            if (!isSubmitting.value) saveDocument();
+                            return;
+                        }
+                        if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (code === 'KeyN' || e.key.toLowerCase() === 'n')) {
+                            e.preventDefault();
+                            addNewLine();
+                            return;
+                        }
+                        if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                            e.preventDefault();
+                            const idx = getActiveLineIndex();
+                            if (lines.value[idx]) openItemModal(lines.value[idx]);
+                            return;
+                        }
+                        if (e.key === 'F3' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                            if (requiresParty.value) {
+                                e.preventDefault();
+                                openPartySearchModal();
+                            }
+                            return;
+                        }
+                        if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Delete' || code === 'Delete')) {
+                            const idx = getActiveLineIndex();
+                            const targetLine = lines.value[idx];
+                            if (lines.value.length > 1 && targetLine && (!targetLine.lockedSerialNumbers || targetLine.lockedSerialNumbers.length === 0)) {
+                                e.preventDefault();
+                                removeLine(idx);
+                            }
+                            return;
+                        }
+                        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (code === 'KeyP' || e.key.toLowerCase() === 'p')) {
+                            e.preventDefault();
+                            window.print();
+                        }
+                    });
+                });
 
                 return {
                     currentType,
@@ -2173,6 +2469,12 @@
                     removeSerial,
                     formatNumber,
                     taxRatesList,
+                    activeHeaderTab,
+                    additionalDisplay,
+                    showAdditionalTab,
+                    hasAnyAdditionalData,
+                    openAdditionalLookup,
+                    clearAdditionalField,
                     saveDocument
                 };
             }

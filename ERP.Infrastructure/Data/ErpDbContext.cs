@@ -40,6 +40,8 @@ namespace ERP.Infrastructure.Data
         public DbSet<Governorate> Governorates { get; set; } = null!;
         public DbSet<City> Cities { get; set; } = null!;
         public DbSet<Salesman> Salesmen { get; set; } = null!;
+        public DbSet<Driver> Drivers { get; set; } = null!;
+        public DbSet<Vehicle> Vehicles { get; set; } = null!;
         public DbSet<Currency> Currencies { get; set; } = null!;
         public DbSet<CurrencyDailyRate> CurrencyDailyRates { get; set; } = null!;
         public DbSet<CustomerCategory> CustomerCategories { get; set; } = null!;
@@ -203,6 +205,63 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(s => s.Branch)
                     .WithMany()
                     .HasForeignKey(s => s.BranchId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 3.1 Driver (Branch-Based)
+            builder.Entity<Driver>(b =>
+            {
+                b.ToTable("Drivers");
+                b.HasKey(d => d.Id);
+                b.Property(d => d.RowVersion).IsRowVersion();
+                b.Property(d => d.Code).HasMaxLength(50).IsRequired();
+                b.Property(d => d.NameAr).HasMaxLength(200).IsRequired();
+                b.Property(d => d.NameEn).HasMaxLength(200).IsRequired();
+                b.Property(d => d.Phone).HasMaxLength(50);
+                b.Property(d => d.Address).HasMaxLength(500);
+                b.Property(d => d.Notes).HasMaxLength(1000);
+
+                b.HasIndex(d => new { d.BranchId, d.Code })
+                    .IsUnique()
+                    .HasDatabaseName("IX_Drivers_BranchId_Code");
+
+                b.HasIndex(d => new { d.BranchId, d.IsActive })
+                    .HasDatabaseName("IX_Drivers_BranchId_IsActive");
+
+                b.HasOne(d => d.Branch)
+                    .WithMany()
+                    .HasForeignKey(d => d.BranchId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 3.2 Vehicle (Branch-Based)
+            builder.Entity<Vehicle>(b =>
+            {
+                b.ToTable("Vehicles");
+                b.HasKey(v => v.Id);
+                b.Property(v => v.RowVersion).IsRowVersion();
+                b.Property(v => v.Code).HasMaxLength(50).IsRequired();
+                b.Property(v => v.NameAr).HasMaxLength(200).IsRequired();
+                b.Property(v => v.NameEn).HasMaxLength(200).IsRequired();
+                b.Property(v => v.PlateNumber).HasMaxLength(50).IsRequired();
+                b.Property(v => v.VehicleType).HasMaxLength(100);
+                b.Property(v => v.Model).HasMaxLength(100);
+                b.Property(v => v.Notes).HasMaxLength(1000);
+
+                b.HasIndex(v => new { v.BranchId, v.Code })
+                    .IsUnique()
+                    .HasDatabaseName("IX_Vehicles_BranchId_Code");
+
+                b.HasIndex(v => new { v.BranchId, v.PlateNumber })
+                    .IsUnique()
+                    .HasDatabaseName("IX_Vehicles_BranchId_PlateNumber");
+
+                b.HasIndex(v => new { v.BranchId, v.IsActive })
+                    .HasDatabaseName("IX_Vehicles_BranchId_IsActive");
+
+                b.HasOne(v => v.Branch)
+                    .WithMany()
+                    .HasForeignKey(v => v.BranchId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
@@ -1302,6 +1361,13 @@ namespace ERP.Infrastructure.Data
                 b.Property(h => h.TotalAmountNet).HasPrecision(18, 4);
                 b.Property(h => h.PaymentMethod).HasColumnType("tinyint");
                 b.Property(h => h.TotalAdditions).HasPrecision(18, 4).HasDefaultValue(0m);
+                b.Property(h => h.AccountantNotes).HasMaxLength(2000);
+                b.Property(h => h.CommissionAmount).HasPrecision(18, 4);
+
+                b.HasIndex(h => h.SalesmanId).HasDatabaseName("IX_DocumentHeaders_SalesmanId");
+                b.HasIndex(h => h.DriverId).HasDatabaseName("IX_DocumentHeaders_DriverId");
+                b.HasIndex(h => h.VehicleId).HasDatabaseName("IX_DocumentHeaders_VehicleId");
+                b.HasIndex(h => h.CommissionAccountId).HasDatabaseName("IX_DocumentHeaders_CommissionAccountId");
 
                 b.HasIndex(h => new { h.BranchId, h.FiscalYearId, h.TransactionTypeId, h.DocumentNumber })
                     .IsUnique()
@@ -1320,6 +1386,10 @@ namespace ERP.Infrastructure.Data
                 b.HasOne(h => h.Currency).WithMany().HasForeignKey(h => h.CurrencyId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(h => h.CashBankAccount).WithMany().HasForeignKey(h => h.CashBankAccountId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(h => h.JournalEntryHeader).WithMany().HasForeignKey(h => h.JournalEntryHeaderId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(h => h.Salesman).WithMany().HasForeignKey(h => h.SalesmanId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(h => h.Driver).WithMany().HasForeignKey(h => h.DriverId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(h => h.Vehicle).WithMany().HasForeignKey(h => h.VehicleId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(h => h.CommissionAccount).WithMany().HasForeignKey(h => h.CommissionAccountId).OnDelete(DeleteBehavior.Restrict);
             });
 
             builder.Entity<DocumentLine>(b =>

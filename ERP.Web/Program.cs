@@ -176,6 +176,7 @@ builder.Services.AddScoped<ERP.Application.Interfaces.ISystemFormatService, ERP.
 builder.Services.AddScoped<ERP.Application.Interfaces.IChequeService, ERP.Infrastructure.Services.ChequeService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IOutgoingChequeService, ERP.Infrastructure.Services.OutgoingChequeService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IPrintTemplateService, ERP.Infrastructure.Services.PrintTemplateService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.IPrintTemplateRenderService, ERP.Infrastructure.Services.Printing.PrintTemplateRenderService>();
 
 var app = builder.Build();
 

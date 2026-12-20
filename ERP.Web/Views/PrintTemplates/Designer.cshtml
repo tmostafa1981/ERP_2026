@@ -118,21 +118,37 @@
         <!-- ═══════════ RIGHT PANEL: CONTROLS ═══════════ -->
         <div class="card border-0 shadow-sm designer-controls">
             <div class="card-header bg-white p-2">
+                <div class="d-flex align-items-center justify-content-between gap-1 mb-2 pb-2 border-bottom">
+                    <div class="btn-group btn-group-sm flex-grow-1" role="group" aria-label="وضع التصميم">
+                        <button type="button" id="btnModeVisual" class="btn btn-primary fw-bold" onclick="setTemplateMode('visual')">
+                            <i class="fa-solid fa-sliders me-1"></i> المصمّم المرئي
+                        </button>
+                        <button type="button" id="btnModeCustomHtml" class="btn btn-outline-primary fw-bold" onclick="setTemplateMode('custom_html')">
+                            <i class="fa-solid fa-code me-1"></i> قالب حر (HTML/Liquid)
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-outline-dark btn-sm" onclick="convertCurrentToCustomHtml()" title="تحويل التصميم المرئي الحالي إلى كود HTML حر للتعديل المتقدم">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> تحويل لحر
+                    </button>
+                </div>
                 <ul class="nav nav-pills nav-fill small fw-bold" id="designerTabs" role="tablist">
                     <li class="nav-item">
-                        <button class="nav-link active py-1 px-2" data-bs-toggle="pill" data-bs-target="#tabGeneral" type="button">أساسي</button>
+                        <button class="nav-link active py-1 px-2" id="navTabGeneral" data-bs-toggle="pill" data-bs-target="#tabGeneral" type="button">أساسي</button>
                     </li>
                     <li class="nav-item">
-                        <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#tabPage" type="button">الورق</button>
+                        <button class="nav-link py-1 px-2" id="navTabPage" data-bs-toggle="pill" data-bs-target="#tabPage" type="button">الورق</button>
                     </li>
-                    <li class="nav-item">
-                        <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#tabHeader" type="button">الهيدر</button>
+                    <li class="nav-item visual-only-tab">
+                        <button class="nav-link py-1 px-2" id="navTabHeader" data-bs-toggle="pill" data-bs-target="#tabHeader" type="button">الهيدر</button>
                     </li>
-                    <li class="nav-item">
-                        <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#tabLayout" type="button">الأقسام</button>
+                    <li class="nav-item visual-only-tab">
+                        <button class="nav-link py-1 px-2" id="navTabLayout" data-bs-toggle="pill" data-bs-target="#tabLayout" type="button">الأقسام</button>
                     </li>
-                    <li class="nav-item">
-                        <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#tabFooter" type="button">التوقيعات</button>
+                    <li class="nav-item visual-only-tab">
+                        <button class="nav-link py-1 px-2" id="navTabFooter" data-bs-toggle="pill" data-bs-target="#tabFooter" type="button">التوقيعات</button>
+                    </li>
+                    <li class="nav-item custom-only-tab d-none">
+                        <button class="nav-link py-1 px-2" id="navTabCustomHtml" data-bs-toggle="pill" data-bs-target="#tabCustomHtml" type="button">كود HTML</button>
                     </li>
                 </ul>
             </div>
@@ -344,6 +360,55 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold mb-1">عدد العلامات العشرية (للأرقام والمبالغ)</label>
+                        <select id="cfgDecimalPlaces" class="form-select form-select-sm" onchange="syncAndRender()">
+                            <option value="">افتراضي النظام</option>
+                            <option value="0">0 (بدون كسور — أرقام صحيحة)</option>
+                            <option value="1">1 (علامة عشرية واحدة 0.0)</option>
+                            <option value="2">2 (علامتان عشريتان 0.00)</option>
+                            <option value="3">3 (ثلاث علامات 0.000)</option>
+                            <option value="4">4 (أربع علامات 0.0000)</option>
+                            <option value="5">5 (خمس علامات)</option>
+                            <option value="6">6 (ست علامات)</option>
+                        </select>
+                        <div class="form-text small">ينطبق على الأرقام والمبالغ والتجميعات بدون التأثير على الأكواد أو التواريخ.</div>
+                    </div>
+
+                    <div class="p-2 bg-light rounded border mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-bold text-primary"><i class="fa-solid fa-bolt me-1"></i>الطباعة المباشرة وتوجيه الطابعة</span>
+                            <a asp-action="WorkstationPrinters" target="_blank" class="small text-decoration-none">إعداد طابعات الجهاز</a>
+                        </div>
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="cfgDirectSilentPrint" onchange="syncAndRender()" />
+                            <label class="form-check-label small fw-semibold" for="cfgDirectSilentPrint">طباعة صامتة مباشرة (بدون نافذة المعاينة)</label>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-7">
+                                <label class="form-label small mb-0">دور الطابعة المستهدفة</label>
+                                <select id="cfgPrinterRole" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="auto">تلقائي (حسب مقاس الورق)</option>
+                                    <option value="A4">طابعة التقارير و A4</option>
+                                    <option value="A5">طابعة الفواتير والسندات A5</option>
+                                    <option value="Thermal80">طابعة الكاشير الحرارية 80mm</option>
+                                    <option value="Barcode">طابعة الباركود</option>
+                                </select>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label small mb-0">عدد النسخ</label>
+                                <input type="number" id="cfgDefaultCopies" class="form-control form-control-sm" min="1" max="10" value="1" oninput="syncAndRender()" />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" id="cfgPreferredPrinterName" class="form-control form-control-sm" placeholder="اسم طابعة محدد (اختياري — يتجاوز الدور)" oninput="syncAndRender()" />
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="cfgOpenCashDrawer" onchange="syncAndRender()" />
+                            <label class="form-check-label small" for="cfgOpenCashDrawer">فتح درج النقدية تلقائياً (لطابعات الكاشير)</label>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- TAB 3: HEADER & BRANDING -->
@@ -401,17 +466,76 @@
                     </div>
 
                     <div class="p-2 bg-light rounded border mb-2">
-                        <div class="small fw-bold text-primary mb-1">
-                            <i class="fa-solid fa-file-lines me-1"></i> بيانات المستند في الهيدر
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                            <div class="small fw-bold text-primary">
+                                <i class="fa-solid fa-file-lines me-1"></i> بيانات المستند في الهيدر (المندوب / السائق / الملاحظات / العمولة)
+                            </div>
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-outline-success py-0 px-2" onclick="setPresetHeaderDocFields('all')" title="إظهار كل الحقول">الكل</button>
+                                <button type="button" class="btn btn-outline-primary py-0 px-2" onclick="setPresetHeaderDocFields('basic')" title="إظهار الأساسي فقط">الأساسي</button>
+                                <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="setPresetHeaderDocFields('none')" title="إخفاء الكل">إلغاء</button>
+                            </div>
                         </div>
-                        <div class="row g-1">
-                            <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowHeaderDocNumber" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowHeaderDocNumber">رقم المستند</label></div></div>
-                            <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowHeaderDocDate" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowHeaderDocDate">تاريخ المستند</label></div></div>
-                            <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowHeaderTxType" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowHeaderTxType">نوع الحركة</label></div></div>
-                            <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowHeaderPaymentType" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowHeaderPaymentType">كاش / آجل</label></div></div>
-                            <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowHeaderCurrency" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowHeaderCurrency">العملة</label></div></div>
-                            <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowHeaderRefNumber" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowHeaderRefNumber">الرقم المرجعي</label></div></div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small mb-0 fw-semibold">مكان البيانات</label>
+                                <select id="cfgHeaderDocInfoPlacement" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="header-side">داخل الترويسة (جانبي)</option>
+                                    <option value="below-full">أسفل الترويسة - عرض كامل</option>
+                                    <option value="below-right">أسفل الترويسة - يمين</option>
+                                    <option value="below-center">أسفل الترويسة - منتصف</option>
+                                    <option value="below-left">أسفل الترويسة - يسار</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small mb-0 fw-semibold">توزيع الحقول</label>
+                                <select id="cfgHeaderDocInfoLayout" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="inline">جنب بعض (متدفق)</option>
+                                    <option value="1">سطر لكل حقل (عمود واحد)</option>
+                                    <option value="2">عمودين جنب بعض</option>
+                                    <option value="3">3 أعمدة جنب بعض</option>
+                                    <option value="4">4 أعمدة جنب بعض</option>
+                                    <option value="rows">حسب رقم السطر (تحكم حر لكل سطر)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small mb-0 fw-semibold">المحاذاة العامة</label>
+                                <select id="cfgHeaderDocInfoAlign" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="auto">تلقائي</option>
+                                    <option value="right">يمين</option>
+                                    <option value="center">منتصف</option>
+                                    <option value="left">يسار</option>
+                                </select>
+                            </div>
+                            <div class="col-6 d-flex align-items-end">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" id="cfgHeaderDocInfoShowBorder" onchange="syncAndRender()" />
+                                    <label class="form-check-label small" for="cfgHeaderDocInfoShowBorder">إطار وخلفية</label>
+                                </div>
+                            </div>
                         </div>
+                        <div class="small text-muted mb-1" style="font-size:0.73rem;">رتّب الحقول وحدد لكل حقل: <strong>السطر</strong> (لجمع أكثر من حقل على نفس السطر)، <strong>العرض</strong>، و<strong>المحاذاة</strong>:</div>
+                        <div id="headerDocFieldsChecklist" class="d-flex flex-column gap-1"></div>
+                        <div class="form-text mt-1" style="font-size:0.71rem;">تظهر بيانات المندوب والسائق والسيارة وملاحظات المحاسب والعمولة تلقائياً عند وجودها في المستند وتختفي إن كانت فارغة (والعمولة محمية بصلاحية عرض الأسعار).</div>
+                    </div>
+
+                    <div class="p-2 bg-light rounded border border-primary-subtle mb-2">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                            <div class="small fw-bold text-primary">
+                                <i class="fa-solid fa-layer-group me-1"></i> مربعات البيانات المخصصة (Custom Boxes)
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="addCustomBox()">
+                                <i class="fa-solid fa-plus me-1"></i>مربع فارغ
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.7rem;" onclick="addPresetCustomBox('shipping')">+ الشحن والسائق</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.7rem;" onclick="addPresetCustomBox('commission')">+ المندوب والعمولة</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.7rem;" onclick="addPresetCustomBox('doc')">+ بيانات المستند</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.7rem;" onclick="addPresetCustomBox('party')">+ بيانات العميل/المورد</button>
+                        </div>
+                        <div class="small text-muted mb-2" style="font-size:0.71rem;">أنشئ مربعات مستقلة واعرض فيها أي حقول معاً (مثال: مربعين <strong>نصف عرض</strong> في نفس <strong>الصف</strong> ليظهرا جنب بعض)، وحدد رقم السطر لكل حقل داخل المربع.</div>
+                        <div id="customBoxesList" class="d-flex flex-column gap-2"></div>
                     </div>
 
                     <hr class="my-2" />
@@ -439,15 +563,35 @@
                                     <option value="2">عمودين (جنب بعض)</option>
                                     <option value="1">عمود واحد (تحت بعض)</option>
                                     <option value="inline">سطر متدفق (جنب بعض)</option>
+                                    <option value="rows">حسب رقم السطر (تحكم حر لكل سطر)</option>
                                 </select>
                             </div>
                             <div class="col-6">
                                 <label class="form-label small mb-0 fw-semibold">مكان البطاقة</label>
                                 <select id="cfgPartyBoxPlacement" class="form-select form-select-sm" onchange="syncAndRender()">
                                     <option value="full">عرض كامل الصفحة</option>
+                                    <option value="side-by-side-boxes">جنب المربعات المخصصة (نفس الصف)</option>
                                     <option value="side-by-side-meta">جنب بيانات المستند</option>
                                     <option value="right">نصف عرض (يمين)</option>
                                     <option value="left">نصف عرض (يسار)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-2" id="partySideBySideBoxesOpts" style="display:none;">
+                            <div class="col-6">
+                                <label class="form-label small mb-0 fw-semibold">عرض البطاقة</label>
+                                <select id="cfgPartyBoxWidth" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="auto">تلقائي (يملأ الباقي)</option>
+                                    <option value="two-thirds">ثلثين عرض (66%)</option>
+                                    <option value="half">نصف عرض (50%)</option>
+                                    <option value="third">ثلث عرض (33%)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small mb-0 fw-semibold">الجهة في الصف</label>
+                                <select id="cfgPartyBoxSide" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="right">يمين (الأول)</option>
+                                    <option value="left">يسار (الثاني)</option>
                                 </select>
                             </div>
                         </div>
@@ -470,17 +614,70 @@
                     <div id="sectionOrderList" class="mb-3"></div>
 
                     <hr class="my-2" />
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <label class="form-label small fw-bold mb-0">أعمدة التقرير (اختر ما يظهر في الطباعة)</label>
+                    <div class="p-2 bg-light rounded border mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="cfgShowSummary" onchange="syncAndRender()" />
+                                <label class="form-check-label small fw-bold text-primary" for="cfgShowSummary">
+                                    <i class="fa-solid fa-calculator me-1"></i> ملخص الإجماليات والضريبة (أسفل المستند)
+                                </label>
+                            </div>
+                        </div>
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="cfgShowTableFooterTotals" onchange="syncAndRender()" />
+                            <label class="form-check-label small" for="cfgShowTableFooterTotals">إظهار صف إجماليات الجدول (tfoot)</label>
+                        </div>
+                        <div id="summaryControlsBody">
+                            <div class="row g-2 mb-2">
+                                <div class="col-4">
+                                    <label class="form-label small mb-0 fw-semibold">المكان</label>
+                                    <select id="cfgSummaryPlacement" class="form-select form-select-sm" onchange="syncAndRender()">
+                                        <option value="left">يسار</option>
+                                        <option value="right">يمين</option>
+                                        <option value="center">وسط</option>
+                                        <option value="full">عرض كامل</option>
+                                    </select>
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small mb-0 fw-semibold">الشكل</label>
+                                    <select id="cfgSummaryLayout" class="form-select form-select-sm" onchange="syncAndRender()">
+                                        <option value="box">صندوق عمودي</option>
+                                        <option value="inline">شريط أفقي</option>
+                                        <option value="compact">مضغوط</option>
+                                    </select>
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small mb-0 fw-semibold">العرض (<span id="lblSummaryWidth">45</span>%)</label>
+                                    <input type="range" id="cfgSummaryWidthPercent" class="form-range" min="30" max="100" step="5" oninput="syncAndRender()" />
+                                </div>
+                            </div>
+                            <div class="row g-1">
+                                <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowSummarySubtotal" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowSummarySubtotal">الإجمالي قبل الضريبة</label></div></div>
+                                <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowSummaryDiscount" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowSummaryDiscount">إجمالي الخصومات</label></div></div>
+                                <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowSummaryAdditions" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowSummaryAdditions">المصاريف والإضافات</label></div></div>
+                                <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowSummaryTax" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowSummaryTax">ضريبة القيمة المضافة</label></div></div>
+                                <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowSummaryNetTotal" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowSummaryNetTotal">الصافي النهائي</label></div></div>
+                                <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="cfgShowSummaryCurrency" onchange="syncAndRender()" /><label class="form-check-label small" for="cfgShowSummaryCurrency">إظهار العملة</label></div></div>
+                            </div>
+                            <div class="form-text mt-1" style="font-size:0.72rem;">لتغيير ترتيب الصندوق عمودياً (قبل أو بعد الملاحظات والتوقيعات)، اسحب بند "ملخص الإجماليات" من القائمة أعلاه.</div>
+                        </div>
+                    </div>
+
+                    <hr class="my-2" />
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                        <label class="form-label small fw-bold mb-0">أعمدة التقرير</label>
                         <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-primary py-0 px-2" onclick="addCalculatedColumn()" title="إنشاء عمود جديد بمعادلة حسابية أو دالة">
+                                <i class="fa-solid fa-square-root-variable me-1"></i>+ عمود محسوب
+                            </button>
                             <button type="button" class="btn btn-outline-success py-0 px-2" onclick="setAllDesignerCols(true)" title="إظهار كل الأعمدة">الكل</button>
                             <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="setAllDesignerCols(false)" title="إخفاء كل الأعمدة">إلغاء</button>
-                            <button type="button" class="btn btn-outline-primary py-0 px-2" onclick="loadCatalogColumnsForCurrentReport(true)" title="استعادة الأعمدة الأصلية لهذا التقرير">
+                            <button type="button" class="btn btn-outline-dark py-0 px-2" onclick="loadCatalogColumnsForCurrentReport(true)" title="استعادة الأعمدة الأصلية لهذا التقرير">
                                 <i class="fa-solid fa-rotate-left"></i>
                             </button>
                         </div>
                     </div>
-                    <div class="small text-muted mb-2">فعّل أو أخفِ أي عمود بضغطة واحدة، ويمكنك تعديل اسمه الظاهر أو ترتيبه بالأسهم.</div>
+                    <div class="small text-muted mb-2">فعّل/أخفِ الأعمدة، أضف تجميع (مجموع/متوسط) في التذييل، أو أنشئ عموداً محسوباً بمعادلة.</div>
                     <div id="columnsConfigList"></div>
                 </div>
 
@@ -511,6 +708,53 @@
                     </div>
 
                     <hr class="my-2" />
+                    <div class="p-2 bg-light rounded border mb-2">
+                        <div class="form-check form-switch mb-1">
+                            <input class="form-check-input" type="checkbox" id="cfgShowTafqeet" onchange="syncAndRender()" />
+                            <label class="form-check-label small fw-bold text-primary" for="cfgShowTafqeet">
+                                <i class="fa-solid fa-spell-check me-1"></i> تفقيط الإجمالي بالحروف تلقائياً (Tafqeet)
+                            </label>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small mb-0">لغة التفقيط</label>
+                                <select id="cfgTafqeetLanguage" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="ar">العربية</option>
+                                    <option value="en">الإنجليزية (English)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small mb-0">عمود المبلغ</label>
+                                <input type="text" id="cfgTafqeetColumnKey" class="form-control form-control-sm" placeholder="auto (تلقائي)" oninput="syncAndRender()" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-2 bg-light rounded border mb-2">
+                        <div class="form-check form-switch mb-1">
+                            <input class="form-check-input" type="checkbox" id="cfgShowQrCode" onchange="syncAndRender()" />
+                            <label class="form-check-label small fw-bold text-primary" for="cfgShowQrCode">
+                                <i class="fa-solid fa-qrcode me-1"></i> رمز الاستجابة السريعة (QR Code)
+                            </label>
+                        </div>
+                        <div class="row g-2 mb-1">
+                            <div class="col-6">
+                                <label class="form-label small mb-0">موقع الرمز</label>
+                                <select id="cfgQrPosition" class="form-select form-select-sm" onchange="syncAndRender()">
+                                    <option value="header">الترويسة (Header)</option>
+                                    <option value="summary">ملخص الإجمالي (Summary)</option>
+                                    <option value="footer">التذييل (Footer)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small mb-0">الحجم (<span id="lblQrSize">84</span>px)</label>
+                                <input type="range" id="cfgQrSize" class="form-range" min="48" max="150" oninput="syncAndRender()" />
+                            </div>
+                        </div>
+                        <input type="text" id="cfgQrExpression" dir="ltr" class="form-control form-control-sm font-monospace" placeholder="{{doc.docNumber}} | {{doc.docDate}} | {{company.name}}" oninput="syncAndRender()" />
+                    </div>
+
+                    <hr class="my-2" />
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" id="cfgShowSignatures" onchange="syncAndRender()" />
@@ -521,6 +765,47 @@
                         </button>
                     </div>
                     <div id="signaturesList"></div>
+                </div>
+
+                <!-- TAB 6: CUSTOM HTML / LIQUID EDITOR -->
+                <div class="tab-pane fade" id="tabCustomHtml">
+                    <div id="customRenderWarnings" class="alert alert-warning py-1 px-2 small d-none mb-2"></div>
+
+                    <div class="p-2 bg-light rounded border mb-2">
+                        <label class="form-label small fw-bold mb-1">قوالب بداية جاهزة (مجانية)</label>
+                        <div class="input-group input-group-sm mb-2">
+                            <select id="selStarterTemplate" class="form-select form-select-sm"></select>
+                            <button type="button" class="btn btn-primary" onclick="applyStarterTemplate()">تطبيق</button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <label class="btn btn-outline-secondary btn-sm flex-grow-1 mb-0" style="cursor:pointer;">
+                                <i class="fa-solid fa-file-import me-1"></i> استيراد ملف HTML خارجي
+                                <input type="file" id="inpImportHtml" accept=".html,.htm" class="d-none" onchange="importExternalHtmlFile(this)" />
+                            </label>
+                            <button type="button" class="btn btn-outline-dark btn-sm flex-grow-1" onclick="exportExternalHtmlFile()">
+                                <i class="fa-solid fa-file-export me-1"></i> تصدير HTML
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-bold mb-0">قاموس الحقول والدوال (اضغط للإدراج)</label>
+                            <button type="button" class="btn btn-link btn-sm p-0 small" onclick="toggleFieldDictPanel()">إظهار / إخفاء</button>
+                        </div>
+                        <div id="fieldDictionaryHost" class="border rounded p-2 bg-white overflow-auto" style="max-height:170px;">
+                            <div class="small text-muted">جاري تحميل قاموس الحقول...</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold mb-1">كود HTML / Liquid</label>
+                        <textarea id="cfgCustomHtml" rows="10" dir="ltr" class="form-control form-control-sm font-monospace" style="font-size:0.76rem;" placeholder="<div dir='rtl'>{{doc.title}}</div>" oninput="onCustomCodeInput()"></textarea>
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label small fw-bold mb-1">تنسيقات CSS المخصصة (معزولة داخل التقرير)</label>
+                        <textarea id="cfgCustomCss" rows="5" dir="ltr" class="form-control form-control-sm font-monospace" style="font-size:0.76rem;" placeholder=".inv-title { color: #0d6efd; }" oninput="onCustomCodeInput()"></textarea>
+                    </div>
                 </div>
             </div>
         </div>
@@ -627,6 +912,12 @@
             document.getElementById('cfgBorderStyle').value = c.tableBorderStyle || 'full';
             document.getElementById('cfgStripedRows').checked = c.stripedRows !== false;
             document.getElementById('cfgRepeatHeader').checked = c.repeatTableHeader !== false;
+            document.getElementById('cfgDecimalPlaces').value = (c.decimalPlaces === null || c.decimalPlaces === undefined) ? '' : String(c.decimalPlaces);
+            document.getElementById('cfgDirectSilentPrint').checked = !!c.directSilentPrint;
+            document.getElementById('cfgPrinterRole').value = c.printerRole || 'auto';
+            document.getElementById('cfgDefaultCopies').value = c.defaultCopies || 1;
+            document.getElementById('cfgPreferredPrinterName').value = c.preferredPrinterName || '';
+            document.getElementById('cfgOpenCashDrawer').checked = !!c.openCashDrawer;
 
             document.getElementById('cfgShowHeader').checked = c.showHeader !== false;
             document.getElementById('cfgShowLogo').checked = c.showLogo !== false;
@@ -641,16 +932,20 @@
             document.getElementById('cfgShowPhone').checked = c.showPhone !== false;
             document.getElementById('cfgShowTaxNumber').checked = c.showTaxNumber !== false;
             document.getElementById('cfgShowFilters').checked = c.showFiltersSummary !== false;
-            document.getElementById('cfgShowHeaderDocNumber').checked = c.showHeaderDocumentNumber !== false;
-            document.getElementById('cfgShowHeaderDocDate').checked = c.showHeaderDocumentDate !== false;
-            document.getElementById('cfgShowHeaderTxType').checked = c.showHeaderTransactionType !== false;
-            document.getElementById('cfgShowHeaderPaymentType').checked = c.showHeaderPaymentType !== false;
-            document.getElementById('cfgShowHeaderCurrency').checked = !!c.showHeaderCurrency;
-            document.getElementById('cfgShowHeaderRefNumber').checked = !!c.showHeaderReferenceNumber;
+            document.getElementById('cfgHeaderDocInfoPlacement').value = c.headerDocInfoPlacement || 'header-side';
+            document.getElementById('cfgHeaderDocInfoLayout').value = c.headerDocInfoLayout || 'inline';
+            document.getElementById('cfgHeaderDocInfoAlign').value = c.headerDocInfoAlign || 'auto';
+            document.getElementById('cfgHeaderDocInfoShowBorder').checked = !!c.headerDocInfoShowBorder;
+            initHeaderDocFieldsState();
+            renderHeaderDocFieldsList();
+            initCustomBoxesState();
+            renderCustomBoxesList();
             document.getElementById('cfgShowPartySection').checked = c.showPartySection !== false;
             document.getElementById('cfgPartySectionTitle').value = c.partySectionTitle || '';
             document.getElementById('cfgPartyLayoutColumns').value = c.partyLayoutColumns || '3';
             document.getElementById('cfgPartyBoxPlacement').value = c.partyBoxPlacement || 'full';
+            document.getElementById('cfgPartyBoxWidth').value = c.partyBoxWidth || 'auto';
+            document.getElementById('cfgPartyBoxSide').value = c.partyBoxSide || 'right';
             initPartyFieldsState();
             renderPartyFieldsList();
             document.getElementById('cfgShowWatermark').checked = !!c.showWatermark;
@@ -669,12 +964,39 @@
             document.getElementById('cfgShowPageNumbers').checked = c.showPageNumbers !== false;
             document.getElementById('cfgShowSignatures').checked = c.showSignatures !== false;
 
+            document.getElementById('cfgShowTafqeet').checked = !!c.showTafqeet;
+            document.getElementById('cfgTafqeetLanguage').value = c.tafqeetLanguage || 'ar';
+            document.getElementById('cfgTafqeetColumnKey').value = c.tafqeetColumnKey || 'auto';
+
+            document.getElementById('cfgShowSummary').checked = c.showSummary !== false;
+            document.getElementById('cfgShowTableFooterTotals').checked = c.showTableFooterTotals !== false;
+            document.getElementById('cfgSummaryPlacement').value = c.summaryPlacement || 'left';
+            document.getElementById('cfgSummaryLayout').value = c.summaryLayout || 'box';
+            document.getElementById('cfgSummaryWidthPercent').value = c.summaryWidthPercent || 45;
+            document.getElementById('lblSummaryWidth').textContent = c.summaryWidthPercent || 45;
+            document.getElementById('cfgShowSummarySubtotal').checked = c.showSummarySubtotal !== false;
+            document.getElementById('cfgShowSummaryDiscount').checked = c.showSummaryDiscount !== false;
+            document.getElementById('cfgShowSummaryAdditions').checked = c.showSummaryAdditions !== false;
+            document.getElementById('cfgShowSummaryTax').checked = c.showSummaryTax !== false;
+            document.getElementById('cfgShowSummaryNetTotal').checked = c.showSummaryNetTotal !== false;
+            document.getElementById('cfgShowSummaryCurrency').checked = c.showSummaryCurrency !== false;
+            document.getElementById('cfgShowQrCode').checked = !!c.showQrCode;
+            document.getElementById('cfgQrPosition').value = c.qrCodePosition || 'header';
+            document.getElementById('cfgQrSize').value = c.qrCodeSizePx || 84;
+            document.getElementById('lblQrSize').textContent = c.qrCodeSizePx || 84;
+            document.getElementById('cfgQrExpression').value = c.qrCodeExpression || '{{doc.docNumber}} | {{doc.docDate}} | {{company.name}}';
+            document.getElementById('cfgCustomHtml').value = c.customHtml || '';
+            document.getElementById('cfgCustomCss').value = c.customCss || '';
+
             highlightThemeCard(c.theme || 'classic');
             // Auto-load real columns from sessionStorage (if opened from report) or from REPORT_CATALOG
             loadCatalogColumnsForCurrentReport(false);
             renderSectionOrderList();
             renderColumnsList();
             renderSignaturesList();
+            applyTemplateModeUi(c.templateMode || 'visual', false);
+            loadStarterTemplates();
+            loadFieldDictionary();
             syncAndRender();
         }
 
@@ -726,6 +1048,7 @@
             state.transactionTypeId = (state.reportKey === 'Documents.Details' && txVal) ? parseInt(txVal, 10) : null;
             const pfVal = document.getElementById('selPrintProfileId').value;
             state.printProfileId = pfVal ? parseInt(pfVal, 10) : null;
+            loadFieldDictionary();
 
             try {
                 const params = new URLSearchParams({ reportKey: state.reportKey });
@@ -821,6 +1144,13 @@
             c.tableBorderStyle = document.getElementById('cfgBorderStyle').value;
             c.stripedRows = document.getElementById('cfgStripedRows').checked;
             c.repeatTableHeader = document.getElementById('cfgRepeatHeader').checked;
+            const decRaw = document.getElementById('cfgDecimalPlaces').value;
+            c.decimalPlaces = decRaw === '' ? null : parseInt(decRaw, 10);
+            c.directSilentPrint = document.getElementById('cfgDirectSilentPrint').checked;
+            c.printerRole = document.getElementById('cfgPrinterRole').value || 'auto';
+            c.defaultCopies = Math.min(10, Math.max(1, parseInt(document.getElementById('cfgDefaultCopies').value || '1', 10) || 1));
+            c.preferredPrinterName = document.getElementById('cfgPreferredPrinterName').value || '';
+            c.openCashDrawer = document.getElementById('cfgOpenCashDrawer').checked;
 
             c.showHeader = document.getElementById('cfgShowHeader').checked;
             c.showLogo = document.getElementById('cfgShowLogo').checked;
@@ -836,16 +1166,19 @@
             c.showPhone = document.getElementById('cfgShowPhone').checked;
             c.showTaxNumber = document.getElementById('cfgShowTaxNumber').checked;
             c.showFiltersSummary = document.getElementById('cfgShowFilters').checked;
-            c.showHeaderDocumentNumber = document.getElementById('cfgShowHeaderDocNumber').checked;
-            c.showHeaderDocumentDate = document.getElementById('cfgShowHeaderDocDate').checked;
-            c.showHeaderTransactionType = document.getElementById('cfgShowHeaderTxType').checked;
-            c.showHeaderPaymentType = document.getElementById('cfgShowHeaderPaymentType').checked;
-            c.showHeaderCurrency = document.getElementById('cfgShowHeaderCurrency').checked;
-            c.showHeaderReferenceNumber = document.getElementById('cfgShowHeaderRefNumber').checked;
+            c.headerDocInfoPlacement = document.getElementById('cfgHeaderDocInfoPlacement').value || 'header-side';
+            c.headerDocInfoLayout = document.getElementById('cfgHeaderDocInfoLayout').value || 'inline';
+            c.headerDocInfoAlign = document.getElementById('cfgHeaderDocInfoAlign').value || 'auto';
+            c.headerDocInfoShowBorder = document.getElementById('cfgHeaderDocInfoShowBorder').checked;
+            syncHeaderDocBooleansFromFields();
             c.showPartySection = document.getElementById('cfgShowPartySection').checked;
             c.partySectionTitle = document.getElementById('cfgPartySectionTitle').value;
             c.partyLayoutColumns = document.getElementById('cfgPartyLayoutColumns').value || '3';
             c.partyBoxPlacement = document.getElementById('cfgPartyBoxPlacement').value || 'full';
+            c.partyBoxWidth = document.getElementById('cfgPartyBoxWidth').value || 'auto';
+            c.partyBoxSide = document.getElementById('cfgPartyBoxSide').value || 'right';
+            const partySideOpts = document.getElementById('partySideBySideBoxesOpts');
+            if (partySideOpts) partySideOpts.style.display = (c.partyBoxPlacement === 'side-by-side-boxes') ? 'flex' : 'none';
             syncPartyBooleansFromFields();
             document.getElementById('partyFieldsChecklist').style.opacity = c.showPartySection ? '1' : '0.45';
             c.showWatermark = document.getElementById('cfgShowWatermark').checked;
@@ -863,6 +1196,33 @@
             c.showPrintedBy = document.getElementById('cfgShowPrintedBy').checked;
             c.showPageNumbers = document.getElementById('cfgShowPageNumbers').checked;
             c.showSignatures = document.getElementById('cfgShowSignatures').checked;
+
+            c.showTafqeet = document.getElementById('cfgShowTafqeet').checked;
+            c.tafqeetLanguage = document.getElementById('cfgTafqeetLanguage').value || 'ar';
+            c.tafqeetColumnKey = document.getElementById('cfgTafqeetColumnKey').value || 'auto';
+
+            c.showSummary = document.getElementById('cfgShowSummary').checked;
+            c.showTableFooterTotals = document.getElementById('cfgShowTableFooterTotals').checked;
+            c.summaryPlacement = document.getElementById('cfgSummaryPlacement').value || 'left';
+            c.summaryLayout = document.getElementById('cfgSummaryLayout').value || 'box';
+            c.summaryWidthPercent = parseInt(document.getElementById('cfgSummaryWidthPercent').value || '45', 10);
+            document.getElementById('lblSummaryWidth').textContent = c.summaryWidthPercent;
+            document.getElementById('cfgSummaryWidthPercent').disabled = (c.summaryPlacement === 'full');
+            c.showSummarySubtotal = document.getElementById('cfgShowSummarySubtotal').checked;
+            c.showSummaryDiscount = document.getElementById('cfgShowSummaryDiscount').checked;
+            c.showSummaryAdditions = document.getElementById('cfgShowSummaryAdditions').checked;
+            c.showSummaryTax = document.getElementById('cfgShowSummaryTax').checked;
+            c.showSummaryNetTotal = document.getElementById('cfgShowSummaryNetTotal').checked;
+            c.showSummaryCurrency = document.getElementById('cfgShowSummaryCurrency').checked;
+            const sumBody = document.getElementById('summaryControlsBody');
+            if (sumBody) sumBody.style.opacity = c.showSummary ? '1' : '0.45';
+            c.showQrCode = document.getElementById('cfgShowQrCode').checked;
+            c.qrCodePosition = document.getElementById('cfgQrPosition').value || 'header';
+            c.qrCodeSizePx = parseInt(document.getElementById('cfgQrSize').value || '84', 10);
+            document.getElementById('lblQrSize').textContent = c.qrCodeSizePx;
+            c.qrCodeExpression = document.getElementById('cfgQrExpression').value || '';
+            c.customHtml = document.getElementById('cfgCustomHtml').value || '';
+            c.customCss = document.getElementById('cfgCustomCss').value || '';
 
             document.getElementById('lblPreviewPaper').textContent =
                 `${c.paperSize} - ${c.orientation === 'landscape' ? 'عرضي' : 'طولي'}`;
@@ -919,7 +1279,7 @@
             renderLivePreview();
         }
 
-        // ── Columns Editor ──
+        // ── Columns Editor (with Calculated Columns, Formats & Aggregates) ──
         function renderColumnsList() {
             const container = document.getElementById('columnsConfigList');
             const cols = state.config.columns || [];
@@ -928,10 +1288,62 @@
                 container.innerHTML = '<div class="text-muted small fst-italic">لم يتم تخصيص أعمدة (سيتم طباعة جميع أعمدة التقرير تلقائياً).</div>';
                 return;
             }
+            const normalCols = cols.filter(c => !c.isCalculated);
+
             cols.forEach((col, i) => {
                 const row = document.createElement('div');
-                row.className = `border rounded p-2 mb-1 ${col.visible !== false ? 'bg-white border-primary-subtle' : 'bg-light opacity-75'}`;
-                const origKey = col.key && col.key !== col.label ? `<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:0.7rem;">الأصل: ${escapeHtml(col.key)}</span>` : '';
+                const isCalc = !!col.isCalculated;
+                row.className = `border rounded p-2 mb-1 ${isCalc ? 'border-info bg-info-subtle bg-opacity-10' : (col.visible !== false ? 'bg-white border-primary-subtle' : 'bg-light opacity-75')}`;
+                const origKey = !isCalc && col.key && col.key !== col.label
+                    ? `<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:0.68rem;">الأصل: ${escapeHtml(col.key)}</span>`
+                    : (isCalc ? `<span class="badge bg-info text-dark ms-1" style="font-size:0.68rem;">محسوب</span>` : '');
+
+                const formatSelect = isCalc ? `
+                    <select class="form-select form-select-sm" style="width:auto;" onchange="updateCol(${i}, 'format', this.value)" title="تنسيق الناتج">
+                        <option value="number" ${col.format === 'number' ? 'selected' : ''}>رقم</option>
+                        <option value="currency" ${col.format === 'currency' ? 'selected' : ''}>عملة</option>
+                        <option value="percent" ${col.format === 'percent' ? 'selected' : ''}>نسبة %</option>
+                        <option value="integer" ${col.format === 'integer' ? 'selected' : ''}>صحيح</option>
+                        <option value="text" ${(!col.format || col.format === 'text') ? 'selected' : ''}>نص</option>
+                    </select>` : '';
+
+                const aggSelect = `
+                    <select class="form-select form-select-sm" style="width:auto;font-size:0.74rem;" onchange="updateCol(${i}, 'aggregate', this.value)" title="إجمالي التذييل">
+                        <option value="none" ${(!col.aggregate || col.aggregate === 'none') ? 'selected' : ''}>بدون تجميع</option>
+                        <option value="sum" ${col.aggregate === 'sum' ? 'selected' : ''}>مجموع (SUM)</option>
+                        <option value="avg" ${col.aggregate === 'avg' ? 'selected' : ''}>متوسط (AVG)</option>
+                        <option value="min" ${col.aggregate === 'min' ? 'selected' : ''}>أقل (MIN)</option>
+                        <option value="max" ${col.aggregate === 'max' ? 'selected' : ''}>أعلى (MAX)</option>
+                        <option value="count" ${col.aggregate === 'count' ? 'selected' : ''}>العدد (COUNT)</option>
+                    </select>`;
+
+                const decSelect = `
+                    <select class="form-select form-select-sm" style="width:auto;font-size:0.74rem;" onchange="updateCol(${i}, 'decimalPlaces', this.value === '' ? null : parseInt(this.value, 10))" title="عدد العلامات العشرية لهذا العمود">
+                        <option value="" ${(col.decimalPlaces === null || col.decimalPlaces === undefined) ? 'selected' : ''}>عشري: تلقائي</option>
+                        <option value="0" ${col.decimalPlaces === 0 ? 'selected' : ''}>0 عشري</option>
+                        <option value="1" ${col.decimalPlaces === 1 ? 'selected' : ''}>1 عشري</option>
+                        <option value="2" ${col.decimalPlaces === 2 ? 'selected' : ''}>2 عشري</option>
+                        <option value="3" ${col.decimalPlaces === 3 ? 'selected' : ''}>3 عشري</option>
+                        <option value="4" ${col.decimalPlaces === 4 ? 'selected' : ''}>4 عشري</option>
+                        <option value="5" ${col.decimalPlaces === 5 ? 'selected' : ''}>5 عشري</option>
+                        <option value="6" ${col.decimalPlaces === 6 ? 'selected' : ''}>6 عشري</option>
+                    </select>`;
+
+                let calcArea = '';
+                if (isCalc) {
+                    const colChips = normalCols.map(nc =>
+                        `<button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.68rem;" onclick="insertFormulaToken(${i}, '[${escapeHtml(nc.label || nc.key)}]')">[${escapeHtml(nc.label || nc.key)}]</button>`
+                    ).join('');
+                    const fnChips = ['ROUND(, 2)', 'IF(, , )', 'PERCENT(, )', 'TAFQEET()', 'SUM([])'].map(fn =>
+                        `<button type="button" class="btn btn-outline-primary py-0 px-1" style="font-size:0.68rem;" onclick="insertFormulaToken(${i}, '${fn}')">${fn.split('(')[0]}</button>`
+                    ).join('');
+                    calcArea = `
+                        <div class="mt-2 pt-1 border-top">
+                            <input type="text" id="colFormula_${i}" dir="ltr" class="form-control form-control-sm font-monospace mb-1" style="font-size:0.76rem;" value="${escapeHtml(col.formula || '')}" placeholder="مثال: [الكمية] * [سعر الوحدة]" oninput="updateCol(${i}, 'formula', this.value)" />
+                            <div class="d-flex flex-wrap gap-1 mb-1">${colChips} ${fnChips}</div>
+                        </div>`;
+                }
+
                 row.innerHTML = `
                     <div class="d-flex gap-2 align-items-center">
                         <div class="form-check form-switch m-0">
@@ -939,15 +1351,25 @@
                         </div>
                         <div class="flex-grow-1">
                             <input type="text" class="form-control form-control-sm" value="${escapeHtml(col.label || '')}" placeholder="عنوان العمود في الطباعة" oninput="updateCol(${i}, 'label', this.value)" />
-                            ${origKey}
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">${origKey}${formatSelect}${aggSelect}${decSelect}</div>
                         </div>
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-light border py-0 px-1" onclick="moveCol(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="لأعلى"><i class="fa-solid fa-chevron-up"></i></button>
                             <button type="button" class="btn btn-light border py-0 px-1" onclick="moveCol(${i}, 1)" ${i === cols.length - 1 ? 'disabled' : ''} title="لأسفل"><i class="fa-solid fa-chevron-down"></i></button>
+                            ${isCalc ? `<button type="button" class="btn btn-outline-danger py-0 px-1" onclick="removeCol(${i})" title="حذف"><i class="fa-solid fa-trash"></i></button>` : ''}
                         </div>
-                    </div>`;
+                    </div>${calcArea}`;
                 container.appendChild(row);
             });
+        }
+
+        function insertFormulaToken(colIdx, token) {
+            const input = document.getElementById(`colFormula_${colIdx}`);
+            const cur = state.config.columns[colIdx].formula || '';
+            const next = cur ? `${cur} ${token}` : token;
+            state.config.columns[colIdx].formula = next;
+            if (input) input.value = next;
+            renderLivePreview();
         }
 
         const DEFAULT_PARTY_FIELDS = [
@@ -963,7 +1385,478 @@
             { key: 'notes', defaultLabel: 'ملاحظات الطرف', prop: 'showPartyNotes', defaultVisible: false, defaultSpan: 'full' }
         ];
 
-        const SPAN_LABELS = { '1': 'عادي', '2': 'عمودين', 'full': 'سطر كامل' };
+        const SPAN_LABELS = { '1': 'عادي', '2': 'عمودين', 'full': 'سطر لوحده' };
+        const ALIGN_LABELS = { 'auto': 'تلقائي', 'right': 'يمين', 'center': 'منتصف', 'left': 'يسار' };
+
+        const DEFAULT_HEADER_DOC_FIELDS = [
+            { key: 'docNumber', defaultLabel: 'رقم المستند', prop: 'showHeaderDocumentNumber', defaultVisible: true, defaultSpan: '1', isBasic: true },
+            { key: 'docDate', defaultLabel: 'التاريخ', prop: 'showHeaderDocumentDate', defaultVisible: true, defaultSpan: '1', isBasic: true },
+            { key: 'transactionType', defaultLabel: 'نوع الحركة', prop: 'showHeaderTransactionType', defaultVisible: true, defaultSpan: '1', isBasic: true },
+            { key: 'paymentType', defaultLabel: 'طريقة الدفع', prop: 'showHeaderPaymentType', defaultVisible: true, defaultSpan: '1', isBasic: true },
+            { key: 'currency', defaultLabel: 'العملة', prop: 'showHeaderCurrency', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'referenceNumber', defaultLabel: 'المرجع', prop: 'showHeaderReferenceNumber', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'salesman', defaultLabel: 'المندوب', prop: 'showHeaderSalesman', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'driverName', defaultLabel: 'السائق', prop: 'showHeaderDriverName', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'driverPhone', defaultLabel: 'هاتف السائق', prop: 'showHeaderDriverPhone', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'vehicleName', defaultLabel: 'السيارة', prop: 'showHeaderVehicleName', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'vehiclePlateNumber', defaultLabel: 'رقم اللوحة', prop: 'showHeaderVehiclePlate', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'accountantNotes', defaultLabel: 'ملاحظات المحاسب', prop: 'showHeaderAccountantNotes', defaultVisible: false, defaultSpan: 'full', isBasic: false },
+            { key: 'commissionAccount', defaultLabel: 'حساب العمولة', prop: 'showHeaderCommissionAccount', defaultVisible: false, defaultSpan: '1', isBasic: false },
+            { key: 'commissionAmount', defaultLabel: 'قيمة العمولة', prop: 'showHeaderCommissionAmount', defaultVisible: false, defaultSpan: '1', isBasic: false }
+        ];
+
+        function initHeaderDocFieldsState() {
+            const c = state.config;
+            if (!Array.isArray(c.headerDocFields) || c.headerDocFields.length === 0) {
+                c.headerDocFields = DEFAULT_HEADER_DOC_FIELDS.map(d => ({
+                    key: d.key,
+                    label: '',
+                    visible: c[d.prop] !== undefined ? !!c[d.prop] : d.defaultVisible,
+                    span: d.defaultSpan,
+                    align: 'auto',
+                    row: null
+                }));
+            } else {
+                const existingKeys = new Set(c.headerDocFields.map(f => f.key));
+                c.headerDocFields.forEach(f => {
+                    if (f.row === undefined) f.row = null;
+                });
+                DEFAULT_HEADER_DOC_FIELDS.forEach(d => {
+                    if (!existingKeys.has(d.key)) {
+                        c.headerDocFields.push({
+                            key: d.key,
+                            label: '',
+                            visible: c[d.prop] !== undefined ? !!c[d.prop] : d.defaultVisible,
+                            span: d.defaultSpan,
+                            align: 'auto',
+                            row: null
+                        });
+                    }
+                });
+            }
+        }
+
+        function syncHeaderDocBooleansFromFields() {
+            const c = state.config;
+            if (!Array.isArray(c.headerDocFields)) return;
+            const byKey = Object.fromEntries(c.headerDocFields.map(f => [f.key, f]));
+            DEFAULT_HEADER_DOC_FIELDS.forEach(d => {
+                if (byKey[d.key]) c[d.prop] = byKey[d.key].visible !== false;
+            });
+        }
+
+        function buildRowSelectOptions(selectedRow, allowAuto) {
+            let html = allowAuto ? `<option value="" ${!selectedRow ? 'selected' : ''}>تلقائي</option>` : '';
+            for (let r = 1; r <= 8; r++) {
+                html += `<option value="${r}" ${selectedRow === r ? 'selected' : ''}>سطر ${r}</option>`;
+            }
+            return html;
+        }
+
+        function renderHeaderDocFieldsList() {
+            const host = document.getElementById('headerDocFieldsChecklist');
+            if (!host) return;
+            const fields = state.config.headerDocFields || [];
+            const defMap = Object.fromEntries(DEFAULT_HEADER_DOC_FIELDS.map(d => [d.key, d]));
+            host.innerHTML = '';
+
+            fields.forEach((f, idx) => {
+                const d = defMap[f.key] || { defaultLabel: f.key };
+                const span = f.span || '1';
+                const align = f.align || 'auto';
+                const rowNum = f.row ? parseInt(f.row, 10) : null;
+                const row = document.createElement('div');
+                row.className = `d-flex align-items-center gap-1 p-1 rounded border ${f.visible !== false ? 'bg-white border-primary-subtle' : 'bg-light opacity-75'}`;
+                row.innerHTML = `
+                    <input type="checkbox" class="form-check-input m-0" ${f.visible !== false ? 'checked' : ''} onchange="toggleHeaderDocField(${idx}, this.checked)" title="إظهار / إخفاء" />
+                    <span class="small fw-semibold flex-grow-1 text-truncate" title="${escapeHtml(d.defaultLabel)}">${escapeHtml(d.defaultLabel)}</span>
+                    <select class="form-select form-select-sm py-0 px-1" style="width:auto;font-size:0.65rem;" onchange="setHeaderDocFieldRow(${idx}, this.value)" title="رقم السطر (نفس الرقم = نفس السطر)">
+                        ${buildRowSelectOptions(rowNum, true)}
+                    </select>
+                    <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.65rem;" onclick="cycleHeaderDocFieldSpan(${idx})" title="العرض (عادي / عمودين / سطر لوحده)">${SPAN_LABELS[span] || 'عادي'}</button>
+                    <button type="button" class="btn btn-outline-info py-0 px-1 text-dark" style="font-size:0.65rem;" onclick="cycleHeaderDocFieldAlign(${idx})" title="المحاذاة (تلقائي / يمين / منتصف / يسار)">${ALIGN_LABELS[align] || 'تلقائي'}</button>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.68rem;" onclick="moveHeaderDocField(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="لأعلى"><i class="fa-solid fa-chevron-up"></i></button>
+                        <button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.68rem;" onclick="moveHeaderDocField(${idx}, 1)" ${idx === fields.length - 1 ? 'disabled' : ''} title="لأسفل"><i class="fa-solid fa-chevron-down"></i></button>
+                    </div>`;
+                host.appendChild(row);
+            });
+        }
+
+        function setHeaderDocFieldRow(idx, val) {
+            state.config.headerDocFields[idx].row = val ? parseInt(val, 10) : null;
+            renderLivePreview();
+        }
+
+        function toggleHeaderDocField(idx, checked) {
+            state.config.headerDocFields[idx].visible = checked;
+            syncHeaderDocBooleansFromFields();
+            renderHeaderDocFieldsList();
+            renderLivePreview();
+        }
+
+        function cycleHeaderDocFieldSpan(idx) {
+            const cur = state.config.headerDocFields[idx].span || '1';
+            state.config.headerDocFields[idx].span = cur === '1' ? '2' : (cur === '2' ? 'full' : '1');
+            renderHeaderDocFieldsList();
+            renderLivePreview();
+        }
+
+        function cycleHeaderDocFieldAlign(idx) {
+            const cur = state.config.headerDocFields[idx].align || 'auto';
+            const next = cur === 'auto' ? 'right' : (cur === 'right' ? 'center' : (cur === 'center' ? 'left' : 'auto'));
+            state.config.headerDocFields[idx].align = next;
+            renderHeaderDocFieldsList();
+            renderLivePreview();
+        }
+
+        function moveHeaderDocField(idx, delta) {
+            const arr = state.config.headerDocFields;
+            const target = idx + delta;
+            if (target < 0 || target >= arr.length) return;
+            [arr[idx], arr[target]] = [arr[target], arr[idx]];
+            renderHeaderDocFieldsList();
+            renderLivePreview();
+        }
+
+        function setPresetHeaderDocFields(mode) {
+            const defMap = Object.fromEntries(DEFAULT_HEADER_DOC_FIELDS.map(d => [d.key, d]));
+            (state.config.headerDocFields || []).forEach(f => {
+                if (mode === 'all') f.visible = true;
+                else if (mode === 'none') f.visible = false;
+                else f.visible = !!(defMap[f.key] && defMap[f.key].isBasic);
+            });
+            syncHeaderDocBooleansFromFields();
+            renderHeaderDocFieldsList();
+            renderLivePreview();
+        }
+
+        // ── Custom Data Boxes Builder ──
+        const CUSTOM_BOX_FIELD_CATALOG = [
+            { group: 'بيانات المستند', items: [
+                { key: 'doc.docNumber', label: 'رقم المستند' },
+                { key: 'doc.docDate', label: 'التاريخ' },
+                { key: 'doc.transactionType', label: 'نوع الحركة' },
+                { key: 'doc.paymentType', label: 'طريقة الدفع' },
+                { key: 'doc.currency', label: 'العملة' },
+                { key: 'doc.referenceNumber', label: 'المرجع' },
+                { key: 'doc.docNotes', label: 'ملاحظات المستند' },
+                { key: 'doc.createdBy', label: 'سجّله' },
+                { key: 'doc.createdAt', label: 'تاريخ التسجيل' }
+            ]},
+            { group: 'المندوب والسائق والعمولة', items: [
+                { key: 'doc.salesman', label: 'المندوب' },
+                { key: 'doc.driverName', label: 'السائق' },
+                { key: 'doc.driverPhone', label: 'هاتف السائق' },
+                { key: 'doc.vehicleName', label: 'السيارة' },
+                { key: 'doc.vehiclePlateNumber', label: 'رقم اللوحة' },
+                { key: 'doc.accountantNotes', label: 'ملاحظات المحاسب' },
+                { key: 'doc.commissionAccount', label: 'حساب العمولة' },
+                { key: 'doc.commissionAmount', label: 'قيمة العمولة' }
+            ]},
+            { group: 'بيانات العميل / المورد', items: [
+                { key: 'party.name', label: 'اسم العميل / المورد' },
+                { key: 'party.code', label: 'الكود' },
+                { key: 'party.phone', label: 'الهاتف' },
+                { key: 'party.address', label: 'العنوان' },
+                { key: 'party.taxNumber', label: 'الرقم الضريبي' },
+                { key: 'party.commercialRegister', label: 'السجل التجاري' },
+                { key: 'party.email', label: 'البريد الإلكتروني' },
+                { key: 'party.salesmanName', label: 'مندوب الطرف' },
+                { key: 'party.categoryName', label: 'التصنيف' },
+                { key: 'party.notes', label: 'ملاحظات الطرف' }
+            ]}
+        ];
+
+        const CUSTOM_BOX_LABEL_MAP = {};
+        CUSTOM_BOX_FIELD_CATALOG.forEach(g => g.items.forEach(it => { CUSTOM_BOX_LABEL_MAP[it.key] = it.label; }));
+
+        function buildCustomBoxFieldPickerOptions() {
+            return `<option value="">+ اختر حقلاً لإضافته للمربع...</option>` +
+                CUSTOM_BOX_FIELD_CATALOG.map(g =>
+                    `<optgroup label="${escapeHtml(g.group)}">` +
+                    g.items.map(it => `<option value="${escapeHtml(it.key)}">${escapeHtml(it.label)}</option>`).join('') +
+                    `</optgroup>`
+                ).join('');
+        }
+
+        function initCustomBoxesState() {
+            if (!Array.isArray(state.config.customBoxes)) {
+                state.config.customBoxes = [];
+            }
+        }
+
+        function addCustomBox() {
+            initCustomBoxesState();
+            if (state.config.customBoxes.length >= 10) {
+                showAlert('warning', 'الحد الأقصى هو 10 مربعات مخصصة.');
+                return;
+            }
+            const idx = state.config.customBoxes.length + 1;
+            state.config.customBoxes.push({
+                id: 'box_' + Date.now() + '_' + idx,
+                title: 'مربع بيانات ' + idx,
+                visible: true,
+                position: 'below-header',
+                width: 'half',
+                align: 'right',
+                row: 1,
+                showBorder: true,
+                showBackground: true,
+                showWhenEmpty: true,
+                fields: []
+            });
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+
+        function addPresetCustomBox(preset) {
+            initCustomBoxesState();
+            if (state.config.customBoxes.length >= 10) {
+                showAlert('warning', 'الحد الأقصى هو 10 مربعات مخصصة.');
+                return;
+            }
+            const uid = 'box_' + Date.now();
+            if (preset === 'shipping') {
+                state.config.customBoxes.push({
+                    id: uid,
+                    title: 'بيانات الشحن والسائق',
+                    visible: true,
+                    position: 'below-header',
+                    width: 'half',
+                    align: 'right',
+                    row: 1,
+                    showBorder: true,
+                    showBackground: true,
+                    showWhenEmpty: true,
+                    fields: [
+                        { key: 'doc.driverName', label: 'السائق', row: 1, align: 'auto', span: '1' },
+                        { key: 'doc.driverPhone', label: 'الهاتف', row: 1, align: 'auto', span: '1' },
+                        { key: 'doc.vehicleName', label: 'السيارة', row: 2, align: 'auto', span: '1' },
+                        { key: 'doc.vehiclePlateNumber', label: 'رقم اللوحة', row: 2, align: 'auto', span: '1' }
+                    ]
+                });
+            } else if (preset === 'commission') {
+                state.config.customBoxes.push({
+                    id: uid,
+                    title: 'المندوب والعمولة والملاحظات',
+                    visible: true,
+                    position: 'below-header',
+                    width: 'half',
+                    align: 'left',
+                    row: 1,
+                    showBorder: true,
+                    showBackground: true,
+                    showWhenEmpty: true,
+                    fields: [
+                        { key: 'doc.salesman', label: 'المندوب', row: 1, align: 'auto', span: '1' },
+                        { key: 'doc.commissionAmount', label: 'العمولة', row: 1, align: 'auto', span: '1' },
+                        { key: 'doc.commissionAccount', label: 'حساب العمولة', row: 2, align: 'auto', span: 'full' },
+                        { key: 'doc.accountantNotes', label: 'ملاحظات المحاسب', row: 3, align: 'auto', span: 'full' }
+                    ]
+                });
+            } else if (preset === 'party') {
+                state.config.customBoxes.push({
+                    id: uid,
+                    title: 'بيانات العميل / المورد',
+                    visible: true,
+                    position: 'below-header',
+                    width: 'half',
+                    align: 'right',
+                    row: 1,
+                    showBorder: true,
+                    showBackground: true,
+                    showWhenEmpty: true,
+                    fields: [
+                        { key: 'party.code', label: 'الكود', row: 1, align: 'auto', span: '1' },
+                        { key: 'party.name', label: 'الاسم', row: 1, align: 'auto', span: '2' },
+                        { key: 'party.phone', label: 'الهاتف', row: 2, align: 'auto', span: '1' },
+                        { key: 'party.address', label: 'العنوان', row: 2, align: 'auto', span: '2' }
+                    ]
+                });
+            } else {
+                state.config.customBoxes.push({
+                    id: uid,
+                    title: 'بيانات المستند الأساسية',
+                    visible: true,
+                    position: 'below-header',
+                    width: 'half',
+                    align: 'right',
+                    row: 1,
+                    showBorder: true,
+                    showBackground: true,
+                    showWhenEmpty: true,
+                    fields: [
+                        { key: 'doc.docNumber', label: 'رقم المستند', row: 1, align: 'auto', span: '1' },
+                        { key: 'doc.docDate', label: 'التاريخ', row: 1, align: 'auto', span: '1' },
+                        { key: 'doc.transactionType', label: 'نوع الحركة', row: 2, align: 'auto', span: '1' },
+                        { key: 'doc.paymentType', label: 'الدفع', row: 2, align: 'auto', span: '1' }
+                    ]
+                });
+            }
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+
+        function renderCustomBoxesList() {
+            const host = document.getElementById('customBoxesList');
+            if (!host) return;
+            const boxes = state.config.customBoxes || [];
+            if (!boxes.length) {
+                host.innerHTML = `<div class="text-center text-muted small py-2 border rounded bg-white">لا توجد مربعات مخصصة حالياً. اضغط أحد الأزرار أعلاه لإنشاء مربع.</div>`;
+                return;
+            }
+            const fieldOptionsHtml = buildCustomBoxFieldPickerOptions();
+            host.innerHTML = '';
+
+            boxes.forEach((b, bi) => {
+                const fields = Array.isArray(b.fields) ? b.fields : [];
+                const card = document.createElement('div');
+                card.className = `border rounded p-2 ${b.visible !== false ? 'bg-white border-primary-subtle' : 'bg-light opacity-75'}`;
+
+                const fieldsRowsHtml = fields.map((bf, fi) => {
+                    const span = bf.span || '1';
+                    const align = bf.align || 'auto';
+                    const rNum = Math.max(1, parseInt(bf.row, 10) || 1);
+                    return `
+                        <div class="d-flex flex-wrap align-items-center gap-1 p-1 rounded border bg-light">
+                            <input type="text" class="form-control form-control-sm py-0 px-1 flex-grow-1" style="min-width:95px;font-size:0.72rem;" value="${escapeHtml(bf.label || CUSTOM_BOX_LABEL_MAP[bf.key] || bf.key)}" title="${escapeHtml(bf.key)}" oninput="updateCustomBoxField(${bi}, ${fi}, 'label', this.value)" />
+                            <select class="form-select form-select-sm py-0 px-1" style="width:auto;font-size:0.65rem;" onchange="updateCustomBoxField(${bi}, ${fi}, 'row', parseInt(this.value, 10))" title="رقم السطر داخل المربع">
+                                ${buildRowSelectOptions(rNum, false)}
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.64rem;" onclick="cycleCustomBoxFieldSpan(${bi}, ${fi})" title="العرض">${SPAN_LABELS[span] || 'عادي'}</button>
+                            <button type="button" class="btn btn-outline-info py-0 px-1 text-dark" style="font-size:0.64rem;" onclick="cycleCustomBoxFieldAlign(${bi}, ${fi})" title="المحاذاة">${ALIGN_LABELS[align] || 'تلقائي'}</button>
+                            <button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.64rem;" onclick="moveCustomBoxField(${bi}, ${fi}, -1)" ${fi === 0 ? 'disabled' : ''}><i class="fa-solid fa-chevron-up"></i></button>
+                            <button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.64rem;" onclick="moveCustomBoxField(${bi}, ${fi}, 1)" ${fi === fields.length - 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-down"></i></button>
+                            <button type="button" class="btn btn-outline-danger py-0 px-1" style="font-size:0.64rem;" onclick="removeCustomBoxField(${bi}, ${fi})" title="إزالة"><i class="fa-solid fa-xmark"></i></button>
+                        </div>`;
+                }).join('');
+
+                card.innerHTML = `
+                    <div class="d-flex align-items-center gap-1 mb-2">
+                        <input type="checkbox" class="form-check-input m-0" ${b.visible !== false ? 'checked' : ''} onchange="updateCustomBox(${bi}, 'visible', this.checked)" title="إظهار / إخفاء المربع" />
+                        <input type="text" class="form-control form-control-sm fw-bold flex-grow-1" value="${escapeHtml(b.title || '')}" placeholder="عنوان المربع (اختياري)" oninput="updateCustomBox(${bi}, 'title', this.value)" />
+                        <button type="button" class="btn btn-light border btn-sm py-0 px-1" onclick="moveCustomBox(${bi}, -1)" ${bi === 0 ? 'disabled' : ''} title="أعلى"><i class="fa-solid fa-chevron-up"></i></button>
+                        <button type="button" class="btn btn-light border btn-sm py-0 px-1" onclick="moveCustomBox(${bi}, 1)" ${bi === boxes.length - 1 ? 'disabled' : ''} title="أسفل"><i class="fa-solid fa-chevron-down"></i></button>
+                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" onclick="removeCustomBox(${bi})" title="حذف المربع"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                    <div class="row g-1 mb-2">
+                        <div class="col-6">
+                            <label class="form-label mb-0" style="font-size:0.68rem;">المكان</label>
+                            <select class="form-select form-select-sm py-0" style="font-size:0.72rem;" onchange="updateCustomBox(${bi}, 'position', this.value)">
+                                <option value="below-header" ${(b.position || 'below-header') === 'below-header' ? 'selected' : ''}>أسفل الهيدر</option>
+                                <option value="above-table" ${b.position === 'above-table' ? 'selected' : ''}>فوق الجدول</option>
+                                <option value="below-table" ${b.position === 'below-table' ? 'selected' : ''}>أسفل الجدول</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-0" style="font-size:0.68rem;">العرض</label>
+                            <select class="form-select form-select-sm py-0" style="font-size:0.72rem;" onchange="updateCustomBox(${bi}, 'width', this.value)">
+                                <option value="full" ${b.width === 'full' ? 'selected' : ''}>عرض كامل</option>
+                                <option value="half" ${(!b.width || b.width === 'half') ? 'selected' : ''}>نصف عرض (جنب بعض)</option>
+                                <option value="third" ${b.width === 'third' ? 'selected' : ''}>ثلث عرض (3 جنب بعض)</option>
+                                <option value="two-thirds" ${b.width === 'two-thirds' ? 'selected' : ''}>ثلثين عرض</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-0" style="font-size:0.68rem;">صف المربع</label>
+                            <select class="form-select form-select-sm py-0" style="font-size:0.72rem;" onchange="updateCustomBox(${bi}, 'row', parseInt(this.value, 10))">
+                                ${[1,2,3,4,5,6].map(n => `<option value="${n}" ${(b.row || 1) === n ? 'selected' : ''}>صف ${n}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-0" style="font-size:0.68rem;">المحاذاة</label>
+                            <select class="form-select form-select-sm py-0" style="font-size:0.72rem;" onchange="updateCustomBox(${bi}, 'align', this.value)">
+                                <option value="right" ${(!b.align || b.align === 'right') ? 'selected' : ''}>يمين</option>
+                                <option value="center" ${b.align === 'center' ? 'selected' : ''}>منتصف</option>
+                                <option value="left" ${b.align === 'left' ? 'selected' : ''}>يسار</option>
+                            </select>
+                        </div>
+                        <div class="col-12 d-flex flex-wrap align-items-center gap-3 pt-1">
+                            <label class="form-check-label small" style="font-size:0.68rem;"><input type="checkbox" class="form-check-input me-1" ${b.showBorder !== false ? 'checked' : ''} onchange="updateCustomBox(${bi}, 'showBorder', this.checked)" />إطار</label>
+                            <label class="form-check-label small" style="font-size:0.68rem;"><input type="checkbox" class="form-check-input me-1" ${b.showBackground !== false ? 'checked' : ''} onchange="updateCustomBox(${bi}, 'showBackground', this.checked)" />خلفية</label>
+                            <label class="form-check-label small" style="font-size:0.68rem;" title="إظهار المربع وحقوله بشرطة (—) حتى لو كانت فارغة في المستند"><input type="checkbox" class="form-check-input me-1" ${b.showWhenEmpty !== false ? 'checked' : ''} onchange="updateCustomBox(${bi}, 'showWhenEmpty', this.checked)" />إظهار لو فارغ</label>
+                        </div>
+                    </div>
+                    <div class="mb-1">
+                        <select class="form-select form-select-sm py-0" style="font-size:0.72rem;" onchange="addCustomBoxField(${bi}, this.value); this.value='';">
+                            ${fieldOptionsHtml}
+                        </select>
+                    </div>
+                    <div class="d-flex flex-column gap-1">${fieldsRowsHtml || '<div class="small text-muted text-center py-1" style="font-size:0.7rem;">اختر حقلاً من القائمة لإضافته.</div>'}</div>
+                `;
+                host.appendChild(card);
+            });
+        }
+
+        function updateCustomBox(bi, prop, val) {
+            state.config.customBoxes[bi][prop] = val;
+            if (prop === 'visible') renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function moveCustomBox(bi, delta) {
+            const arr = state.config.customBoxes;
+            const target = bi + delta;
+            if (target < 0 || target >= arr.length) return;
+            [arr[bi], arr[target]] = [arr[target], arr[bi]];
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function removeCustomBox(bi) {
+            state.config.customBoxes.splice(bi, 1);
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function addCustomBoxField(bi, key) {
+            if (!key) return;
+            const box = state.config.customBoxes[bi];
+            box.fields = box.fields || [];
+            if (box.fields.length >= 20) {
+                showAlert('warning', 'الحد الأقصى 20 حقلاً داخل المربع الواحد.');
+                return;
+            }
+            const lastRow = box.fields.length ? (box.fields[box.fields.length - 1].row || 1) : 1;
+            box.fields.push({
+                key,
+                label: CUSTOM_BOX_LABEL_MAP[key] || key,
+                row: lastRow,
+                align: 'auto',
+                span: '1'
+            });
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function updateCustomBoxField(bi, fi, prop, val) {
+            state.config.customBoxes[bi].fields[fi][prop] = val;
+            renderLivePreview();
+        }
+        function cycleCustomBoxFieldSpan(bi, fi) {
+            const f = state.config.customBoxes[bi].fields[fi];
+            const cur = f.span || '1';
+            f.span = cur === '1' ? '2' : (cur === '2' ? 'full' : '1');
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function cycleCustomBoxFieldAlign(bi, fi) {
+            const f = state.config.customBoxes[bi].fields[fi];
+            const cur = f.align || 'auto';
+            f.align = cur === 'auto' ? 'right' : (cur === 'right' ? 'center' : (cur === 'center' ? 'left' : 'auto'));
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function moveCustomBoxField(bi, fi, delta) {
+            const arr = state.config.customBoxes[bi].fields;
+            const target = fi + delta;
+            if (target < 0 || target >= arr.length) return;
+            [arr[fi], arr[target]] = [arr[target], arr[fi]];
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
+        function removeCustomBoxField(bi, fi) {
+            state.config.customBoxes[bi].fields.splice(fi, 1);
+            renderCustomBoxesList();
+            renderLivePreview();
+        }
 
         function initPartyFieldsState() {
             const c = state.config;
@@ -972,14 +1865,18 @@
                     key: d.key,
                     label: '',
                     visible: c[d.prop] !== undefined ? !!c[d.prop] : d.defaultVisible,
-                    span: d.defaultSpan
+                    span: d.defaultSpan,
+                    row: null
                 }));
             } else {
                 // Ensure any new fields are present
                 const existingKeys = new Set(c.partyFields.map(f => f.key));
+                c.partyFields.forEach(f => {
+                    if (f.row === undefined) f.row = null;
+                });
                 DEFAULT_PARTY_FIELDS.forEach(d => {
                     if (!existingKeys.has(d.key)) {
-                        c.partyFields.push({ key: d.key, label: '', visible: d.defaultVisible, span: d.defaultSpan });
+                        c.partyFields.push({ key: d.key, label: '', visible: d.defaultVisible, span: d.defaultSpan, row: null });
                     }
                 });
             }
@@ -1004,11 +1901,15 @@
             fields.forEach((f, idx) => {
                 const d = defMap[f.key] || { defaultLabel: f.key };
                 const span = f.span || '1';
+                const rowNum = f.row ? parseInt(f.row, 10) : null;
                 const row = document.createElement('div');
                 row.className = `d-flex align-items-center gap-1 p-1 rounded border ${f.visible !== false ? 'bg-white border-primary-subtle' : 'bg-light opacity-75'}`;
                 row.innerHTML = `
                     <input type="checkbox" class="form-check-input m-0" ${f.visible !== false ? 'checked' : ''} onchange="togglePartyField(${idx}, this.checked)" title="إظهار / إخفاء" />
                     <span class="small fw-semibold flex-grow-1 text-truncate" title="${escapeHtml(d.defaultLabel)}">${escapeHtml(d.defaultLabel)}</span>
+                    <select class="form-select form-select-sm py-0 px-1" style="width:auto;font-size:0.65rem;" onchange="setPartyFieldRow(${idx}, this.value)" title="رقم السطر (نفس الرقم = نفس السطر)">
+                        ${buildRowSelectOptions(rowNum, true)}
+                    </select>
                     <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.68rem;" onclick="cyclePartyFieldSpan(${idx})" title="تغيير عرض الحقل (عادي / عمودين / سطر كامل)">${SPAN_LABELS[span] || 'عادي'}</button>
                     <div class="btn-group btn-group-sm">
                         <button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.7rem;" onclick="movePartyField(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="لأعلى"><i class="fa-solid fa-chevron-up"></i></button>
@@ -1016,6 +1917,11 @@
                     </div>`;
                 host.appendChild(row);
             });
+        }
+
+        function setPartyFieldRow(idx, val) {
+            state.config.partyFields[idx].row = val ? parseInt(val, 10) : null;
+            renderLivePreview();
         }
 
         function togglePartyField(idx, checked) {
@@ -1054,11 +1960,28 @@
             renderColumnsList();
             renderLivePreview();
         }
-        function addColumnConfig() {
+        function addCalculatedColumn() {
             state.config.columns = state.config.columns || [];
-            state.config.columns.push({ key: 'col_' + (state.config.columns.length + 1), label: 'عمود جديد', visible: true, order: state.config.columns.length, align: 'auto' });
+            const numCols = state.config.columns.filter(c => !c.isCalculated);
+            const sampleFormula = numCols.length >= 2
+                ? `[${numCols[0].label}]`
+                : 'ROUND(100 * 0.14, 2)';
+            state.config.columns.push({
+                key: 'calc_' + (state.config.columns.length + 1),
+                label: 'عمود محسوب جديد',
+                visible: true,
+                order: state.config.columns.length,
+                align: 'auto',
+                isCalculated: true,
+                formula: sampleFormula,
+                format: 'number',
+                aggregate: 'sum'
+            });
             renderColumnsList();
             renderLivePreview();
+        }
+        function addColumnConfig() {
+            addCalculatedColumn();
         }
         function updateCol(i, prop, val) {
             state.config.columns[i][prop] = val;
@@ -1155,10 +2078,12 @@
                 'محول': ['0', '0', '0', '0'],
                 'متبقي': ['2', '4', '10', '3'],
                 'سعر الوحدة': ['18,500.00', '3,200.00', '450.00', '600.00'],
+                'تكلفة الوحدة': ['14,200.00', '2,450.00', '310.00', '420.00'],
                 'الخصم': ['500.00', '0.00', '100.00', '0.00'],
                 'ض.ق.م (%)': ['14%', '14%', '14%', '14%'],
                 'قيمة الضريبة': ['5,110.00', '1,792.00', '616.00', '252.00'],
                 'الإجمالي الصافي': ['41,610.00', '14,592.00', '5,016.00', '2,052.00'],
+                'إجمالي القيمة': ['28,400.00', '9,800.00', '3,100.00', '1,260.00'],
                 'المستودع': ['المخزن الرئيسي', 'المخزن الرئيسي', 'مخزن قطع الغيار', 'مخزن قطع الغيار'],
                 'مركز التكلفة': ['المبيعات', 'المبيعات', 'الصيانة', 'الصيانة'],
                 'التاريخ': ['2026-01-05', '2026-01-12', '2026-01-18', '2026-01-25'],
@@ -1172,16 +2097,27 @@
             return `بيان ${rowIdx + 1}`;
         }
 
-        function getSampleReportData() {
-            const activeCols = (state.config.columns && state.config.columns.length > 0)
-                ? state.config.columns.filter(c => c.visible !== false)
+        function getSampleReportData(includeAllColumnsForServer) {
+            const allRawCols = (state.config.columns && state.config.columns.length > 0 && !includeAllColumnsForServer)
+                ? state.config.columns.filter(c => c.visible !== false && !c.isCalculated)
+                : ((state.config.columns && state.config.columns.length > 0)
+                    ? state.config.columns.filter(c => !c.isCalculated)
+                    : [
+                        { key: 'التاريخ', label: 'التاريخ' },
+                        { key: 'رقم القيد', label: 'رقم القيد' },
+                        { key: 'البيان', label: 'البيان' },
+                        { key: 'مدين', label: 'مدين' },
+                        { key: 'دائن', label: 'دائن' },
+                        { key: 'الرصيد', label: 'الرصيد' }
+                    ]);
+
+            const activeCols = allRawCols.length > 0
+                ? allRawCols
                 : [
-                    { key: 'التاريخ', label: 'التاريخ' },
-                    { key: 'رقم القيد', label: 'رقم القيد' },
                     { key: 'البيان', label: 'البيان' },
-                    { key: 'مدين', label: 'مدين' },
-                    { key: 'دائن', label: 'دائن' },
-                    { key: 'الرصيد', label: 'الرصيد' }
+                    { key: 'الكمية', label: 'الكمية' },
+                    { key: 'سعر الوحدة', label: 'سعر الوحدة' },
+                    { key: 'الإجمالي الصافي', label: 'الإجمالي الصافي' }
                 ];
 
             const headers = activeCols.map(c => c.label);
@@ -1202,7 +2138,15 @@
                     referenceNumber: 'REF-8812',
                     createdBy: 'أحمد محمد',
                     createdAt: '2026-12-16 02:15 م',
-                    docNotes: 'تسليم فوري من المخزن الرئيسي — البضاعة مشمولة بالضمان.'
+                    docNotes: 'تسليم فوري من المخزن الرئيسي — البضاعة مشمولة بالضمان.',
+                    salesman: 'كريم عبد الله',
+                    driverName: 'محمود السيد',
+                    driverPhone: '0122-334-5566',
+                    vehicleName: 'نقل جامبو إيسوزو',
+                    vehiclePlateNumber: 'ق ص ب 4821',
+                    accountantNotes: 'يُراجع حساب العمولة قبل الإقفال الشهري.',
+                    commissionAccount: '21501 - دائنون العمولات (كريم)',
+                    commissionAmount: '1,250.00 EGP'
                 },
                 party: {
                     partyType: isVendorReport ? 'Vendor' : 'Customer',
@@ -1225,25 +2169,261 @@
                 ],
                 headers: headers,
                 rows: rows,
-                summaryHtml: `<div style="display:flex;justify-content:space-between;font-weight:700;">
-                    <span>إجمالي المدين: 227,500.00</span>
-                    <span>إجمالي الدائن: 75,000.00</span>
-                    <span>الرصيد النهائي: 152,500.00 مدين</span>
-                </div>`
+                summaryHtml: (state.reportKey === 'Documents.Details')
+                    ? `<div>
+                        <div class="d-flex justify-content-between mb-2" data-summary-item="subtotal">
+                            <span class="text-muted">الإجمالي قبل الخصم والضريبة:</span>
+                            <span class="fw-bold font-monospace">56,100.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2 text-danger" data-summary-item="discount">
+                            <span>إجمالي الخصومات:</span>
+                            <span class="fw-bold font-monospace">- 600.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2 text-primary" data-summary-item="additions">
+                            <span>المصاريف والإضافات:</span>
+                            <span class="fw-bold font-monospace">+ 0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2" data-summary-item="tax">
+                            <span class="text-muted">ضريبة القيمة المضافة:</span>
+                            <span class="fw-bold font-monospace">+ 7,770.00</span>
+                        </div>
+                        <hr class="my-2" data-summary-divider="true" />
+                        <div class="d-flex justify-content-between align-items-center" data-summary-item="net">
+                            <span class="fw-bold fs-5">الصافي النهائي المطلوب:</span>
+                            <span class="fw-bold fs-4 text-success font-monospace">63,270.00 <span data-summary-currency>EGP</span></span>
+                        </div>
+                    </div>`
+                    : `<div style="display:flex;justify-content:space-between;font-weight:700;">
+                        <span>إجمالي المدين: 227,500.00</span>
+                        <span>إجمالي الدائن: 75,000.00</span>
+                        <span>الرصيد النهائي: 152,500.00 مدين</span>
+                    </div>`
             };
         }
 
+        let livePreviewTimer = null;
         function renderLivePreview() {
             if (!window.ErpPrintEngine) return;
             const host = document.getElementById('livePreviewHost');
-            const sample = getSampleReportData();
-            host.innerHTML = window.ErpPrintEngine.buildDocumentHtml(state.config, PREVIEW_CTX, sample, true);
+            const warnBox = document.getElementById('customRenderWarnings');
+            const useServer = window.ErpPrintEngine.needsServerRender && window.ErpPrintEngine.needsServerRender(state.config);
+
+            if (!useServer) {
+                if (warnBox) warnBox.classList.add('d-none');
+                const sample = getSampleReportData(false);
+                host.innerHTML = window.ErpPrintEngine.buildDocumentHtml(state.config, PREVIEW_CTX, sample, true);
+                return;
+            }
+
+            clearTimeout(livePreviewTimer);
+            livePreviewTimer = setTimeout(async () => {
+                const sample = getSampleReportData(true);
+                const rendered = await window.ErpPrintEngine.renderDocumentHtmlAsync(state.config, PREVIEW_CTX, sample, true, {
+                    reportKey: state.reportKey,
+                    templateId: state.id || null,
+                    transactionTypeId: state.transactionTypeId || null,
+                    documentType: state.documentType || null,
+                    documentSubType: state.documentSubType || null,
+                    reportType: state.reportType || null,
+                    printProfileId: state.printProfileId || null,
+                    draftConfig: state.config
+                });
+                host.innerHTML = rendered.html;
+                if (warnBox) {
+                    if (rendered.warnings && rendered.warnings.length > 0) {
+                        warnBox.textContent = rendered.warnings.join(' | ');
+                        warnBox.classList.remove('d-none');
+                    } else {
+                        warnBox.classList.add('d-none');
+                    }
+                }
+            }, 220);
         }
 
-        function designerTestPrint() {
+        async function designerTestPrint() {
             if (!window.ErpPrintEngine) return;
-            const sample = getSampleReportData();
-            window.ErpPrintEngine.printWithConfig(state.config, PREVIEW_CTX, sample);
+            const useServer = window.ErpPrintEngine.needsServerRender && window.ErpPrintEngine.needsServerRender(state.config);
+            if (!useServer) {
+                window.ErpPrintEngine.printWithConfig(state.config, PREVIEW_CTX, getSampleReportData(false));
+                return;
+            }
+            const sample = getSampleReportData(true);
+            const rendered = await window.ErpPrintEngine.renderDocumentHtmlAsync(state.config, PREVIEW_CTX, sample, false, {
+                reportKey: state.reportKey,
+                templateId: state.id || null,
+                transactionTypeId: state.transactionTypeId || null,
+                draftConfig: state.config
+            });
+            window.ErpPrintEngine.printWithConfig(state.config, PREVIEW_CTX, rendered.evaluatedData);
+        }
+
+        // ═══════════ CUSTOM HTML / LIQUID STUDIO HELPERS ═══════════
+        let starterTemplatesCache = [];
+
+        function setTemplateMode(mode) {
+            state.config.templateMode = mode === 'custom_html' ? 'custom_html' : 'visual';
+            applyTemplateModeUi(state.config.templateMode, true);
+            if (state.config.templateMode === 'custom_html' && !document.getElementById('cfgCustomHtml').value.trim()) {
+                convertCurrentToCustomHtml(false);
+            } else {
+                renderLivePreview();
+            }
+        }
+
+        function applyTemplateModeUi(mode, switchTab) {
+            const isCustom = mode === 'custom_html';
+            document.getElementById('btnModeVisual').className = isCustom ? 'btn btn-outline-primary fw-bold' : 'btn btn-primary fw-bold';
+            document.getElementById('btnModeCustomHtml').className = isCustom ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary fw-bold';
+
+            document.querySelectorAll('.visual-only-tab').forEach(el => el.classList.toggle('d-none', isCustom));
+            document.querySelectorAll('.custom-only-tab').forEach(el => el.classList.toggle('d-none', !isCustom));
+
+            if (switchTab) {
+                const targetBtn = document.getElementById(isCustom ? 'navTabCustomHtml' : 'navTabLayout');
+                if (targetBtn) bootstrap.Tab.getOrCreateInstance(targetBtn).show();
+            } else if (isCustom) {
+                const customBtn = document.getElementById('navTabCustomHtml');
+                if (customBtn) bootstrap.Tab.getOrCreateInstance(customBtn).show();
+            }
+        }
+
+        function onCustomCodeInput() {
+            state.config.templateMode = 'custom_html';
+            state.config.customHtml = document.getElementById('cfgCustomHtml').value;
+            state.config.customCss = document.getElementById('cfgCustomCss').value;
+            renderLivePreview();
+        }
+
+        async function convertCurrentToCustomHtml(showSuccessMsg = true) {
+            try {
+                const res = await fetch('/PrintTemplates/ConvertToCustomHtml', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': getCsrfToken()
+                    },
+                    body: JSON.stringify({ reportKey: state.reportKey, config: state.config })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    state.config.templateMode = 'custom_html';
+                    state.config.customHtml = data.html || '';
+                    state.config.customCss = data.css || '';
+                    document.getElementById('cfgCustomHtml').value = state.config.customHtml;
+                    document.getElementById('cfgCustomCss').value = state.config.customCss;
+                    applyTemplateModeUi('custom_html', true);
+                    renderLivePreview();
+                    if (showSuccessMsg) showAlert('success', 'تم تحويل التصميم المرئي إلى قالب HTML/Liquid جاهز للتعديل الحر.');
+                }
+            } catch (e) {
+                showAlert('danger', 'تعذر تحويل التصميم إلى قالب حر.');
+            }
+        }
+
+        async function loadStarterTemplates() {
+            try {
+                const res = await fetch('/PrintTemplates/StarterTemplates');
+                const data = await res.json();
+                if (data.success && Array.isArray(data.starters)) {
+                    starterTemplatesCache = data.starters;
+                    const sel = document.getElementById('selStarterTemplate');
+                    sel.innerHTML = '';
+                    data.starters.forEach(s => sel.add(new Option(s.nameAr, s.key)));
+                }
+            } catch (e) { }
+        }
+
+        function applyStarterTemplate() {
+            const key = document.getElementById('selStarterTemplate').value;
+            const found = starterTemplatesCache.find(s => s.key === key);
+            if (!found) return;
+            state.config.templateMode = 'custom_html';
+            state.config.customHtml = found.html;
+            state.config.customCss = found.css;
+            state.config.paperSize = found.paperSize || 'A4';
+            state.config.orientation = found.orientation || 'portrait';
+            document.getElementById('cfgCustomHtml').value = found.html;
+            document.getElementById('cfgCustomCss').value = found.css;
+            document.getElementById('cfgPaperSize').value = state.config.paperSize;
+            document.getElementById('cfgOrientation').value = state.config.orientation;
+            syncAndRender();
+            showAlert('success', `تم تطبيق قالب البداية: ${found.nameAr}`);
+        }
+
+        async function loadFieldDictionary() {
+            const host = document.getElementById('fieldDictionaryHost');
+            if (!host) return;
+            try {
+                const params = new URLSearchParams({ reportKey: state.reportKey || 'GLOBAL_DEFAULT' });
+                if (state.transactionTypeId) params.set('transactionTypeId', String(state.transactionTypeId));
+                const res = await fetch(`/PrintTemplates/FieldDictionary?${params.toString()}`);
+                const data = await res.json();
+                if (!data.success || !Array.isArray(data.groups)) return;
+                host.innerHTML = data.groups.map(g => `
+                    <div class="mb-2">
+                        <div class="fw-bold text-primary mb-1" style="font-size:0.74rem;">${escapeHtml(g.groupTitle)}</div>
+                        <div class="d-flex flex-wrap gap-1">
+                            ${g.items.map(it => `<button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.7rem;" data-snippet="${escapeHtml(it.snippet)}" title="${escapeHtml(it.description || it.snippet)}" onclick="insertHtmlSnippet(this.dataset.snippet)">${escapeHtml(it.label)}</button>`).join('')}
+                        </div>
+                    </div>`).join('');
+            } catch (e) { }
+        }
+
+        function toggleFieldDictPanel() {
+            const host = document.getElementById('fieldDictionaryHost');
+            if (host) host.classList.toggle('d-none');
+        }
+
+        function insertHtmlSnippet(snippet) {
+            const ta = document.getElementById('cfgCustomHtml');
+            if (!ta) return;
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+            ta.focus();
+            ta.selectionStart = ta.selectionEnd = start + snippet.length;
+            onCustomCodeInput();
+        }
+
+        function importExternalHtmlFile(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function () {
+                const raw = String(reader.result || '');
+                let css = '';
+                const styleMatches = raw.match(/<style[^>]*>([\s\S]*?)<\/style>/gi);
+                if (styleMatches) {
+                    css = styleMatches.map(m => m.replace(/<\/?style[^>]*>/gi, '').trim()).join('\n');
+                }
+                let body = raw;
+                const bodyMatch = raw.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+                if (bodyMatch) body = bodyMatch[1];
+                body = body.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').trim();
+
+                state.config.templateMode = 'custom_html';
+                state.config.customHtml = body;
+                if (css) state.config.customCss = css;
+                document.getElementById('cfgCustomHtml').value = state.config.customHtml;
+                document.getElementById('cfgCustomCss').value = state.config.customCss || '';
+                applyTemplateModeUi('custom_html', true);
+                renderLivePreview();
+                showAlert('success', `تم استيراد الملف الخارجي: ${file.name}`);
+            };
+            reader.readAsText(file);
+            input.value = '';
+        }
+
+        function exportExternalHtmlFile() {
+            const html = document.getElementById('cfgCustomHtml').value || '';
+            const css = document.getElementById('cfgCustomCss').value || '';
+            const full = `<!DOCTYPE html>\n<html lang="ar" dir="rtl">\n<head>\n<meta charset="utf-8" />\n<title>${escapeHtml(state.nameAr || 'ERP Print Template')}</title>\n<style>\n${css}\n</style>\n</head>\n<body>\n${html}\n</body>\n</html>`;
+            const blob = new Blob([full], { type: 'text/html;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${(state.reportKey || 'template').replace(/[^a-zA-Z0-9._-]/g, '_')}.html`;
+            a.click();
+            URL.revokeObjectURL(a.href);
         }
 
         async function designerSave(asDefault) {

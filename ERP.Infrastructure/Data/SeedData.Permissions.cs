@@ -170,6 +170,16 @@ namespace ERP.Infrastructure.Data
                 ("MasterData.Salesmen.Edit", "MasterData", "Salesmen", "Edit", "تعديل مندوب", "Edit Salesman", 82),
                 ("MasterData.Salesmen.Delete", "MasterData", "Salesmen", "Delete", "حذف مندوب", "Delete Salesman", 83),
 
+                ("MasterData.Drivers.View", "MasterData", "Drivers", "View", "عرض السائقين", "View Drivers", 84),
+                ("MasterData.Drivers.Add", "MasterData", "Drivers", "Add", "إضافة سائق", "Add Driver", 85),
+                ("MasterData.Drivers.Edit", "MasterData", "Drivers", "Edit", "تعديل سائق", "Edit Driver", 86),
+                ("MasterData.Drivers.Delete", "MasterData", "Drivers", "Delete", "حذف سائق", "Delete Driver", 87),
+
+                ("MasterData.Vehicles.View", "MasterData", "Vehicles", "View", "عرض السيارات", "View Vehicles", 88),
+                ("MasterData.Vehicles.Add", "MasterData", "Vehicles", "Add", "إضافة سيارة", "Add Vehicle", 89),
+                ("MasterData.Vehicles.Edit", "MasterData", "Vehicles", "Edit", "تعديل سيارة", "Edit Vehicle", 90),
+                ("MasterData.Vehicles.Delete", "MasterData", "Vehicles", "Delete", "حذف سيارة", "Delete Vehicle", 91),
+
                 ("MasterData.Currencies.View", "MasterData", "Currencies", "View", "عرض العملات", "View Currencies", 84),
                 ("MasterData.Currencies.Add", "MasterData", "Currencies", "Add", "إضافة عملة", "Add Currency", 85),
                 ("MasterData.Currencies.Edit", "MasterData", "Currencies", "Edit", "تعديل عملة", "Edit Currency", 86),

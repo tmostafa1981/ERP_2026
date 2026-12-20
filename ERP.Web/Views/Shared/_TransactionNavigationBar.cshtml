@@ -12,6 +12,10 @@
     string lblSearchBtn = isRtl ? "بحث" : "Search";
     string lblNewDoc = isRtl ? "مستند جديد" : "New Document";
     string lblNoDocs = isRtl ? "لا توجد مستندات سابقة" : "No saved documents";
+    string lblNewBtn = isRtl ? "جديد" : "New";
+    string lblNewBtnTitle = isRtl
+        ? (Model.OpenNewDocumentInNewTab ? "فتح مستند جديد على نفس نوع الحركة في تبويب جديد" : "فتح مستند جديد على نفس نوع الحركة")
+        : (Model.OpenNewDocumentInNewTab ? "Open a new document of the same transaction type in a new tab" : "Open a new document of the same transaction type");
 
     string iconFirst = isRtl ? "fa-angles-right" : "fa-angles-left";
     string iconPrev = isRtl ? "fa-angle-right" : "fa-angle-left";
@@ -78,6 +82,24 @@
                         <i class="fa-solid @iconLast"></i>
                     </button>
                 </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.NewDocumentUrl))
+                {
+                    <a href="@Model.NewDocumentUrl"
+                       id="txNavBtnNew"
+                       data-testid="tx-nav-new"
+                       class="btn btn-success btn-sm d-inline-flex align-items-center gap-1 fw-semibold shadow-xs"
+                       target="@(Model.OpenNewDocumentInNewTab ? "_blank" : null)"
+                       rel="@(Model.OpenNewDocumentInNewTab ? "noopener noreferrer" : null)"
+                       title="@lblNewBtnTitle">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>@lblNewBtn</span>
+                        @if (Model.OpenNewDocumentInNewTab)
+                        {
+                            <i class="fa-solid fa-arrow-up-right-from-square opacity-75" style="font-size: 0.72em;"></i>
+                        }
+                    </a>
+                }
 
                 <!-- Lightweight Loading Indicator -->
                 <span id="txNavSpinner" class="spinner-border spinner-border-sm text-primary d-none" role="status" aria-hidden="true"></span>

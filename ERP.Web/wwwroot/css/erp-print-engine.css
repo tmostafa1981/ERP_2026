@@ -54,9 +54,101 @@
     margin-top: 4px;
     font-size: 0.82em;
     color: #334155;
+    box-sizing: border-box;
 }
 .erp-print-header.logo-center .erp-print-header-docinfo {
     justify-content: center;
+}
+.erp-print-header-docinfo.layout-1 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3px 12px;
+}
+.erp-print-header-docinfo.layout-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 14px;
+}
+.erp-print-header-docinfo.layout-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 14px;
+}
+.erp-print-header-docinfo.layout-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 14px;
+}
+.erp-print-header-docinfo.hdi-align-right {
+    text-align: right;
+}
+.erp-print-header-docinfo.layout-inline.hdi-align-right {
+    justify-content: flex-start;
+}
+.erp-print-header-docinfo.hdi-align-center {
+    text-align: center;
+}
+.erp-print-header-docinfo.layout-inline.hdi-align-center {
+    justify-content: center;
+}
+.erp-print-header-docinfo.hdi-align-left {
+    text-align: left;
+}
+.erp-print-header-docinfo.layout-inline.hdi-align-left {
+    justify-content: flex-end;
+}
+.erp-print-header-docinfo.hdi-bordered {
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+.erp-hdi-item {
+    line-height: 1.45;
+}
+.erp-print-header-docinfo:not(.layout-1):not(.layout-inline) .erp-hdi-item.span-2 {
+    grid-column: span 2;
+}
+.erp-print-header-docinfo:not(.layout-inline) .erp-hdi-item.span-full {
+    grid-column: 1 / -1;
+}
+.erp-print-header-docinfo.layout-inline .erp-hdi-item.span-full {
+    flex-basis: 100%;
+}
+.erp-hdi-item.item-align-right {
+    text-align: right;
+}
+.erp-hdi-item.item-align-center {
+    text-align: center;
+}
+.erp-hdi-item.item-align-left {
+    text-align: left;
+}
+.erp-print-header-docinfo-below {
+    margin-top: 0;
+    margin-bottom: 12px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 0.86em;
+    page-break-inside: avoid;
+}
+.erp-print-header-docinfo-below.hdi-place-below-full {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+}
+.erp-print-header-docinfo-below.hdi-place-below-right {
+    width: 58%;
+    margin-left: auto;
+    margin-right: 0;
+}
+.erp-print-header-docinfo-below.hdi-place-below-center {
+    width: 78%;
+    margin-left: auto;
+    margin-right: auto;
+}
+.erp-print-header-docinfo-below.hdi-place-below-left {
+    width: 58%;
+    margin-right: auto;
+    margin-left: 0;
 }
 .erp-print-footer-audit {
     font-size: 0.92em;
@@ -186,9 +278,47 @@
     padding: 10px 14px;
     border-radius: 6px;
     margin-bottom: 12px;
-    max-width: 380px;
+    box-sizing: border-box;
+    page-break-inside: avoid;
+}
+.erp-print-summary.summary-align-left {
     margin-right: auto;
     margin-left: 0;
+}
+.erp-print-summary.summary-align-right {
+    margin-left: auto;
+    margin-right: 0;
+}
+.erp-print-summary.summary-align-center {
+    margin-left: auto;
+    margin-right: auto;
+}
+.erp-print-summary.summary-align-full {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0;
+    margin-right: 0;
+}
+.erp-print-summary.summary-layout-inline {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 18px;
+}
+.erp-print-summary.summary-layout-inline > div {
+    margin-bottom: 0 !important;
+    gap: 6px !important;
+}
+.erp-print-summary.summary-layout-inline hr {
+    display: none;
+}
+.erp-print-summary.summary-layout-compact {
+    padding: 6px 10px;
+    font-size: 0.88em;
+}
+.erp-print-summary.summary-layout-compact .d-flex {
+    margin-bottom: 2px;
 }
 .erp-print-summary .d-flex {
     display: flex !important;
@@ -305,4 +435,196 @@
 .sp-col-chip:hover {
     opacity: 0.9;
 }
+
+/* Advanced Features: QR Code, Barcode, Tafqeet & Footer Aggregates */
+.erp-qr-box {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #ffffff;
+}
+.erp-qr-img {
+    display: block;
+    object-fit: contain;
+}
+.erp-tafqeet-bar {
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px dashed #64748b;
+    background: #f8fafc;
+    font-size: 0.92em;
+    font-weight: 700;
+}
+.erp-barcode {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+.erp-barcode-label {
+    font-family: monospace;
+    font-size: 0.78em;
+    letter-spacing: 1px;
+    color: #0f172a;
+}
+.erp-print-tfoot-agg th,
+.erp-print-tfoot-agg td {
+    background: #f1f5f9 !important;
+    font-weight: 800;
+    border-top: 2px solid #94a3b8;
+}
+.erp-custom-print-root {
+    overflow: visible;
+}
+
+/* Explicit Row Grouping (Multiple chosen fields on the exact same line) */
+.erp-field-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+}
+.erp-field-row-line {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    width: 100%;
+}
+.erp-row-cell {
+    flex: 1 1 0;
+    min-width: 0;
+    line-height: 1.45;
+    word-break: break-word;
+}
+.erp-row-cell.span-2 {
+    flex: 2 1 0;
+}
+.erp-row-cell.span-full {
+    flex: 1 1 100%;
+}
+.erp-row-cell.item-align-right {
+    text-align: right;
+}
+.erp-row-cell.item-align-center {
+    text-align: center;
+}
+.erp-row-cell.item-align-left {
+    text-align: left;
+}
+.erp-print-header-docinfo.layout-rows {
+    display: block;
+    width: 100%;
+}
+
+/* Custom Data Boxes (Side-by-side cards with row-grouped fields) */
+.erp-custom-boxes-zone {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+    width: 100%;
+    page-break-inside: avoid;
+}
+.erp-custom-boxes-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+}
+/* RTL: flex-start = right, flex-end = left */
+.erp-custom-boxes-row.cbox-row-align-right {
+    justify-content: flex-start;
+}
+.erp-custom-boxes-row.cbox-row-align-center {
+    justify-content: center;
+}
+.erp-custom-boxes-row.cbox-row-align-left {
+    justify-content: flex-end;
+}
+.erp-custom-box {
+    box-sizing: border-box;
+    border-radius: 6px;
+    padding: 7px 11px;
+    font-size: 0.86em;
+    min-width: 0;
+    page-break-inside: avoid;
+}
+.erp-custom-box.cbox-w-full {
+    flex: 1 1 100%;
+    width: 100%;
+}
+.erp-custom-box.cbox-w-half {
+    flex: 0 1 calc(50% - 5px);
+    max-width: calc(50% - 5px);
+}
+.erp-custom-box.cbox-w-third {
+    flex: 0 1 calc(33.333% - 7px);
+    max-width: calc(33.333% - 7px);
+}
+.erp-custom-box.cbox-w-two-thirds {
+    flex: 0 1 calc(66.666% - 5px);
+    max-width: calc(66.666% - 5px);
+}
+.erp-custom-boxes-row > .erp-custom-box.cbox-w-half:only-child {
+    flex: 0 0 50%;
+    max-width: 50%;
+}
+.erp-custom-boxes-row > .erp-custom-box.cbox-w-third:only-child {
+    flex: 0 0 33.333%;
+    max-width: 33.333%;
+}
+.erp-custom-boxes-row > .erp-custom-box.cbox-w-two-thirds:only-child {
+    flex: 0 0 66.666%;
+    max-width: 66.666%;
+}
+.erp-custom-box-title {
+    font-weight: 800;
+    font-size: 0.96em;
+    margin-bottom: 5px;
+    padding-bottom: 3px;
+    border-bottom: 1px dashed #cbd5e1;
+}
+.erp-custom-box:not(.cbox-bordered) {
+    border: none;
+}
+.erp-custom-box:not(.cbox-bg) {
+    background: transparent;
+}
+.erp-custom-boxes-row .erp-print-party-box {
+    margin-bottom: 0;
+    box-sizing: border-box;
+    min-width: 0;
+}
+.erp-custom-boxes-row .erp-print-party-box.cbox-w-auto {
+    flex: 1 1 0;
+}
+.erp-custom-boxes-row .erp-print-party-box.cbox-w-half {
+    flex: 0 1 calc(50% - 5px);
+    max-width: calc(50% - 5px);
+}
+.erp-custom-boxes-row .erp-print-party-box.cbox-w-third {
+    flex: 0 1 calc(33.333% - 7px);
+    max-width: calc(33.333% - 7px);
+}
+.erp-custom-boxes-row .erp-print-party-box.cbox-w-two-thirds {
+    flex: 0 1 calc(66.666% - 5px);
+    max-width: calc(66.666% - 5px);
+}
+.erp-custom-boxes-row .erp-print-party-box.cbox-w-full {
+    flex: 1 1 100%;
+    width: 100%;
+}
+.erp-custom-boxes-row .erp-print-party-box:not(.cbox-w-full) .erp-print-party-grid.cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+}
+
+
 

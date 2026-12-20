@@ -27,15 +27,17 @@
         CurrentId = null,
         TransactionTypeId = Model.Id,
         Mode = "Create",
-        TransactionTypeName = Model.LocalizedName,
-        BranchName = ViewBag.CurrentBranchName as string
+        TransactionTypeName = null,
+        BranchName = null,
+        NewDocumentUrl = Url.Action("Create", "Documents", new { transactionTypeId = Model.Id, module = Model.Module }),
+        OpenNewDocumentInNewTab = true
     })
     <form id="afForm" style="display:none">
         @Html.AntiForgeryToken()
     </form>
 
-    <!-- Standardized ERP Page Header -->
-    <div class="erp-page-header">
+    <!-- Compact ERP Transaction Command Header -->
+    <div class="erp-page-header erp-tx-header-compact">
         <div class="erp-page-header-main">
             <span class="erp-page-header-icon">
                 <i class="fa-solid fa-file-invoice-dollar"></i>
@@ -44,9 +46,6 @@
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h1 class="erp-page-title">{{ currentType.localizedName }}</h1>
                     <span class="erp-badge erp-badge-neutral erp-code">{{ currentType.code }}</span>
-                    <span class="erp-badge erp-badge-primary">
-                        <i class="fa-solid fa-code-branch"></i>@ViewBag.CurrentBranchName
-                    </span>
                     <span v-if="currentType.inventoryEffect === 2" class="erp-badge erp-badge-danger"><span class="erp-badge-dot"></span>@T("صرف من المخزن", "Stock Issue")</span>
                     <span v-else-if="currentType.inventoryEffect === 3" class="erp-badge erp-badge-success"><span class="erp-badge-dot"></span>@T("استلام بالمخزن", "Stock Receipt")</span>
                     <span v-else class="erp-badge erp-badge-neutral"><span class="erp-badge-dot"></span>@T("بدون حركة مخزنية", "Non-Stock")</span>
@@ -54,7 +53,23 @@
             </div>
         </div>
         <div class="erp-page-header-actions">
-            <div class="input-group input-group-sm" style="width: 260px;">
+            @if (canViewPrice)
+            {
+                <div class="erp-tx-net-pill" title="@T("الصافي النهائي المطلوب", "Net Grand Total")">
+                    <i class="fa-solid fa-coins"></i>
+                    <span class="erp-tx-net-label">@T("الصافي:", "Net:")</span>
+                    <span class="erp-num">{{ formatNumber(header.totalAmountNet) }}</span>
+                </div>
+            }
+            <a v-if="currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4"
+               id="btnOpenConvertWizard"
+               :href="'@Url.Action("Convert", "Documents")?targetTransactionTypeId=' + currentType.id"
+               class="btn btn-erp-secondary btn-sm"
+               title="@T("استدعاء أصناف هذا المستند تلقائياً من مستند سابق (Alt+M)", "Pull items automatically from a previous document (Alt+M)")">
+                <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                <span>@T("استدعاء من مستند", "Import Lines")</span>
+            </a>
+            <div class="input-group input-group-sm" style="width: 240px;">
                 <span class="input-group-text bg-light fw-semibold" style="font-size: 12px;">@T("نوع الحركة", "Type")</span>
                 <select class="form-select erp-select fw-semibold" v-model.number="selectedTypeId" @@change="onTypeChange" aria-label="@T("نوع الحركة", "Transaction Type")">
                     @foreach (var t in allowedTypes.Where(x => x.CanCreate))
@@ -63,54 +78,40 @@
                     }
                 </select>
             </div>
-            <a asp-action="Index" class="btn btn-erp-outline">
+            <a asp-action="Index" class="btn btn-erp-outline btn-sm">
                 <i class="fa-solid fa-xmark"></i>
                 <span>@T("إلغاء", "Cancel")</span>
             </a>
         </div>
     </div>
 
-    <!-- Live KPI Summary Strip -->
-    @if (canViewPrice)
-    {
-    <div class="erp-kpi-strip">
-        <div class="erp-kpi">
-            <div>
-                <span class="erp-kpi-label">@T("الإجمالي قبل الخصم", "Subtotal Before Tax")</span>
-                <span class="erp-kpi-value erp-num">{{ formatNumber(header.totalAmountBeforeTax) }}</span>
-            </div>
-            <span class="erp-kpi-icon"><i class="fa-solid fa-receipt"></i></span>
-        </div>
-        <div class="erp-kpi is-danger">
-            <div>
-                <span class="erp-kpi-label">@T("إجمالي الخصومات", "Total Discounts")</span>
-                <span class="erp-kpi-value erp-num text-danger">- {{ formatNumber(header.discountAmount) }}</span>
-            </div>
-            <span class="erp-kpi-icon"><i class="fa-solid fa-tags"></i></span>
-        </div>
-        <div class="erp-kpi is-warning">
-            <div>
-                <span class="erp-kpi-label">@T("الضرائب والمصاريف", "Tax & Additions")</span>
-                <span class="erp-kpi-value erp-num">+ {{ formatNumber((header.taxAmount || 0) + (header.totalAdditions || 0)) }}</span>
-            </div>
-            <span class="erp-kpi-icon"><i class="fa-solid fa-percent"></i></span>
-        </div>
-        <div class="erp-kpi is-success">
-            <div>
-                <span class="erp-kpi-label">@T("الصافي النهائي المطلوب", "Net Grand Total")</span>
-                <span class="erp-kpi-value erp-num text-success">{{ formatNumber(header.totalAmountNet) }}</span>
-            </div>
-            <span class="erp-kpi-icon"><i class="fa-solid fa-coins"></i></span>
-        </div>
-    </div>
-    }
-
     <!-- 1. Document Header Panel -->
-    <div class="erp-panel">
-        <div class="erp-panel-header">
-            <h2 class="erp-panel-title">
-                <i class="fa-solid fa-circle-info"></i>@T("البيانات الأساسية للمستند", "Document Header Information")
-            </h2>
+    <div class="erp-panel erp-tx-header-panel">
+        <div class="erp-panel-header flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h2 class="erp-panel-title mb-0">
+                    <i class="fa-solid fa-circle-info"></i>@T("البيانات الأساسية للمستند", "Document Header Information")
+                </h2>
+                <ul class="nav nav-pills nav-sm ms-2" role="tablist" v-if="showAdditionalTab" id="docHeaderTabs">
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link py-1 px-2 small fw-semibold"
+                                :class="{ active: activeHeaderTab === 'basic' }"
+                                data-testid="tab-doc-basic"
+                                @@click="activeHeaderTab = 'basic'">
+                            <i class="fa-solid fa-file-lines me-1"></i>@T("البيانات الأساسية", "Basic Data")
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link py-1 px-2 small fw-semibold"
+                                :class="{ active: activeHeaderTab === 'additional' }"
+                                data-testid="tab-doc-additional"
+                                @@click="activeHeaderTab = 'additional'">
+                            <i class="fa-solid fa-layer-group me-1"></i>@T("بيانات إضافية", "Additional Data")
+                            <span v-if="hasAnyAdditionalData" class="badge bg-info text-dark ms-1" style="font-size:10px;">●</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
             <div class="d-flex align-items-center gap-3 small text-muted">
                 <span class="d-none d-md-inline">
                     <kbd class="erp-kbd">Alt+N</kbd> @T("سطر جديد", "New Line") &nbsp;
@@ -120,7 +121,7 @@
             </div>
         </div>
         <div class="erp-panel-body">
-            <div class="row g-2">
+            <div class="row g-2" v-show="activeHeaderTab === 'basic' || !showAdditionalTab">
                 <!-- Date -->
                 <div class="col-12 col-sm-6 col-md-3 erp-field">
                     <label class="erp-label">@T("تاريخ المستند", "Document Date") <span class="erp-required">*</span></label>
@@ -238,44 +239,158 @@
                     <input type="text" class="form-control erp-input" v-model="header.notes" placeholder="@T("ملاحظات عامة...", "General notes...")" />
                 </div>
 
-                <!-- Accounting Impact Preview Strip -->
-                <div class="col-12 mt-2 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <span><i class="fa-solid fa-scale-balanced text-primary me-1"></i><strong>@T("الأثر المحاسبي التلقائي:", "Auto Accounting Impact:")</strong></span>
-                        <span class="erp-badge erp-badge-neutral">
-                            <template v-if="currentType.accountingEffect === 1">@T("قيد مالي تام (فاتورة + تكلفة المخزون)", "Full GL Entry (Invoice + COGS)")</template>
-                            <template v-else-if="currentType.accountingEffect === 2">@T("قيد تكلفة المخزون فقط", "Inventory Costing Entry Only")</template>
-                            <template v-else-if="currentType.accountingEffect === 3">@T("قيد حسابات الذمم والضريبة فقط", "AR/AP & Tax Entry Only")</template>
-                            <template v-else>@T("بدون قيد محاسبي", "No Accounting Entry")</template>
-                        </span>
-                    </div>
-                    <div v-if="currentType.accountingEffect !== 0" class="d-flex flex-wrap gap-1">
-                        <span v-if="currentType.defaultCreditAccountName" class="erp-badge erp-badge-neutral">
-                            @T("دائن:", "CR:") {{ currentType.defaultCreditAccountName }}
-                        </span>
-                        <span v-if="currentType.defaultDebitAccountName" class="erp-badge erp-badge-neutral">
-                            @T("مدين:", "DR:") {{ currentType.defaultDebitAccountName }}
-                        </span>
-                        <span v-if="currentType.defaultTaxAccountName" class="erp-badge erp-badge-neutral">
-                            @T("ضريبة:", "Tax:") {{ currentType.defaultTaxAccountName }}
-                        </span>
+            </div>
+
+            <!-- Additional Data Tab Pane (بيانات إضافية) -->
+            <div v-if="showAdditionalTab" v-show="activeHeaderTab === 'additional'" id="docAdditionalDataPane" data-testid="pane-doc-additional">
+                <div class="erp-add-data-stack">
+                    <!-- Group 1: بيانات المندوب والتسليم (Representative & Delivery) -->
+                    <section class="erp-add-group erp-add-group--ops"
+                             v-if="currentType.showRepresentative || currentType.showDriver || currentType.showVehicle"
+                             data-testid="group-doc-delivery">
+                        <div class="erp-add-group-header">
+                            <div class="erp-add-group-title">
+                                <span class="erp-add-group-icon"><i class="fa-solid fa-truck-fast"></i></span>
+                                <span>@T("بيانات المندوب والتسليم", "Representative & Delivery")</span>
+                            </div>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <!-- المندوب (Representative) -->
+                            <div class="col-12 col-sm-6 col-lg-3 erp-field" v-if="currentType.showRepresentative" data-testid="field-doc-representative">
+                                <label class="erp-label">@T("المندوب", "Representative")</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control erp-input" :value="additionalDisplay.salesmanText"
+                                           placeholder="@T("ابحث عن المندوب...", "Search representative...")" readonly
+                                           @@click="openAdditionalLookup('salesman')" style="cursor:pointer;" />
+                                    <button type="button" class="btn btn-outline-secondary" v-if="header.salesmanId" @@click="clearAdditionalField('salesman')" title="@T("تفريغ", "Clear")">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-erp-outline" data-testid="btn-lookup-salesman" @@click="openAdditionalLookup('salesman')" title="@T("بحث في المناديب", "Search Representatives")">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- السائق (Driver) -->
+                            <div class="col-12 col-sm-6 col-lg-3 erp-field" v-if="currentType.showDriver" data-testid="field-doc-driver">
+                                <label class="erp-label">@T("السائق", "Driver")</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control erp-input" :value="additionalDisplay.driverText"
+                                           placeholder="@T("ابحث عن السائق...", "Search driver...")" readonly
+                                           @@click="openAdditionalLookup('driver')" style="cursor:pointer;" />
+                                    <button type="button" class="btn btn-outline-secondary" v-if="header.driverId" @@click="clearAdditionalField('driver')" title="@T("تفريغ", "Clear")">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-erp-outline" data-testid="btn-lookup-driver" @@click="openAdditionalLookup('driver')" title="@T("بحث في السائقين", "Search Drivers")">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- السيارة (Vehicle) -->
+                            <div class="col-12 col-sm-6 col-lg-3 erp-field" v-if="currentType.showVehicle" data-testid="field-doc-vehicle">
+                                <label class="erp-label">@T("السيارة", "Vehicle")</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control erp-input" :value="additionalDisplay.vehicleText"
+                                           placeholder="@T("ابحث عن السيارة...", "Search vehicle...")" readonly
+                                           @@click="openAdditionalLookup('vehicle')" style="cursor:pointer;" />
+                                    <button type="button" class="btn btn-outline-secondary" v-if="header.vehicleId" @@click="clearAdditionalField('vehicle')" title="@T("تفريغ", "Clear")">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-erp-outline" data-testid="btn-lookup-vehicle" @@click="openAdditionalLookup('vehicle')" title="@T("بحث في السيارات", "Search Vehicles")">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- رقم اللوحة (Auto-displayed from Vehicle) -->
+                            <div class="col-12 col-sm-6 col-lg-3 erp-field" v-if="currentType.showVehicle" data-testid="field-doc-plate">
+                                <label class="erp-label">@T("رقم اللوحة", "Plate Number")</label>
+                                <input type="text" class="form-control erp-input font-monospace" :value="additionalDisplay.vehiclePlateNumber"
+                                       placeholder="@T("يعرض تلقائياً عند اختيار السيارة", "Auto-filled from vehicle")" readonly />
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Row 2: Compact Side-by-Side Groups on Wide Screens (Notes + Commission) -->
+                    <div class="row g-2 align-items-stretch">
+                        <!-- Group 2: ملاحظات المحاسب (Accountant Notes) -->
+                        <div class="col-12 col-lg-5">
+                            <section class="erp-add-group erp-add-group--notes" data-testid="group-doc-accountant-notes">
+                                <div class="erp-add-group-header">
+                                    <div class="erp-add-group-title">
+                                        <span class="erp-add-group-icon"><i class="fa-solid fa-file-signature"></i></span>
+                                        <span>@T("ملاحظات المحاسب", "Accountant Notes")</span>
+                                    </div>
+                                    <span class="erp-add-group-hint">@T("ملاحظات داخلية فقط", "Internal notes only")</span>
+                                </div>
+                                <div class="erp-field flex-grow-1" data-testid="field-doc-accountant-notes">
+                                    <textarea class="form-control erp-input w-100" rows="2" maxlength="2000" v-model="header.accountantNotes"
+                                              placeholder="@T("أدخل ملاحظات المحاسب هنا...", "Enter accountant notes here...")"></textarea>
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- Group 3: بيانات العمولة (Commission Data) -->
+                        <div class="col-12 col-lg-7">
+                            <section class="erp-add-group erp-add-group--commission" data-testid="group-doc-commission">
+                                <div class="erp-add-group-header">
+                                    <div class="erp-add-group-title">
+                                        <span class="erp-add-group-icon"><i class="fa-solid fa-hand-holding-dollar"></i></span>
+                                        <span>@T("بيانات العمولة", "Commission Data")</span>
+                                    </div>
+                                    <span class="erp-add-group-hint">@T("تسجيل فقط — لا ينشئ قيداً تلقائياً", "Record only — no automatic GL entry")</span>
+                                </div>
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-12 col-sm-8 erp-field" data-testid="field-doc-commission-account">
+                                        <label class="erp-label">@T("حساب مستحق العمولة (دائنون العمولات)", "Commission Payable Account")</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" class="form-control erp-input" :value="additionalDisplay.commissionAccountText"
+                                                   placeholder="@T("ابحث في حسابات دائنون العمولات...", "Search Commission Creditors accounts...")" readonly
+                                                   @@click="openAdditionalLookup('commission_creditor_account')" style="cursor:pointer;" />
+                                            <button type="button" class="btn btn-outline-secondary" v-if="header.commissionAccountId" @@click="clearAdditionalField('commission_creditor_account')" title="@T("تفريغ", "Clear")">
+                                                <i class="fa-solid fa-xmark"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-erp-outline" data-testid="btn-lookup-commission-account" @@click="openAdditionalLookup('commission_creditor_account')" title="@T("بحث في دائنون العمولات", "Search Commission Creditors")">
+                                                <i class="fa-solid fa-magnifying-glass"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-sm-4 erp-field" data-testid="field-doc-commission-amount">
+                                        <label class="erp-label">@T("قيمة العمولة", "Commission Amount")</label>
+                                        <input type="number" class="form-control erp-input erp-num text-end" min="0" step="any"
+                                               v-model="header.commissionAmount" placeholder="0.00" />
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-
-    <!-- Conversion Import Helper Banner -->
-    <div v-if="currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4" class="erp-toolbar" style="background-color: var(--erp-info-subtle); border-color: var(--erp-info-border);">
-        <div class="small" style="color: var(--erp-info);">
-            <i class="fa-solid fa-circle-info me-2"></i>
-            <strong>@T("استدعاء بنود:", "Import Lines:")</strong>
-            <span>@T("استدعاء أصناف هذا المستند تلقائياً من مستند سابق (أمر شغل / أمر شراء / إذن تسليم أو استلام)", "Pull items automatically from a previous document (Order / Delivery / Receipt)")</span>
+        <!-- Compact Accounting Impact Footer Strip -->
+        <div class="erp-tx-acct-strip">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <span><i class="fa-solid fa-scale-balanced text-primary me-1"></i><strong>@T("الأثر المحاسبي:", "Accounting Impact:")</strong></span>
+                <span class="erp-badge erp-badge-neutral">
+                    <template v-if="currentType.accountingEffect === 1">@T("قيد مالي تام (فاتورة + تكلفة المخزون)", "Full GL Entry (Invoice + COGS)")</template>
+                    <template v-else-if="currentType.accountingEffect === 2">@T("قيد تكلفة المخزون فقط", "Inventory Costing Entry Only")</template>
+                    <template v-else-if="currentType.accountingEffect === 3">@T("قيد حسابات الذمم والضريبة فقط", "AR/AP & Tax Entry Only")</template>
+                    <template v-else>@T("بدون قيد محاسبي", "No Accounting Entry")</template>
+                </span>
+            </div>
+            <div v-if="currentType.accountingEffect !== 0" class="d-flex flex-wrap gap-1">
+                <span v-if="currentType.defaultCreditAccountName" class="erp-badge erp-badge-neutral">
+                    @T("دائن:", "CR:") {{ currentType.defaultCreditAccountName }}
+                </span>
+                <span v-if="currentType.defaultDebitAccountName" class="erp-badge erp-badge-neutral">
+                    @T("مدين:", "DR:") {{ currentType.defaultDebitAccountName }}
+                </span>
+                <span v-if="currentType.defaultTaxAccountName" class="erp-badge erp-badge-neutral">
+                    @T("ضريبة:", "Tax:") {{ currentType.defaultTaxAccountName }}
+                </span>
+            </div>
         </div>
-        <a :href="'@Url.Action("Convert", "Documents")?targetTransactionTypeId=' + currentType.id" class="btn btn-erp-secondary btn-sm">
-            <i class="fa-solid fa-arrow-right-arrow-left"></i>
-            <span>@T("فتح معالج الاستدعاء والتحويل", "Open Conversion Wizard")</span>
-        </a>
     </div>
 
     <!-- 2. Detail Lines Panel -->
@@ -311,7 +426,7 @@
                     </tr>
                 </thead>
                     <tbody>
-                        <tr v-for="(line, idx) in lines" :key="line.id">
+                        <tr v-for="(line, idx) in lines" :key="line.id" :data-line-idx="idx">
                             <td class="text-center fw-semibold text-muted erp-num">{{ idx + 1 }}</td>
 
                             <!-- Item Search / Select with Search Modal Button -->
@@ -1148,12 +1263,85 @@
                     exchangeRate: currenciesList.length > 0 ? (currenciesList[0].exchangeRate || 1.0) : 1.0,
                     referenceNumber: '',
                     notes: '',
+                    salesmanId: null,
+                    driverId: null,
+                    vehicleId: null,
+                    accountantNotes: '',
+                    commissionAccountId: null,
+                    commissionAmount: null,
                     totalAmountBeforeTax: 0,
                     discountAmount: 0,
                     totalAdditions: 0,
                     taxAmount: 0,
                     totalAmountNet: 0
                 });
+
+                const activeHeaderTab = ref('basic');
+                const additionalDisplay = reactive({
+                    salesmanText: '',
+                    driverText: '',
+                    vehicleText: '',
+                    vehiclePlateNumber: '',
+                    commissionAccountText: ''
+                });
+
+                const showAdditionalTab = computed(() => !!(
+                    currentType.showAdditionalDataTab ||
+                    currentType.showRepresentative ||
+                    currentType.showDriver ||
+                    currentType.showVehicle
+                ));
+
+                const hasAnyAdditionalData = computed(() => !!(
+                    header.salesmanId ||
+                    header.driverId ||
+                    header.vehicleId ||
+                    (header.accountantNotes && header.accountantNotes.trim().length > 0) ||
+                    header.commissionAccountId ||
+                    (header.commissionAmount !== null && header.commissionAmount !== '' && Number(header.commissionAmount) > 0)
+                ));
+
+                function openAdditionalLookup(type) {
+                    if (!window.ErpLookup) return;
+                    window.ErpLookup.openModal({
+                        type: type,
+                        filters: { branchId: header.branchId || @(ViewBag.CurrentBranchId ?? 0) },
+                        onSelect: function (item) {
+                            const label = item.code ? (item.code + ' - ' + (item.nameAr || item.nameEn || '')) : (item.nameAr || item.nameEn || '');
+                            if (type === 'salesman') {
+                                header.salesmanId = item.id;
+                                additionalDisplay.salesmanText = label;
+                            } else if (type === 'driver') {
+                                header.driverId = item.id;
+                                additionalDisplay.driverText = label;
+                            } else if (type === 'vehicle') {
+                                header.vehicleId = item.id;
+                                additionalDisplay.vehicleText = label;
+                                additionalDisplay.vehiclePlateNumber = (item.extraData && item.extraData.plateNumber) ? item.extraData.plateNumber : (item.badgeText || '');
+                            } else if (type === 'commission_creditor_account') {
+                                header.commissionAccountId = item.id;
+                                additionalDisplay.commissionAccountText = label;
+                            }
+                        }
+                    });
+                }
+
+                function clearAdditionalField(type) {
+                    if (type === 'salesman') {
+                        header.salesmanId = null;
+                        additionalDisplay.salesmanText = '';
+                    } else if (type === 'driver') {
+                        header.driverId = null;
+                        additionalDisplay.driverText = '';
+                    } else if (type === 'vehicle') {
+                        header.vehicleId = null;
+                        additionalDisplay.vehicleText = '';
+                        additionalDisplay.vehiclePlateNumber = '';
+                    } else if (type === 'commission_creditor_account') {
+                        header.commissionAccountId = null;
+                        additionalDisplay.commissionAccountText = '';
+                    }
+                }
 
                 const lines = ref([
                     createDefaultLine()
@@ -2023,6 +2211,14 @@
                         }
                     }
 
+                    const parsedCommissionAmount = (header.commissionAmount === null || header.commissionAmount === undefined || header.commissionAmount === '')
+                        ? null
+                        : Number(header.commissionAmount);
+                    if (parsedCommissionAmount !== null && (isNaN(parsedCommissionAmount) || parsedCommissionAmount < 0)) {
+                        alert('@T("قيمة العمولة لا يمكن أن تكون سالبة.", "Commission amount cannot be negative.")');
+                        return;
+                    }
+
                     isSubmitting.value = true;
                     const payload = {
                         transactionTypeId: currentType.id,
@@ -2037,6 +2233,12 @@
                         exchangeRate: header.exchangeRate,
                         referenceNumber: header.referenceNumber,
                         notes: header.notes,
+                        salesmanId: header.salesmanId,
+                        driverId: header.driverId,
+                        vehicleId: header.vehicleId,
+                        accountantNotes: header.accountantNotes,
+                        commissionAccountId: header.commissionAccountId,
+                        commissionAmount: parsedCommissionAmount,
                         totalAdditions: header.totalAdditions,
                         adjustments: adjustments.value.map(a => ({
                             documentAdjustmentId: a.documentAdjustmentId,
@@ -2109,16 +2311,72 @@
 
                     // Register ERP Design System Screen Shortcuts
                     if (window.ErpUI && window.ErpUI.registerShortcut) {
-                        window.ErpUI.registerShortcut({ keys: 'Alt + N', descriptionAr: 'إضافة سطر صنف جديد', descriptionEn: 'Add new document line' });
-                        window.ErpUI.registerShortcut({ keys: 'Ctrl + S', descriptionAr: 'حفظ المستند', descriptionEn: 'Save document' });
+                        window.ErpUI.registerShortcut({ keys: 'Ctrl + S', descriptionAr: 'حفظ المستند', descriptionEn: 'Save document', scopeAr: 'شاشة المستند', scopeEn: 'Document', group: 'screen' });
+                        window.ErpUI.registerShortcut({ keys: 'Alt + N', descriptionAr: 'إضافة سطر صنف جديد', descriptionEn: 'Add new item line', scopeAr: 'شاشة المستند', scopeEn: 'Document', group: 'screen' });
+                        window.ErpUI.registerShortcut({ keys: 'F2', descriptionAr: 'فتح البحث المتقدم للأصناف في السطر الحالي', descriptionEn: 'Open Advanced Item Lookup for current line', scopeAr: 'شاشة المستند', scopeEn: 'Document', group: 'screen' });
+                        if (requiresParty.value) {
+                            window.ErpUI.registerShortcut({ keys: 'F3', descriptionAr: 'فتح البحث المتقدم للعميل / المورد', descriptionEn: 'Open Advanced Customer / Vendor Lookup', scopeAr: 'شاشة المستند', scopeEn: 'Document', group: 'screen' });
+                        }
+                        window.ErpUI.registerShortcut({ keys: 'Alt + Delete', descriptionAr: 'حذف سطر الصنف الحالي', descriptionEn: 'Delete current item line', scopeAr: 'شاشة المستند', scopeEn: 'Document', group: 'screen' });
+                        if (currentType.baseNature === 1 || currentType.baseNature === 3 || currentType.baseNature === 4) {
+                            window.ErpUI.registerShortcut({ keys: 'Alt + M', descriptionAr: 'فتح معالج الاستدعاء والتحويل من مستند سابق', descriptionEn: 'Open Import / Conversion Wizard', scopeAr: 'شاشة المستند', scopeEn: 'Document', group: 'screen' });
+                        }
                     }
+
+                    function getActiveLineIndex() {
+                        const row = document.activeElement && document.activeElement.closest ? document.activeElement.closest('tr[data-line-idx]') : null;
+                        if (row) {
+                            const idx = parseInt(row.getAttribute('data-line-idx'), 10);
+                            if (!isNaN(idx) && idx >= 0 && idx < lines.value.length) return idx;
+                        }
+                        const emptyIdx = lines.value.findIndex(l => !l.itemId || l.itemId <= 0);
+                        return emptyIdx >= 0 ? emptyIdx : Math.max(0, lines.value.length - 1);
+                    }
+
                     document.addEventListener('keydown', function (e) {
-                        if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n') {
-                            e.preventDefault();
-                            addNewLine();
-                        } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+                        const code = e.code || '';
+                        // Ctrl + S -> Save Document
+                        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (code === 'KeyS' || e.key.toLowerCase() === 's')) {
                             e.preventDefault();
                             if (!isSubmitting.value) saveDocument();
+                            return;
+                        }
+                        // Alt + N -> Add New Line
+                        if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (code === 'KeyN' || e.key.toLowerCase() === 'n')) {
+                            e.preventDefault();
+                            addNewLine();
+                            return;
+                        }
+                        // F2 -> Advanced Item Lookup for current/active line
+                        if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                            e.preventDefault();
+                            const idx = getActiveLineIndex();
+                            if (lines.value[idx]) openItemModal(lines.value[idx]);
+                            return;
+                        }
+                        // F3 -> Advanced Party Lookup
+                        if (e.key === 'F3' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                            if (requiresParty.value) {
+                                e.preventDefault();
+                                openPartySearchModal();
+                            }
+                            return;
+                        }
+                        // Alt + Delete -> Remove current/active line
+                        if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Delete' || code === 'Delete')) {
+                            if (lines.value.length > 1) {
+                                e.preventDefault();
+                                removeLine(getActiveLineIndex());
+                            }
+                            return;
+                        }
+                        // Alt + M -> Open Conversion / Import Wizard
+                        if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (code === 'KeyM' || e.key.toLowerCase() === 'm')) {
+                            const convLink = document.getElementById('btnOpenConvertWizard');
+                            if (convLink && convLink.href) {
+                                e.preventDefault();
+                                window.location.href = convLink.href;
+                            }
                         }
                     });
                 });
@@ -2209,6 +2467,12 @@
                     removeSerial,
                     formatNumber,
                     taxRatesList,
+                    activeHeaderTab,
+                    additionalDisplay,
+                    showAdditionalTab,
+                    hasAnyAdditionalData,
+                    openAdditionalLookup,
+                    clearAdditionalField,
                     saveDocument
                 };
             }

@@ -483,15 +483,21 @@
                     }
                 }
 
-                const html = window.ErpPrintEngine.buildDocumentHtml(cfg, resolved, {
+                const useServer = window.ErpPrintEngine.needsServerRender && window.ErpPrintEngine.needsServerRender(cfg);
+                const rendered = await window.ErpPrintEngine.renderDocumentHtmlAsync(cfg, resolved, {
                     title: titleEl ? titleEl.textContent.trim() : document.title,
                     docInfo,
                     metaItems,
-                    headers: activeHeaders,
-                    rows: activeRows,
-                    tfootHtml: activeTfoot,
+                    headers: useServer ? headers : activeHeaders,
+                    rows: useServer ? rows : activeRows,
+                    tfootHtml: useServer ? tfootHtml : activeTfoot,
                     summaryHtml: summaryEl ? summaryEl.innerHTML : ''
-                }, true);
+                }, true, {
+                    reportKey: 'CashBankVouchers.Print',
+                    templateId: resolved.activeTemplateId,
+                    documentId: @Model.Id
+                });
+                const html = rendered.html;
 
                 const host = document.getElementById('savedVoucherTemplateHost');
                 host.innerHTML = html;

@@ -253,7 +253,7 @@
 
                 <div class="col-lg-2 col-md-3">
                     <div class="input-group input-group-sm">
-                        <input type="text" name="searchTerm" class="form-control" placeholder="@T("بحث برقم المستند أو الطرف...", "Search doc # or party...")" value="@searchTerm" />
+                        <input type="text" id="docIndexSearchInput" name="searchTerm" class="form-control" placeholder="@T("بحث برقم المستند أو الطرف...", "Search doc # or party...")" value="@searchTerm" />
                         <button type="submit" class="btn btn-steel">
                             <i class="fa-solid fa-search"></i>
                         </button>
@@ -270,7 +270,7 @@
                 </div>
 
                 <div class="col-lg-1 col-md-1 text-end">
-                    <a asp-action="Index" asp-route-module="@selectedModule" class="btn btn-outline-secondary btn-sm w-100" title="@T("مسح التصفية والبحث", "Clear filters")">
+                    <a id="btnResetDocFilters" asp-action="Index" asp-route-module="@selectedModule" class="btn btn-outline-secondary btn-sm w-100" title="@T("مسح التصفية والبحث (Alt+R)", "Clear filters (Alt+R)")">
                         <i class="fa-solid fa-filter-circle-xmark"></i>
                     </a>
                 </div>
@@ -285,7 +285,7 @@
                 <thead>
                     <tr>
                         <th style="width: 140px;">@T("رقم المستند", "Doc #")</th>
-                        <th style="width: 105px;">@T("التاريخ", "Date")</th>
+                        <th class="text-center" style="width: 115px;">@T("التاريخ", "Date")</th>
                         <th>@T("نوع الحركة", "Transaction Type")</th>
                         <th>@T("الطرف (عميل / مورد)", "Party (Customer / Vendor)")</th>
                         <th class="text-end" style="width: 135px;">@T("إجمالي المستند", "Net Total")</th>
@@ -311,7 +311,9 @@
                             <td class="font-monospace fw-bold text-primary">
                                 <a asp-action="Details" asp-route-id="@doc.Id" class="text-decoration-none">@doc.DocumentNumber</a>
                             </td>
-                            <td class="doc-num text-muted">@SystemFormat.FormatDate(doc.DocumentDate)</td>
+                            <td class="text-center text-muted text-nowrap">
+                                <span dir="ltr" class="d-inline-block font-monospace" style="unicode-bidi: isolate;">@SystemFormat.FormatDate(doc.DocumentDate).Replace("\u200F", "").Replace("\u200E", "")</span>
+                            </td>
                             <td>
                                 <span class="fw-semibold">@doc.TransactionTypeName</span>
                                 <span class="badge bg-light text-muted border ms-1 small">@doc.TransactionTypeCode</span>
@@ -539,6 +541,55 @@
                         this.disabled = false;
                     }
                 });
+            });
+
+            // Register Documents Index Keyboard Shortcuts
+            if (window.ErpUI && typeof window.ErpUI.registerShortcut === 'function') {
+                window.ErpUI.registerShortcut({ keys: '/ أو Alt + F', descriptionAr: 'التركيز المباشر على خانة البحث في الجدول', descriptionEn: 'Focus table search input', scopeAr: 'سجل المستندات', scopeEn: 'Documents List', group: 'screen' });
+                window.ErpUI.registerShortcut({ keys: 'Alt + + / Insert', descriptionAr: 'فتح قائمة إنشاء مستند جديد', descriptionEn: 'Open Create New Document menu', scopeAr: 'سجل المستندات', scopeEn: 'Documents List', group: 'screen' });
+                window.ErpUI.registerShortcut({ keys: 'Alt + R', descriptionAr: 'مسح الفلاتر وإعادة تحميل السجل', descriptionEn: 'Clear filters & reload', scopeAr: 'سجل المستندات', scopeEn: 'Documents List', group: 'screen' });
+            }
+
+            document.addEventListener('keydown', function (e) {
+                const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+                const inInput = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+                const code = e.code || '';
+
+                // '/' (when not typing) or Alt + F -> Focus table search
+                if ((!inInput && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === '/') ||
+                    (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (code === 'KeyF' || e.key.toLowerCase() === 'f'))) {
+                    const searchEl = document.getElementById('docIndexSearchInput');
+                    if (searchEl) {
+                        e.preventDefault();
+                        searchEl.focus();
+                        searchEl.select();
+                    }
+                    return;
+                }
+
+                // Alt + '+' (Equal / NumpadAdd) or Alt + Insert -> Open Create New Document dropdown
+                if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'Equal' || code === 'NumpadAdd' || code === 'Insert' || e.key === '+' || e.key === 'Insert')) {
+                    const toggleBtn = document.getElementById('btnCreateDocDropdown');
+                    if (toggleBtn && window.bootstrap && window.bootstrap.Dropdown) {
+                        e.preventDefault();
+                        const dd = window.bootstrap.Dropdown.getOrCreateInstance(toggleBtn);
+                        dd.show();
+                        setTimeout(() => {
+                            const typeSearch = document.getElementById('docTypeSearchInput');
+                            if (typeSearch) typeSearch.focus();
+                        }, 60);
+                    }
+                    return;
+                }
+
+                // Alt + R -> Reset filters
+                if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (code === 'KeyR' || e.key.toLowerCase() === 'r')) {
+                    const resetBtn = document.getElementById('btnResetDocFilters');
+                    if (resetBtn && resetBtn.href) {
+                        e.preventDefault();
+                        window.location.href = resetBtn.href;
+                    }
+                }
             });
         });
 

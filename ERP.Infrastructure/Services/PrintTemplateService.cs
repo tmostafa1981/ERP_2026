@@ -12,6 +12,7 @@ using ERP.Application.Models;
 using ERP.Domain.Entities;
 using ERP.Domain.Enums;
 using ERP.Infrastructure.Data;
+using ERP.Infrastructure.Services.Printing;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP.Infrastructure.Services
@@ -27,10 +28,14 @@ namespace ERP.Infrastructure.Services
         private const string AuditModuleName = "SystemSettings";
         private const string AuditEntityName = "PrintTemplate";
 
-        private const int MaxConfigJsonBytes = 64 * 1024; // 64 KB
+        private const int MaxConfigJsonBytes = 64 * 1024; // 64 KB for visual mode
+        private const int MaxCustomHtmlConfigJsonBytes = 256 * 1024; // 256 KB for custom_html mode
         private const int MaxColumnsCount = 50;
         private const int MaxSignaturesCount = 10;
         private const int MaxPartyFieldsCount = 20;
+        private const int MaxHeaderDocFieldsCount = 24;
+        private const int MaxCustomBoxesCount = 10;
+        private const int MaxCustomBoxFieldsCount = 20;
 
         private static readonly Regex HexColorRegex = new("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
         private static readonly Regex SafeColumnWidthRegex = new(@"^\d{1,3}(%|px|mm)$", RegexOptions.Compiled);
@@ -67,12 +72,22 @@ namespace ERP.Infrastructure.Services
 
         private static readonly HashSet<string> AllowedPartyLayouts = new(StringComparer.OrdinalIgnoreCase)
         {
-            "1", "2", "3", "inline"
+            "1", "2", "3", "inline", "rows"
         };
 
         private static readonly HashSet<string> AllowedPartyPlacements = new(StringComparer.OrdinalIgnoreCase)
         {
-            "full", "side-by-side-meta", "right", "left"
+            "full", "side-by-side-meta", "side-by-side-boxes", "right", "left"
+        };
+
+        private static readonly HashSet<string> AllowedPartyBoxWidths = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "auto", "half", "third", "two-thirds", "full"
+        };
+
+        private static readonly HashSet<string> AllowedPartyBoxSides = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "right", "left"
         };
 
         private static readonly HashSet<string> AllowedAlignments = new(StringComparer.OrdinalIgnoreCase)
@@ -83,6 +98,99 @@ namespace ERP.Infrastructure.Services
         private static readonly HashSet<string> AllowedPartySpans = new(StringComparer.OrdinalIgnoreCase)
         {
             "1", "2", "full"
+        };
+
+        private static readonly HashSet<string> AllowedTemplateModes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "visual", "custom_html"
+        };
+
+        private static readonly HashSet<string> AllowedColumnFormats = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "text", "number", "currency", "percent", "integer"
+        };
+
+        private static readonly HashSet<string> AllowedColumnAggregates = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "none", "sum", "avg", "min", "max", "count"
+        };
+
+        private static readonly HashSet<string> AllowedQrPositions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "header", "summary", "footer"
+        };
+
+        private static readonly HashSet<string> AllowedTafqeetLanguages = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "ar", "en"
+        };
+
+        private static readonly HashSet<string> AllowedPrinterRoles = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "auto", "A4", "A5", "Thermal80", "Barcode"
+        };
+
+        private static readonly HashSet<string> AllowedSummaryPlacements = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "left", "right", "center", "full"
+        };
+
+        private static readonly HashSet<string> AllowedSummaryLayouts = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "box", "inline", "compact"
+        };
+
+        private static readonly HashSet<string> AllowedHeaderDocPlacements = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "header-side", "below-full", "below-right", "below-center", "below-left"
+        };
+
+        private static readonly HashSet<string> AllowedHeaderDocLayouts = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "inline", "1", "2", "3", "4", "rows"
+        };
+
+        private static readonly HashSet<string> AllowedCustomBoxPositions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "below-header", "above-table", "below-table"
+        };
+
+        private static readonly HashSet<string> AllowedCustomBoxWidths = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "full", "half", "third", "two-thirds"
+        };
+
+        private static readonly Dictionary<string, string> AllowedCustomBoxFieldKeys = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // Document fields
+            ["doc.docNumber"] = "doc.docNumber",
+            ["doc.docDate"] = "doc.docDate",
+            ["doc.transactionType"] = "doc.transactionType",
+            ["doc.paymentType"] = "doc.paymentType",
+            ["doc.currency"] = "doc.currency",
+            ["doc.referenceNumber"] = "doc.referenceNumber",
+            ["doc.salesman"] = "doc.salesman",
+            ["doc.driverName"] = "doc.driverName",
+            ["doc.driverPhone"] = "doc.driverPhone",
+            ["doc.vehicleName"] = "doc.vehicleName",
+            ["doc.vehiclePlateNumber"] = "doc.vehiclePlateNumber",
+            ["doc.accountantNotes"] = "doc.accountantNotes",
+            ["doc.commissionAccount"] = "doc.commissionAccount",
+            ["doc.commissionAmount"] = "doc.commissionAmount",
+            ["doc.docNotes"] = "doc.docNotes",
+            ["doc.createdBy"] = "doc.createdBy",
+            ["doc.createdAt"] = "doc.createdAt",
+            // Party fields
+            ["party.name"] = "party.name",
+            ["party.code"] = "party.code",
+            ["party.phone"] = "party.phone",
+            ["party.address"] = "party.address",
+            ["party.taxNumber"] = "party.taxNumber",
+            ["party.commercialRegister"] = "party.commercialRegister",
+            ["party.email"] = "party.email",
+            ["party.salesmanName"] = "party.salesmanName",
+            ["party.categoryName"] = "party.categoryName",
+            ["party.notes"] = "party.notes"
         };
 
         private static readonly HashSet<string> AllowedSections = new(StringComparer.OrdinalIgnoreCase)
@@ -580,12 +688,32 @@ namespace ERP.Infrastructure.Services
             return restricted;
         }
 
+        public static bool IsRestrictedFinancialKey(string? key, bool canViewPrice, bool canViewCost)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return false;
+            var trimmed = key.Trim();
+            if (!canViewPrice && PriceRestrictedKeys.Contains(trimmed))
+                return true;
+            if (!canViewCost && CostRestrictedKeys.Contains(trimmed))
+                return true;
+            return false;
+        }
+
         private static bool IsColumnRestricted(PrintColumnConfigDto col, HashSet<string> restricted)
         {
             if (restricted.Count == 0) return false;
             var key = (col.Key ?? string.Empty).Trim();
             var label = (col.Label ?? string.Empty).Trim();
-            return restricted.Contains(key) || restricted.Contains(label);
+            if (restricted.Contains(key) || restricted.Contains(label))
+                return true;
+
+            if (col.IsCalculated && !string.IsNullOrWhiteSpace(col.Formula))
+            {
+                var refs = SafeFormulaEvaluator.ExtractReferencedFields(col.Formula);
+                if (refs.Any(r => restricted.Contains(r)))
+                    return true;
+            }
+            return false;
         }
 
         private static void FilterRestrictedColumns(PrintTemplateConfigDto cfg, HashSet<string> restricted)
@@ -594,6 +722,39 @@ namespace ERP.Infrastructure.Services
             cfg.Columns = cfg.Columns
                 .Where(c => !IsColumnRestricted(c, restricted))
                 .ToList();
+        }
+
+        private static void FilterRestrictedCommissionFields(PrintTemplateConfigDto cfg, bool canViewPrice)
+        {
+            if (canViewPrice || cfg == null) return;
+
+            cfg.ShowHeaderCommissionAccount = false;
+            cfg.ShowHeaderCommissionAmount = false;
+
+            if (cfg.HeaderDocFields != null)
+            {
+                foreach (var f in cfg.HeaderDocFields)
+                {
+                    if (f.Key != null && (f.Key.Equals("commissionAccount", StringComparison.OrdinalIgnoreCase)
+                        || f.Key.Equals("commissionAmount", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        f.Visible = false;
+                    }
+                }
+            }
+
+            if (cfg.CustomBoxes != null)
+            {
+                foreach (var box in cfg.CustomBoxes)
+                {
+                    if (box.Fields == null) continue;
+                    box.Fields = box.Fields
+                        .Where(bf => bf.Key == null
+                            || (!bf.Key.Equals("doc.commissionAccount", StringComparison.OrdinalIgnoreCase)
+                                && !bf.Key.Equals("doc.commissionAmount", StringComparison.OrdinalIgnoreCase)))
+                        .ToList();
+                }
+            }
         }
 
         // ═══════════ DOCUMENT / REPORT SCOPE HELPERS ═══════════
@@ -772,8 +933,7 @@ namespace ERP.Infrastructure.Services
             if (rk.Equals("Documents.Details", StringComparison.OrdinalIgnoreCase) && module.HasValue)
             {
                 // Tailored valid columns per actual ERP TransactionType / Module
-                if (module == TransactionModule.Inventory || module == TransactionModule.Transfer
-                    || nature == DocumentBaseNature.IssueVoucher || nature == DocumentBaseNature.ReceiptVoucher)
+                if (module == TransactionModule.Inventory || module == TransactionModule.Transfer)
                 {
                     baseCols = new List<PrintColumnConfigDto>
                     {
@@ -783,10 +943,37 @@ namespace ERP.Infrastructure.Services
                         new() { Key = "التتبع", Label = "التتبع / السيريال", Order = 3 },
                         new() { Key = "الوحدة", Label = "الوحدة", Order = 4 },
                         new() { Key = "الكمية", Label = "الكمية", Order = 5 },
-                        new() { Key = "المستودع", Label = "المستودع", Order = 6 },
-                        new() { Key = "تكلفة الوحدة", Label = "تكلفة الوحدة", Order = 7 },
-                        new() { Key = "إجمالي القيمة", Label = "إجمالي القيمة", Order = 8 },
-                        new() { Key = "مركز التكلفة", Label = "مركز التكلفة", Order = 9, Visible = false }
+                        new() { Key = "محول", Label = "محول", Order = 6, Visible = false },
+                        new() { Key = "متبقي", Label = "متبقي", Order = 7, Visible = false },
+                        new() { Key = "المستودع", Label = "المستودع", Order = 8 },
+                        new() { Key = "تكلفة الوحدة", Label = "تكلفة الوحدة", Order = 9 },
+                        new() { Key = "الخصم", Label = "الخصم", Order = 10, Visible = false },
+                        new() { Key = "ض.ق.م (%)", Label = "ض.ق.م (%)", Order = 11, Visible = false },
+                        new() { Key = "قيمة الضريبة", Label = "قيمة الضريبة", Order = 12, Visible = false },
+                        new() { Key = "إجمالي القيمة", Label = "إجمالي القيمة", Order = 13 },
+                        new() { Key = "مركز التكلفة", Label = "مركز التكلفة", Order = 14, Visible = false }
+                    };
+                }
+                else if (nature == DocumentBaseNature.IssueVoucher || nature == DocumentBaseNature.ReceiptVoucher)
+                {
+                    // Sales Delivery Note / Purchase Goods Receipt: exact Documents/Details headers with financial cols hidden by default
+                    baseCols = new List<PrintColumnConfigDto>
+                    {
+                        new() { Key = "#", Label = "#", Order = 0 },
+                        new() { Key = "كود الصنف", Label = "كود الصنف", Order = 1 },
+                        new() { Key = "اسم الصنف", Label = "اسم الصنف", Order = 2 },
+                        new() { Key = "التتبع", Label = "التتبع", Order = 3 },
+                        new() { Key = "الوحدة", Label = "الوحدة", Order = 4 },
+                        new() { Key = "الكمية", Label = "الكمية", Order = 5 },
+                        new() { Key = "محول", Label = "محول", Order = 6, Visible = false },
+                        new() { Key = "متبقي", Label = "متبقي", Order = 7, Visible = false },
+                        new() { Key = "سعر الوحدة", Label = "سعر الوحدة", Order = 8, Visible = false },
+                        new() { Key = "الخصم", Label = "الخصم", Order = 9, Visible = false },
+                        new() { Key = "ض.ق.م (%)", Label = "ض.ق.م (%)", Order = 10, Visible = false },
+                        new() { Key = "قيمة الضريبة", Label = "قيمة الضريبة", Order = 11, Visible = false },
+                        new() { Key = "الإجمالي الصافي", Label = "الإجمالي الصافي", Order = 12, Visible = false },
+                        new() { Key = "المستودع", Label = "المستودع", Order = 13 },
+                        new() { Key = "مركز التكلفة", Label = "مركز التكلفة", Order = 14, Visible = false }
                     };
                 }
                 else
@@ -800,13 +987,15 @@ namespace ERP.Infrastructure.Services
                         new() { Key = "التتبع", Label = "التتبع", Order = 3, Visible = false },
                         new() { Key = "الوحدة", Label = "الوحدة", Order = 4 },
                         new() { Key = "الكمية", Label = "الكمية", Order = 5 },
-                        new() { Key = "سعر الوحدة", Label = "سعر الوحدة", Order = 6 },
-                        new() { Key = "الخصم", Label = "الخصم", Order = 7 },
-                        new() { Key = "ض.ق.م (%)", Label = "ض.ق.م (%)", Order = 8 },
-                        new() { Key = "قيمة الضريبة", Label = "قيمة الضريبة", Order = 9 },
-                        new() { Key = "الإجمالي الصافي", Label = "الإجمالي الصافي", Order = 10 },
-                        new() { Key = "المستودع", Label = "المستودع", Order = 11, Visible = false },
-                        new() { Key = "مركز التكلفة", Label = "مركز التكلفة", Order = 12, Visible = false }
+                        new() { Key = "محول", Label = "محول", Order = 6, Visible = false },
+                        new() { Key = "متبقي", Label = "متبقي", Order = 7, Visible = false },
+                        new() { Key = "سعر الوحدة", Label = "سعر الوحدة", Order = 8 },
+                        new() { Key = "الخصم", Label = "الخصم", Order = 9 },
+                        new() { Key = "ض.ق.م (%)", Label = "ض.ق.م (%)", Order = 10 },
+                        new() { Key = "قيمة الضريبة", Label = "قيمة الضريبة", Order = 11 },
+                        new() { Key = "الإجمالي الصافي", Label = "الإجمالي الصافي", Order = 12 },
+                        new() { Key = "المستودع", Label = "المستودع", Order = 13, Visible = false },
+                        new() { Key = "مركز التكلفة", Label = "مركز التكلفة", Order = 14, Visible = false }
                     };
                 }
             }
@@ -912,6 +1101,7 @@ namespace ERP.Infrastructure.Services
                     PaperSize = cfg.PaperSize,
                     Orientation = cfg.Orientation,
                     Theme = cfg.Theme,
+                    TemplateMode = cfg.TemplateMode,
                     CreatedAt = t.CreatedAt,
                     UpdatedAt = t.UpdatedAt
                 };
@@ -1240,6 +1430,7 @@ namespace ERP.Infrastructure.Services
                 ? DeserializeConfig(selected.ConfigJson)
                 : PrintTemplateConfigDto.CreateDefault();
             FilterRestrictedColumns(effectiveConfig, restrictedColumns);
+            FilterRestrictedCommissionFields(effectiveConfig, canViewPrice);
 
             var availableDtos = templates
                 .Where(t => !t.PrintProfileId.HasValue || authorizedProfiles.Any(p => p.Id == t.PrintProfileId.Value))
@@ -1247,6 +1438,7 @@ namespace ERP.Infrastructure.Services
                 {
                     var dto = ToDetailDto(t);
                     FilterRestrictedColumns(dto.Config, restrictedColumns);
+                    FilterRestrictedCommissionFields(dto.Config, canViewPrice);
                     return dto;
                 }).ToList();
 
@@ -1349,9 +1541,12 @@ namespace ERP.Infrastructure.Services
             }
 
             var configJson = JsonSerializer.Serialize(sanitizedConfig, JsonOptions);
-            if (Encoding.UTF8.GetByteCount(configJson) > MaxConfigJsonBytes)
+            int maxJsonBytes = string.Equals(sanitizedConfig.TemplateMode, "custom_html", StringComparison.OrdinalIgnoreCase)
+                ? MaxCustomHtmlConfigJsonBytes
+                : MaxConfigJsonBytes;
+            if (Encoding.UTF8.GetByteCount(configJson) > maxJsonBytes)
             {
-                return (false, "حجم إعدادات القالب يتجاوز الحد المسموح (64 كيلوبايت).", request.Id, null);
+                return (false, $"حجم إعدادات القالب يتجاوز الحد المسموح ({maxJsonBytes / 1024} كيلوبايت).", request.Id, null);
             }
 
             bool isInMemory = string.Equals(
@@ -1974,7 +2169,7 @@ namespace ERP.Infrastructure.Services
                 || val.Contains("javascript", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static (bool IsValid, string? Error, PrintTemplateConfigDto Sanitized) ValidateAndSanitizeConfig(PrintTemplateConfigDto cfg)
+        public static (bool IsValid, string? Error, PrintTemplateConfigDto Sanitized) ValidateAndSanitizeConfig(PrintTemplateConfigDto cfg)
         {
             if (string.IsNullOrWhiteSpace(cfg.PrimaryColor) || !HexColorRegex.IsMatch(cfg.PrimaryColor.Trim()))
                 return (false, "قيمة اللون الأساسي (PrimaryColor) غير صالحة. يجب أن تكون بصيغة #RRGGBB.", cfg);
@@ -1989,12 +2184,124 @@ namespace ERP.Infrastructure.Services
             if (!IsSafeLogoUrl(cfg.LogoUrl))
                 return (false, "رابط الشعار (LogoUrl) غير صالح أو غير آمن. يُسمح فقط بملفات PNG/JPG/WebP المحلية.", cfg);
 
+            if (!string.IsNullOrWhiteSpace(cfg.TemplateMode) && !AllowedTemplateModes.Contains(cfg.TemplateMode.Trim()))
+                return (false, "وضع القالب (TemplateMode) غير مدعوم.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.QrCodePosition) && !AllowedQrPositions.Contains(cfg.QrCodePosition.Trim()))
+                return (false, "موقع رمز الاستجابة السريعة (QR) غير صالح.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.TafqeetLanguage) && !AllowedTafqeetLanguages.Contains(cfg.TafqeetLanguage.Trim()))
+                return (false, "لغة التفقيط غير صالحة.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.QrCodeExpression) && cfg.QrCodeExpression.Length > 500)
+                return (false, "تعبير رمز QR يتجاوز الحد المسموح (500 حرف).", cfg);
+
+            var (htmlOk, htmlErr) = PrintHtmlSanitizer.ValidateRawCustomHtml(cfg.CustomHtml);
+            if (!htmlOk)
+                return (false, htmlErr, cfg);
+
+            var (cssOk, cssErr) = PrintHtmlSanitizer.ValidateRawCustomCss(cfg.CustomCss);
+            if (!cssOk)
+                return (false, cssErr, cfg);
+
             if (ContainsUnsafeCssToken(cfg.PaperSize) || ContainsUnsafeCssToken(cfg.Orientation)
                 || ContainsUnsafeCssToken(cfg.Theme) || ContainsUnsafeCssToken(cfg.TableBorderStyle)
                 || ContainsUnsafeCssToken(cfg.LogoPosition) || ContainsUnsafeCssToken(cfg.PartyLayoutColumns)
-                || ContainsUnsafeCssToken(cfg.PartyBoxPlacement))
+                || ContainsUnsafeCssToken(cfg.PartyBoxPlacement)
+                || ContainsUnsafeCssToken(cfg.PartyBoxWidth)
+                || ContainsUnsafeCssToken(cfg.PartyBoxSide)
+                || ContainsUnsafeCssToken(cfg.SummaryPlacement) || ContainsUnsafeCssToken(cfg.SummaryLayout)
+                || ContainsUnsafeCssToken(cfg.HeaderDocInfoPlacement) || ContainsUnsafeCssToken(cfg.HeaderDocInfoLayout)
+                || ContainsUnsafeCssToken(cfg.HeaderDocInfoAlign))
             {
                 return (false, "إعدادات القالب تحتوي على رموز غير مسموح بها.", cfg);
+            }
+
+            if (!string.IsNullOrWhiteSpace(cfg.PartyBoxWidth) && !AllowedPartyBoxWidths.Contains(cfg.PartyBoxWidth.Trim()))
+                return (false, "عرض بطاقة الطرف (PartyBoxWidth) غير صالح.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.PartyBoxSide) && !AllowedPartyBoxSides.Contains(cfg.PartyBoxSide.Trim()))
+                return (false, "جهة بطاقة الطرف (PartyBoxSide) غير صالحة.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.HeaderDocInfoPlacement) && !AllowedHeaderDocPlacements.Contains(cfg.HeaderDocInfoPlacement.Trim()))
+                return (false, "موقع بيانات المستند في الهيدر (HeaderDocInfoPlacement) غير صالح.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.HeaderDocInfoLayout) && !AllowedHeaderDocLayouts.Contains(cfg.HeaderDocInfoLayout.Trim()))
+                return (false, "توزيع بيانات المستند في الهيدر (HeaderDocInfoLayout) غير صالح.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.HeaderDocInfoAlign) && !AllowedAlignments.Contains(cfg.HeaderDocInfoAlign.Trim()))
+                return (false, "محاذاة بيانات المستند في الهيدر (HeaderDocInfoAlign) غير صالحة.", cfg);
+
+            if (cfg.HeaderDocFields != null)
+            {
+                if (cfg.HeaderDocFields.Count > MaxHeaderDocFieldsCount)
+                    return (false, $"عدد حقول بيانات المستند في الهيدر يتجاوز الحد المسموح ({MaxHeaderDocFieldsCount}).", cfg);
+
+                foreach (var hf in cfg.HeaderDocFields)
+                {
+                    if (!string.IsNullOrWhiteSpace(hf.Span) && !AllowedPartySpans.Contains(hf.Span.Trim()))
+                        return (false, $"عرض الحقل ({hf.Span}) غير صالح.", cfg);
+                    if (!string.IsNullOrWhiteSpace(hf.Align) && !AllowedAlignments.Contains(hf.Align.Trim()))
+                        return (false, $"محاذاة الحقل ({hf.Align}) غير صالحة.", cfg);
+                    if (hf.Row.HasValue && (hf.Row.Value < 1 || hf.Row.Value > 12))
+                        return (false, $"رقم سطر الحقل ({hf.Row.Value}) يجب أن يكون بين 1 و 12.", cfg);
+                }
+            }
+
+            if (cfg.CustomBoxes != null)
+            {
+                if (cfg.CustomBoxes.Count > MaxCustomBoxesCount)
+                    return (false, $"عدد المربعات المخصصة يتجاوز الحد المسموح ({MaxCustomBoxesCount}).", cfg);
+
+                foreach (var box in cfg.CustomBoxes)
+                {
+                    if (ContainsUnsafeCssToken(box.Position) || ContainsUnsafeCssToken(box.Width)
+                        || ContainsUnsafeCssToken(box.Align) || ContainsUnsafeCssToken(box.Id))
+                    {
+                        return (false, "إعدادات المربع المخصص تحتوي على رموز غير مسموح بها.", cfg);
+                    }
+                    if (!string.IsNullOrWhiteSpace(box.Title) && box.Title.Trim().Length > 120)
+                        return (false, "عنوان المربع المخصص يتجاوز الحد المسموح (120 حرف).", cfg);
+                    if (!string.IsNullOrWhiteSpace(box.Position) && !AllowedCustomBoxPositions.Contains(box.Position.Trim()))
+                        return (false, $"مكان المربع المخصص ({box.Position}) غير صالح.", cfg);
+                    if (!string.IsNullOrWhiteSpace(box.Width) && !AllowedCustomBoxWidths.Contains(box.Width.Trim()))
+                        return (false, $"عرض المربع المخصص ({box.Width}) غير صالح.", cfg);
+                    if (!string.IsNullOrWhiteSpace(box.Align) && !AllowedAlignments.Contains(box.Align.Trim()))
+                        return (false, $"محاذاة المربع المخصص ({box.Align}) غير صالحة.", cfg);
+                    if (box.Row < 0 || box.Row > 10)
+                        return (false, $"صف المربع المخصص ({box.Row}) يجب أن يكون بين 1 و 10.", cfg);
+                    if (box.Fields != null)
+                    {
+                        if (box.Fields.Count > MaxCustomBoxFieldsCount)
+                            return (false, $"عدد الحقول داخل المربع المخصص يتجاوز الحد المسموح ({MaxCustomBoxFieldsCount}).", cfg);
+
+                        foreach (var bf in box.Fields)
+                        {
+                            if (string.IsNullOrWhiteSpace(bf.Key) || !AllowedCustomBoxFieldKeys.ContainsKey(bf.Key.Trim()))
+                                return (false, $"مفتاح الحقل ({bf.Key}) غير مدعوم داخل المربع المخصص.", cfg);
+                            if (!string.IsNullOrWhiteSpace(bf.Label) && bf.Label.Trim().Length > 80)
+                                return (false, "تسمية الحقل داخل المربع تتجاوز الحد المسموح (80 حرف).", cfg);
+                            if (bf.Row < 0 || bf.Row > 12)
+                                return (false, $"رقم سطر الحقل داخل المربع ({bf.Row}) يجب أن يكون بين 1 و 12.", cfg);
+                            if (!string.IsNullOrWhiteSpace(bf.Align) && !AllowedAlignments.Contains(bf.Align.Trim()))
+                                return (false, $"محاذاة الحقل داخل المربع ({bf.Align}) غير صالحة.", cfg);
+                            if (!string.IsNullOrWhiteSpace(bf.Span) && !AllowedPartySpans.Contains(bf.Span.Trim()))
+                                return (false, $"عرض الحقل داخل المربع ({bf.Span}) غير صالح.", cfg);
+                        }
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(cfg.SummaryPlacement) && !AllowedSummaryPlacements.Contains(cfg.SummaryPlacement.Trim()))
+                return (false, "موقع ملخص الإجماليات (SummaryPlacement) غير صالح.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.SummaryLayout) && !AllowedSummaryLayouts.Contains(cfg.SummaryLayout.Trim()))
+                return (false, "تنسيق ملخص الإجماليات (SummaryLayout) غير صالح.", cfg);
+
+            if (cfg.SummaryWidthPercent < 0 || cfg.SummaryWidthPercent > 100
+                || (cfg.SummaryWidthPercent > 0 && cfg.SummaryWidthPercent < 25))
+            {
+                return (false, "عرض صندوق الإجماليات يجب أن يكون بين 25% و 100%.", cfg);
             }
 
             if (cfg.Columns != null)
@@ -2008,14 +2315,51 @@ namespace ERP.Infrastructure.Services
                         return (false, $"عرض العمود ({col.Width}) غير صالح.", cfg);
                     if (!string.IsNullOrWhiteSpace(col.Align) && !AllowedAlignments.Contains(col.Align.Trim()))
                         return (false, $"محاذاة العمود ({col.Align}) غير صالحة.", cfg);
+                    if (!string.IsNullOrWhiteSpace(col.Format) && !AllowedColumnFormats.Contains(col.Format.Trim()))
+                        return (false, $"تنسيق العمود ({col.Format}) غير صالح.", cfg);
+                    if (!string.IsNullOrWhiteSpace(col.Aggregate) && !AllowedColumnAggregates.Contains(col.Aggregate.Trim()))
+                        return (false, $"دالة التجميع للعمود ({col.Aggregate}) غير صالحة.", cfg);
+                    if (col.DecimalPlaces.HasValue && (col.DecimalPlaces.Value < 0 || col.DecimalPlaces.Value > 6))
+                        return (false, $"عدد العلامات العشرية للعمود '{col.Label}' يجب أن يكون بين 0 و 6.", cfg);
+                    if (col.IsCalculated)
+                    {
+                        var (fOk, fErr) = SafeFormulaEvaluator.ValidateSyntax(col.Formula);
+                        if (!fOk)
+                            return (false, $"معادلة العمود '{col.Label}' غير صالحة: {fErr}", cfg);
+                    }
                 }
+            }
+
+            if (cfg.DecimalPlaces.HasValue && (cfg.DecimalPlaces.Value < 0 || cfg.DecimalPlaces.Value > 6))
+                return (false, "عدد العلامات العشرية يجب أن يكون بين 0 و 6.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.PrinterRole) && !AllowedPrinterRoles.Contains(cfg.PrinterRole.Trim()))
+                return (false, "دور الطابعة المستهدفة (PrinterRole) غير صالح.", cfg);
+
+            if (cfg.DefaultCopies < 0 || cfg.DefaultCopies > 10)
+                return (false, "عدد النسخ الافتراضي يجب أن يكون بين 1 و 10.", cfg);
+
+            if (!string.IsNullOrWhiteSpace(cfg.PreferredPrinterName))
+            {
+                var pName = cfg.PreferredPrinterName.Trim();
+                if (pName.Length > 160 || pName.Contains('<') || pName.Contains('>') || pName.Any(char.IsControl))
+                    return (false, "اسم الطابعة المفضلة غير صالح.", cfg);
             }
 
             if (cfg.Signatures != null && cfg.Signatures.Count > MaxSignaturesCount)
                 return (false, $"عدد خانات التوقيع يتجاوز الحد المسموح ({MaxSignaturesCount}).", cfg);
 
-            if (cfg.PartyFields != null && cfg.PartyFields.Count > MaxPartyFieldsCount)
-                return (false, $"عدد حقول الطرف التجاري يتجاوز الحد المسموح ({MaxPartyFieldsCount}).", cfg);
+            if (cfg.PartyFields != null)
+            {
+                if (cfg.PartyFields.Count > MaxPartyFieldsCount)
+                    return (false, $"عدد حقول الطرف التجاري يتجاوز الحد المسموح ({MaxPartyFieldsCount}).", cfg);
+
+                foreach (var pf in cfg.PartyFields)
+                {
+                    if (pf.Row.HasValue && (pf.Row.Value < 1 || pf.Row.Value > 12))
+                        return (false, $"رقم سطر حقل الطرف التجاري ({pf.Row.Value}) يجب أن يكون بين 1 و 12.", cfg);
+                }
+            }
 
             return (true, null, CoerceSafeDefaults(cfg));
         }
@@ -2047,6 +2391,10 @@ namespace ERP.Infrastructure.Services
                 ? cfg.PartyLayoutColumns.Trim().ToLowerInvariant() : "3";
             cfg.PartyBoxPlacement = !string.IsNullOrWhiteSpace(cfg.PartyBoxPlacement) && AllowedPartyPlacements.Contains(cfg.PartyBoxPlacement.Trim())
                 ? cfg.PartyBoxPlacement.Trim().ToLowerInvariant() : "full";
+            cfg.PartyBoxWidth = !string.IsNullOrWhiteSpace(cfg.PartyBoxWidth) && AllowedPartyBoxWidths.Contains(cfg.PartyBoxWidth.Trim())
+                ? cfg.PartyBoxWidth.Trim().ToLowerInvariant() : "auto";
+            cfg.PartyBoxSide = !string.IsNullOrWhiteSpace(cfg.PartyBoxSide) && AllowedPartyBoxSides.Contains(cfg.PartyBoxSide.Trim())
+                ? cfg.PartyBoxSide.Trim().ToLowerInvariant() : "right";
             cfg.LogoUrl = IsSafeLogoUrl(cfg.LogoUrl) ? cfg.LogoUrl?.Trim() : null;
 
             cfg.FontSizePx = Math.Clamp(cfg.FontSizePx, 8, 18);
@@ -2080,9 +2428,48 @@ namespace ERP.Infrastructure.Services
                     Visible = c.Visible,
                     Order = c.Order,
                     Width = !string.IsNullOrWhiteSpace(c.Width) && SafeColumnWidthRegex.IsMatch(c.Width.Trim()) ? c.Width.Trim() : null,
-                    Align = !string.IsNullOrWhiteSpace(c.Align) && AllowedAlignments.Contains(c.Align.Trim()) ? c.Align.Trim().ToLowerInvariant() : "auto"
+                    Align = !string.IsNullOrWhiteSpace(c.Align) && AllowedAlignments.Contains(c.Align.Trim()) ? c.Align.Trim().ToLowerInvariant() : "auto",
+                    IsCalculated = c.IsCalculated,
+                    Formula = c.IsCalculated ? c.Formula?.Trim() : null,
+                    Format = !string.IsNullOrWhiteSpace(c.Format) && AllowedColumnFormats.Contains(c.Format.Trim()) ? c.Format.Trim().ToLowerInvariant() : "text",
+                    Aggregate = !string.IsNullOrWhiteSpace(c.Aggregate) && AllowedColumnAggregates.Contains(c.Aggregate.Trim()) ? c.Aggregate.Trim().ToLowerInvariant() : "none",
+                    DecimalPlaces = c.DecimalPlaces.HasValue ? Math.Clamp(c.DecimalPlaces.Value, 0, 6) : null
                 })
                 .ToList();
+
+            cfg.DecimalPlaces = cfg.DecimalPlaces.HasValue ? Math.Clamp(cfg.DecimalPlaces.Value, 0, 6) : null;
+
+            cfg.TemplateMode = !string.IsNullOrWhiteSpace(cfg.TemplateMode) && AllowedTemplateModes.Contains(cfg.TemplateMode.Trim())
+                ? cfg.TemplateMode.Trim().ToLowerInvariant()
+                : "visual";
+            cfg.CustomHtml = string.Equals(cfg.TemplateMode, "custom_html", StringComparison.OrdinalIgnoreCase)
+                ? cfg.CustomHtml
+                : cfg.CustomHtml; // preserve draft HTML cleanly if user switches back and forth
+            cfg.QrCodePosition = !string.IsNullOrWhiteSpace(cfg.QrCodePosition) && AllowedQrPositions.Contains(cfg.QrCodePosition.Trim())
+                ? cfg.QrCodePosition.Trim().ToLowerInvariant()
+                : "header";
+            cfg.QrCodeSizePx = Math.Clamp(cfg.QrCodeSizePx <= 0 ? 84 : cfg.QrCodeSizePx, 48, 180);
+            cfg.QrCodeExpression = string.IsNullOrWhiteSpace(cfg.QrCodeExpression)
+                ? "{{doc.docNumber}} | {{doc.docDate}} | {{company.name}}"
+                : cfg.QrCodeExpression.Trim();
+            cfg.TafqeetLanguage = !string.IsNullOrWhiteSpace(cfg.TafqeetLanguage) && AllowedTafqeetLanguages.Contains(cfg.TafqeetLanguage.Trim())
+                ? cfg.TafqeetLanguage.Trim().ToLowerInvariant()
+                : "ar";
+            cfg.TafqeetColumnKey = string.IsNullOrWhiteSpace(cfg.TafqeetColumnKey) ? "auto" : cfg.TafqeetColumnKey.Trim();
+
+            cfg.SummaryPlacement = !string.IsNullOrWhiteSpace(cfg.SummaryPlacement) && AllowedSummaryPlacements.Contains(cfg.SummaryPlacement.Trim())
+                ? cfg.SummaryPlacement.Trim().ToLowerInvariant()
+                : "left";
+            cfg.SummaryLayout = !string.IsNullOrWhiteSpace(cfg.SummaryLayout) && AllowedSummaryLayouts.Contains(cfg.SummaryLayout.Trim())
+                ? cfg.SummaryLayout.Trim().ToLowerInvariant()
+                : "box";
+            cfg.SummaryWidthPercent = Math.Clamp(cfg.SummaryWidthPercent <= 0 ? 45 : cfg.SummaryWidthPercent, 25, 100);
+
+            cfg.PrinterRole = !string.IsNullOrWhiteSpace(cfg.PrinterRole) && AllowedPrinterRoles.Contains(cfg.PrinterRole.Trim())
+                ? AllowedPrinterRoles.First(r => r.Equals(cfg.PrinterRole.Trim(), StringComparison.OrdinalIgnoreCase))
+                : "auto";
+            cfg.PreferredPrinterName = string.IsNullOrWhiteSpace(cfg.PreferredPrinterName) ? null : cfg.PreferredPrinterName.Trim();
+            cfg.DefaultCopies = Math.Clamp(cfg.DefaultCopies <= 0 ? 1 : cfg.DefaultCopies, 1, 10);
 
             cfg.PartyFields = (cfg.PartyFields ?? new List<PrintPartyFieldConfigDto>())
                 .Take(MaxPartyFieldsCount)
@@ -2091,7 +2478,69 @@ namespace ERP.Infrastructure.Services
                     Key = (f.Key ?? string.Empty).Trim(),
                     Label = f.Label?.Trim(),
                     Visible = f.Visible,
-                    Span = !string.IsNullOrWhiteSpace(f.Span) && AllowedPartySpans.Contains(f.Span.Trim()) ? f.Span.Trim().ToLowerInvariant() : "1"
+                    Span = !string.IsNullOrWhiteSpace(f.Span) && AllowedPartySpans.Contains(f.Span.Trim()) ? f.Span.Trim().ToLowerInvariant() : "1",
+                    Row = f.Row.HasValue ? Math.Clamp(f.Row.Value, 1, 12) : null
+                })
+                .ToList();
+
+            cfg.HeaderDocInfoPlacement = !string.IsNullOrWhiteSpace(cfg.HeaderDocInfoPlacement) && AllowedHeaderDocPlacements.Contains(cfg.HeaderDocInfoPlacement.Trim())
+                ? cfg.HeaderDocInfoPlacement.Trim().ToLowerInvariant()
+                : "header-side";
+            cfg.HeaderDocInfoLayout = !string.IsNullOrWhiteSpace(cfg.HeaderDocInfoLayout) && AllowedHeaderDocLayouts.Contains(cfg.HeaderDocInfoLayout.Trim())
+                ? cfg.HeaderDocInfoLayout.Trim().ToLowerInvariant()
+                : "inline";
+            cfg.HeaderDocInfoAlign = !string.IsNullOrWhiteSpace(cfg.HeaderDocInfoAlign) && AllowedAlignments.Contains(cfg.HeaderDocInfoAlign.Trim())
+                ? cfg.HeaderDocInfoAlign.Trim().ToLowerInvariant()
+                : "auto";
+            cfg.HeaderDocFields = (cfg.HeaderDocFields ?? new List<PrintHeaderFieldConfigDto>())
+                .Take(MaxHeaderDocFieldsCount)
+                .Select(f => new PrintHeaderFieldConfigDto
+                {
+                    Key = (f.Key ?? string.Empty).Trim(),
+                    Label = f.Label?.Trim(),
+                    Visible = f.Visible,
+                    Span = !string.IsNullOrWhiteSpace(f.Span) && AllowedPartySpans.Contains(f.Span.Trim()) ? f.Span.Trim().ToLowerInvariant() : "1",
+                    Align = !string.IsNullOrWhiteSpace(f.Align) && AllowedAlignments.Contains(f.Align.Trim()) ? f.Align.Trim().ToLowerInvariant() : "auto",
+                    Row = f.Row.HasValue ? Math.Clamp(f.Row.Value, 1, 12) : null
+                })
+                .ToList();
+
+            cfg.CustomBoxes = (cfg.CustomBoxes ?? new List<PrintCustomBoxConfigDto>())
+                .Take(MaxCustomBoxesCount)
+                .Select((b, idx) => new PrintCustomBoxConfigDto
+                {
+                    Id = string.IsNullOrWhiteSpace(b.Id) ? $"box_{idx + 1}" : b.Id.Trim(),
+                    Title = string.IsNullOrWhiteSpace(b.Title) ? null : b.Title.Trim(),
+                    Visible = b.Visible,
+                    Position = !string.IsNullOrWhiteSpace(b.Position) && AllowedCustomBoxPositions.Contains(b.Position.Trim())
+                        ? b.Position.Trim().ToLowerInvariant()
+                        : "below-header",
+                    Width = !string.IsNullOrWhiteSpace(b.Width) && AllowedCustomBoxWidths.Contains(b.Width.Trim())
+                        ? b.Width.Trim().ToLowerInvariant()
+                        : "half",
+                    Align = !string.IsNullOrWhiteSpace(b.Align) && AllowedAlignments.Contains(b.Align.Trim())
+                        ? b.Align.Trim().ToLowerInvariant()
+                        : "right",
+                    Row = Math.Clamp(b.Row <= 0 ? 1 : b.Row, 1, 10),
+                    ShowBorder = b.ShowBorder,
+                    ShowBackground = b.ShowBackground,
+                    ShowWhenEmpty = b.ShowWhenEmpty,
+                    Fields = (b.Fields ?? new List<PrintCustomBoxFieldDto>())
+                        .Take(MaxCustomBoxFieldsCount)
+                        .Where(bf => !string.IsNullOrWhiteSpace(bf.Key) && AllowedCustomBoxFieldKeys.ContainsKey(bf.Key.Trim()))
+                        .Select(bf => new PrintCustomBoxFieldDto
+                        {
+                            Key = AllowedCustomBoxFieldKeys[bf.Key.Trim()],
+                            Label = string.IsNullOrWhiteSpace(bf.Label) ? null : bf.Label.Trim(),
+                            Row = Math.Clamp(bf.Row <= 0 ? 1 : bf.Row, 1, 12),
+                            Align = !string.IsNullOrWhiteSpace(bf.Align) && AllowedAlignments.Contains(bf.Align.Trim())
+                                ? bf.Align.Trim().ToLowerInvariant()
+                                : "auto",
+                            Span = !string.IsNullOrWhiteSpace(bf.Span) && AllowedPartySpans.Contains(bf.Span.Trim())
+                                ? bf.Span.Trim().ToLowerInvariant()
+                                : "1"
+                        })
+                        .ToList()
                 })
                 .ToList();
 

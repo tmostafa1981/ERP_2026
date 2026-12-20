@@ -593,6 +593,44 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- إعدادات البيانات الإضافية -->
+                        <div class="tt-form-section mt-3">
+                            <div class="tt-form-section-title">
+                                <i class="fa-solid fa-layer-group text-primary"></i>
+                                <span>إعدادات البيانات الإضافية (Additional Data Tab Settings)</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-4 py-1">
+                                <div class="form-check">
+                                    <input type="hidden" name="ShowAdditionalDataTab" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="ShowAdditionalDataTab" value="true" id="editShowAdditionalTab_@t.Id" @(t.ShowAdditionalDataTab ? "checked" : "") />
+                                    <label class="form-check-label small fw-semibold" for="editShowAdditionalTab_@t.Id">
+                                        <i class="fa-solid fa-folder-plus text-primary me-1"></i>إظهار Tab البيانات الإضافية
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="ShowRepresentative" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="ShowRepresentative" value="true" id="editShowRep_@t.Id" @(t.ShowRepresentative ? "checked" : "") />
+                                    <label class="form-check-label small fw-semibold" for="editShowRep_@t.Id">
+                                        <i class="fa-solid fa-user-tie text-secondary me-1"></i>إظهار حقل المندوب
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="ShowDriver" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="ShowDriver" value="true" id="editShowDriver_@t.Id" @(t.ShowDriver ? "checked" : "") />
+                                    <label class="form-check-label small fw-semibold" for="editShowDriver_@t.Id">
+                                        <i class="fa-solid fa-id-card text-info me-1"></i>إظهار حقل السائق
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input type="hidden" name="ShowVehicle" value="false" />
+                                    <input class="form-check-input" type="checkbox" name="ShowVehicle" value="true" id="editShowVehicle_@t.Id" @(t.ShowVehicle ? "checked" : "") />
+                                    <label class="form-check-label small fw-semibold" for="editShowVehicle_@t.Id">
+                                        <i class="fa-solid fa-truck text-dark me-1"></i>إظهار حقل السيارة
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
@@ -820,6 +858,44 @@
                                     <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="createActive" checked />
                                     <label class="form-check-label small fw-semibold text-success" for="createActive">نشط (Active)</label>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- إعدادات البيانات الإضافية -->
+                    <div class="tt-form-section mt-3">
+                        <div class="tt-form-section-title">
+                            <i class="fa-solid fa-layer-group text-primary"></i>
+                            <span>إعدادات البيانات الإضافية (Additional Data Tab Settings)</span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-4 py-1">
+                            <div class="form-check">
+                                <input type="hidden" name="ShowAdditionalDataTab" value="false" />
+                                <input class="form-check-input" type="checkbox" name="ShowAdditionalDataTab" value="true" id="createShowAdditionalTab" />
+                                <label class="form-check-label small fw-semibold" for="createShowAdditionalTab">
+                                    <i class="fa-solid fa-folder-plus text-primary me-1"></i>إظهار Tab البيانات الإضافية
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input type="hidden" name="ShowRepresentative" value="false" />
+                                <input class="form-check-input" type="checkbox" name="ShowRepresentative" value="true" id="createShowRep" />
+                                <label class="form-check-label small fw-semibold" for="createShowRep">
+                                    <i class="fa-solid fa-user-tie text-secondary me-1"></i>إظهار حقل المندوب
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input type="hidden" name="ShowDriver" value="false" />
+                                <input class="form-check-input" type="checkbox" name="ShowDriver" value="true" id="createShowDriver" />
+                                <label class="form-check-label small fw-semibold" for="createShowDriver">
+                                    <i class="fa-solid fa-id-card text-info me-1"></i>إظهار حقل السائق
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input type="hidden" name="ShowVehicle" value="false" />
+                                <input class="form-check-input" type="checkbox" name="ShowVehicle" value="true" id="createShowVehicle" />
+                                <label class="form-check-label small fw-semibold" for="createShowVehicle">
+                                    <i class="fa-solid fa-truck text-dark me-1"></i>إظهار حقل السيارة
+                                </label>
                             </div>
                         </div>
                     </div>

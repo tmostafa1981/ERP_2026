@@ -72,12 +72,15 @@ namespace ERP.Infrastructure.Services
             return entityType switch
             {
                 "account" => await SearchAccountsAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
+                "commission_creditor_account" => await SearchCommissionCreditorAccountsAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
                 "customer" => await SearchCustomersAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
                 "vendor" => await SearchVendorsAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
                 "costcenter" => await SearchCostCentersAsync(query, page, pageSize, request.Filters, cancellationToken),
                 "item" => await SearchItemsAsync(query, page, pageSize, request.Filters, cancellationToken),
                 "warehouse" => await SearchWarehousesAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
                 "salesman" => await SearchSalesmenAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
+                "driver" => await SearchDriversAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
+                "vehicle" => await SearchVehiclesAsync(query, page, pageSize, request.Filters, activeBranchId, cancellationToken),
                 "branch" => await SearchBranchesAsync(query, page, pageSize, request.Filters, cancellationToken),
                 "currency" => await SearchCurrenciesAsync(query, page, pageSize, request.Filters, cancellationToken),
                 "user" => await SearchUsersAsync(query, page, pageSize, request.Filters, cancellationToken),
@@ -232,6 +235,40 @@ namespace ERP.Infrastructure.Services
                         BadgeText = s.Branch != null ? s.Branch.Name : null,
                         BadgeColor = "secondary"
                     }).FirstOrDefaultAsync(cancellationToken),
+
+                "driver" => await _context.Drivers
+                    .AsNoTracking()
+                    .Include(d => d.Branch)
+                    .Where(d => d.Id == id)
+                    .Select(d => new LookupResultDto
+                    {
+                        Id = d.Id,
+                        Code = d.Code,
+                        NameAr = d.NameAr,
+                        NameEn = d.NameEn,
+                        SubTitle = d.Phone ?? d.Address,
+                        BadgeText = d.Branch != null ? d.Branch.Name : null,
+                        BadgeColor = "info",
+                        ExtraData = new { phone = d.Phone, address = d.Address }
+                    }).FirstOrDefaultAsync(cancellationToken),
+
+                "vehicle" => await _context.Vehicles
+                    .AsNoTracking()
+                    .Include(v => v.Branch)
+                    .Where(v => v.Id == id)
+                    .Select(v => new LookupResultDto
+                    {
+                        Id = v.Id,
+                        Code = v.Code,
+                        NameAr = v.NameAr,
+                        NameEn = v.NameEn,
+                        SubTitle = v.PlateNumber + (!string.IsNullOrWhiteSpace(v.VehicleType) ? " | " + v.VehicleType : ""),
+                        BadgeText = v.PlateNumber,
+                        BadgeColor = "primary",
+                        ExtraData = new { plateNumber = v.PlateNumber, vehicleType = v.VehicleType, model = v.Model }
+                    }).FirstOrDefaultAsync(cancellationToken),
+
+                "commission_creditor_account" => await GetCommissionCreditorAccountByIdAsync(id, cancellationToken),
 
                 "branch" => await _context.Branches
                     .AsNoTracking()
@@ -496,6 +533,40 @@ namespace ERP.Infrastructure.Services
                         BadgeText = s.Branch != null ? s.Branch.Name : null,
                         BadgeColor = "secondary"
                     }).FirstOrDefaultAsync(cancellationToken),
+
+                "driver" => await _context.Drivers
+                    .AsNoTracking()
+                    .Include(d => d.Branch)
+                    .Where(d => d.IsActive && d.Code == cleanCode && (!effectiveBranchId.HasValue || d.BranchId == effectiveBranchId.Value))
+                    .Select(d => new LookupResultDto
+                    {
+                        Id = d.Id,
+                        Code = d.Code,
+                        NameAr = d.NameAr,
+                        NameEn = d.NameEn,
+                        SubTitle = d.Phone ?? d.Address,
+                        BadgeText = d.Branch != null ? d.Branch.Name : null,
+                        BadgeColor = "info",
+                        ExtraData = new { phone = d.Phone, address = d.Address }
+                    }).FirstOrDefaultAsync(cancellationToken),
+
+                "vehicle" => await _context.Vehicles
+                    .AsNoTracking()
+                    .Include(v => v.Branch)
+                    .Where(v => v.IsActive && (v.Code == cleanCode || v.PlateNumber == cleanCode) && (!effectiveBranchId.HasValue || v.BranchId == effectiveBranchId.Value))
+                    .Select(v => new LookupResultDto
+                    {
+                        Id = v.Id,
+                        Code = v.Code,
+                        NameAr = v.NameAr,
+                        NameEn = v.NameEn,
+                        SubTitle = v.PlateNumber + (!string.IsNullOrWhiteSpace(v.VehicleType) ? " | " + v.VehicleType : ""),
+                        BadgeText = v.PlateNumber,
+                        BadgeColor = "primary",
+                        ExtraData = new { plateNumber = v.PlateNumber, vehicleType = v.VehicleType, model = v.Model }
+                    }).FirstOrDefaultAsync(cancellationToken),
+
+                "commission_creditor_account" => await GetCommissionCreditorAccountByCodeAsync(cleanCode, effectiveBranchId, cancellationToken),
 
                 "branch" => await _context.Branches
                     .AsNoTracking()
@@ -1352,6 +1423,7 @@ namespace ERP.Infrastructure.Services
         {
             var q = _context.Salesmen
                 .AsNoTracking()
+                .Include(s => s.Branch)
                 .Where(s => s.IsActive);
 
             int? effectiveBranchId = branchId;
@@ -1369,7 +1441,9 @@ namespace ERP.Infrastructure.Services
                 foreach (var term in terms)
                 {
                     string t = term.Trim();
-                    q = q.Where(s => s.Code.Contains(t) || s.NameAr.Contains(t) || s.NameEn.Contains(t));
+                    q = q.Where(s => s.Code.Contains(t) || s.NameAr.Contains(t) || s.NameEn.Contains(t) ||
+                                     (s.Phone != null && s.Phone.Contains(t)) ||
+                                     (s.Mobile != null && s.Mobile.Contains(t)));
                 }
             }
 
@@ -1383,7 +1457,10 @@ namespace ERP.Infrastructure.Services
                     Id = s.Id,
                     Code = s.Code,
                     NameAr = s.NameAr,
-                    NameEn = s.NameEn
+                    NameEn = s.NameEn,
+                    SubTitle = s.Phone ?? s.Mobile,
+                    BadgeText = s.Branch != null ? s.Branch.Name : null,
+                    BadgeColor = "secondary"
                 })
                 .ToListAsync(cancellationToken);
 
@@ -1394,6 +1471,234 @@ namespace ERP.Infrastructure.Services
                 Page = page,
                 PageSize = pageSize
             };
+        }
+
+        private async Task<LookupPagedResult<LookupResultDto>> SearchDriversAsync(
+            string? query, int page, int pageSize, Dictionary<string, string>? filters, int? branchId, CancellationToken cancellationToken)
+        {
+            var q = _context.Drivers
+                .AsNoTracking()
+                .Include(d => d.Branch)
+                .Where(d => d.IsActive);
+
+            int? effectiveBranchId = branchId;
+            if (filters != null && filters.TryGetValue("branchId", out var bVal) && int.TryParse(bVal, out var pb) && pb > 0)
+                effectiveBranchId = pb;
+
+            if (effectiveBranchId.HasValue && effectiveBranchId.Value > 0)
+            {
+                q = q.Where(d => d.BranchId == effectiveBranchId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var term in terms)
+                {
+                    string t = term.Trim();
+                    q = q.Where(d => d.Code.Contains(t) || d.NameAr.Contains(t) || d.NameEn.Contains(t) ||
+                                     (d.Phone != null && d.Phone.Contains(t)) ||
+                                     (d.Address != null && d.Address.Contains(t)));
+                }
+            }
+
+            int total = await q.CountAsync(cancellationToken);
+            var items = await q
+                .OrderBy(d => d.Code)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(d => new LookupResultDto
+                {
+                    Id = d.Id,
+                    Code = d.Code,
+                    NameAr = d.NameAr,
+                    NameEn = d.NameEn,
+                    SubTitle = d.Phone ?? d.Address,
+                    BadgeText = d.Branch != null ? d.Branch.Name : null,
+                    BadgeColor = "info",
+                    ExtraData = new { phone = d.Phone, address = d.Address }
+                })
+                .ToListAsync(cancellationToken);
+
+            return new LookupPagedResult<LookupResultDto>
+            {
+                Items = items,
+                TotalCount = total,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        private async Task<LookupPagedResult<LookupResultDto>> SearchVehiclesAsync(
+            string? query, int page, int pageSize, Dictionary<string, string>? filters, int? branchId, CancellationToken cancellationToken)
+        {
+            var q = _context.Vehicles
+                .AsNoTracking()
+                .Include(v => v.Branch)
+                .Where(v => v.IsActive);
+
+            int? effectiveBranchId = branchId;
+            if (filters != null && filters.TryGetValue("branchId", out var bVal) && int.TryParse(bVal, out var pb) && pb > 0)
+                effectiveBranchId = pb;
+
+            if (effectiveBranchId.HasValue && effectiveBranchId.Value > 0)
+            {
+                q = q.Where(v => v.BranchId == effectiveBranchId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var term in terms)
+                {
+                    string t = term.Trim();
+                    q = q.Where(v => v.Code.Contains(t) ||
+                                     v.NameAr.Contains(t) ||
+                                     v.NameEn.Contains(t) ||
+                                     v.PlateNumber.Contains(t) ||
+                                     (v.VehicleType != null && v.VehicleType.Contains(t)) ||
+                                     (v.Model != null && v.Model.Contains(t)));
+                }
+            }
+
+            int total = await q.CountAsync(cancellationToken);
+            var items = await q
+                .OrderBy(v => v.Code)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(v => new LookupResultDto
+                {
+                    Id = v.Id,
+                    Code = v.Code,
+                    NameAr = v.NameAr,
+                    NameEn = v.NameEn,
+                    SubTitle = v.PlateNumber + (!string.IsNullOrWhiteSpace(v.VehicleType) ? " | " + v.VehicleType : ""),
+                    BadgeText = v.PlateNumber,
+                    BadgeColor = "primary",
+                    ExtraData = new { plateNumber = v.PlateNumber, vehicleType = v.VehicleType, model = v.Model }
+                })
+                .ToListAsync(cancellationToken);
+
+            return new LookupPagedResult<LookupResultDto>
+            {
+                Items = items,
+                TotalCount = total,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        private async Task<LookupPagedResult<LookupResultDto>> SearchCommissionCreditorAccountsAsync(
+            string? query, int page, int pageSize, Dictionary<string, string>? filters, int? branchId, CancellationToken cancellationToken)
+        {
+            int? effectiveBranchId = branchId;
+            if (filters != null && filters.TryGetValue("branchId", out var bVal) && int.TryParse(bVal, out var parsedBranch) && parsedBranch > 0)
+            {
+                effectiveBranchId = parsedBranch;
+            }
+
+            var allowedIds = await CommissionCreditorsAccountResolver.GetAllowedAccountIdsAsync(_context, effectiveBranchId, cancellationToken);
+            if (allowedIds.Count == 0)
+            {
+                return new LookupPagedResult<LookupResultDto> { Page = page, PageSize = pageSize };
+            }
+
+            var q = _context.GLAccounts
+                .AsNoTracking()
+                .Include(a => a.Parent)
+                .Include(a => a.Branch)
+                .Where(a => a.IsActive && !a.IsGroup && allowedIds.Contains(a.Id));
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var term in terms)
+                {
+                    string t = term.Trim();
+                    q = q.Where(a => a.Code.Contains(t) || a.NameAr.Contains(t) || a.NameEn.Contains(t));
+                }
+            }
+
+            int total = await q.CountAsync(cancellationToken);
+            var items = await q
+                .OrderBy(a => a.Code)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(a => new LookupResultDto
+                {
+                    Id = a.Id,
+                    Code = a.Code,
+                    NameAr = a.NameAr,
+                    NameEn = a.NameEn,
+                    SubTitle = a.Parent != null ? a.Parent.NameAr : null,
+                    BadgeText = a.Branch != null ? a.Branch.Name : "دائنون عمولات",
+                    BadgeColor = "warning",
+                    ExtraData = new
+                    {
+                        currencyId = a.CurrencyId,
+                        branchId = a.BranchId,
+                        isTransactional = !a.IsGroup
+                    }
+                })
+                .ToListAsync(cancellationToken);
+
+            return new LookupPagedResult<LookupResultDto>
+            {
+                Items = items,
+                TotalCount = total,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        private async Task<LookupResultDto?> GetCommissionCreditorAccountByIdAsync(int id, CancellationToken cancellationToken)
+        {
+            int? sessionBranchId = _currentUserContext?.BranchId > 0
+                ? _currentUserContext.BranchId
+                : (_currentUser?.BranchId > 0 ? _currentUser.BranchId : null);
+
+            bool isAllowed = await CommissionCreditorsAccountResolver.IsValidCommissionCreditorAccountAsync(_context, id, sessionBranchId, cancellationToken);
+            if (!isAllowed)
+                return null;
+
+            return await _context.GLAccounts
+                .AsNoTracking()
+                .Include(a => a.Parent)
+                .Where(a => a.Id == id)
+                .Select(a => new LookupResultDto
+                {
+                    Id = a.Id,
+                    Code = a.Code,
+                    NameAr = a.NameAr,
+                    NameEn = a.NameEn,
+                    SubTitle = a.Parent != null ? a.Parent.NameAr : null,
+                    BadgeText = "دائنون عمولات",
+                    BadgeColor = "warning"
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        private async Task<LookupResultDto?> GetCommissionCreditorAccountByCodeAsync(string cleanCode, int? effectiveBranchId, CancellationToken cancellationToken)
+        {
+            var allowedIds = await CommissionCreditorsAccountResolver.GetAllowedAccountIdsAsync(_context, effectiveBranchId, cancellationToken);
+            if (allowedIds.Count == 0)
+                return null;
+
+            return await _context.GLAccounts
+                .AsNoTracking()
+                .Include(a => a.Parent)
+                .Where(a => a.IsActive && !a.IsGroup && a.Code == cleanCode && allowedIds.Contains(a.Id))
+                .Select(a => new LookupResultDto
+                {
+                    Id = a.Id,
+                    Code = a.Code,
+                    NameAr = a.NameAr,
+                    NameEn = a.NameEn,
+                    SubTitle = a.Parent != null ? a.Parent.NameAr : null,
+                    BadgeText = "دائنون عمولات",
+                    BadgeColor = "warning"
+                })
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         private async Task<LookupPagedResult<LookupResultDto>> SearchBranchesAsync(

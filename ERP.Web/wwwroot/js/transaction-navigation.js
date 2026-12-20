@@ -328,7 +328,33 @@
         }
 
         attachAutoDirtyTracking();
+        attachNavigationShortcuts();
         loadNavigationState();
+    }
+
+    function attachNavigationShortcuts() {
+        if (window.ErpUI && typeof window.ErpUI.registerShortcut === 'function') {
+            window.ErpUI.registerShortcut({ keys: 'Alt + PageUp', descriptionAr: 'الانتقال للمستند السابق', descriptionEn: 'Go to Previous Document', scopeAr: 'شريط التنقل', scopeEn: 'Doc Nav', group: 'nav' });
+            window.ErpUI.registerShortcut({ keys: 'Alt + PageDown', descriptionAr: 'الانتقال للمستند التالي', descriptionEn: 'Go to Next Document', scopeAr: 'شريط التنقل', scopeEn: 'Doc Nav', group: 'nav' });
+            window.ErpUI.registerShortcut({ keys: 'Alt + Home', descriptionAr: 'الانتقال لأول مستند', descriptionEn: 'Go to First Document', scopeAr: 'شريط التنقل', scopeEn: 'Doc Nav', group: 'nav' });
+            window.ErpUI.registerShortcut({ keys: 'Alt + End', descriptionAr: 'الانتقال لآخر مستند', descriptionEn: 'Go to Last Document', scopeAr: 'شريط التنقل', scopeEn: 'Doc Nav', group: 'nav' });
+        }
+
+        document.addEventListener('keydown', function (e) {
+            if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            var btnId = null;
+            if (e.code === 'PageUp' || e.key === 'PageUp') btnId = 'txNavBtnPrev';
+            else if (e.code === 'PageDown' || e.key === 'PageDown') btnId = 'txNavBtnNext';
+            else if (e.code === 'Home' || e.key === 'Home') btnId = 'txNavBtnFirst';
+            else if (e.code === 'End' || e.key === 'End') btnId = 'txNavBtnLast';
+
+            if (!btnId) return;
+            var btn = document.getElementById(btnId);
+            if (btn && !btn.disabled) {
+                e.preventDefault();
+                btn.click();
+            }
+        });
     }
 
     window.ErpTxNav = {

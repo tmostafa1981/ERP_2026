@@ -1,0 +1,240 @@
+@{
+    ViewData["Title"] = "إعدادات طابعات هذا الجهاز (الطباعة الصامتة المباشرة)";
+    Layout = "_Layout";
+}
+
+<div class="container py-3" style="max-width: 960px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+        <div>
+            <h4 class="fw-bold text-primary mb-1">
+                <i class="fa-solid fa-plug-circle-bolt me-2"></i>إعدادات طابعات هذا الجهاز (ERP.PrintAgent)
+            </h4>
+            <p class="text-muted small mb-0">
+                اربط كل مقاس أو نوع مستند بطابعة معينة على جهازك لتعمل الطباعة الصامتة تلقائياً بدون نافذة معاينة.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm fw-bold">
+                <i class="fa-solid fa-arrow-right me-1"></i> قائمة القوالب
+            </a>
+            <a asp-action="DownloadPrintAgent" class="btn btn-success btn-sm fw-bold">
+                <i class="fa-solid fa-download me-1"></i> تحميل ERP.PrintAgent (Windows)
+            </a>
+        </div>
+    </div>
+
+    <!-- Agent Connection Status -->
+    <div id="agentStatusCard" class="card border-0 shadow-sm mb-3">
+        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-3">
+                <div id="agentStatusBadge" class="badge bg-secondary px-3 py-2">جاري الفحص...</div>
+                <div>
+                    <div id="agentStatusTitle" class="fw-bold">جاري الاتصال بوكيل الطباعة المحلي (127.0.0.1)...</div>
+                    <div id="agentStatusSub" class="small text-muted">تأكد من تشغيل ERP.PrintAgent بجوار الساعة للطباعة الصامتة المباشرة.</div>
+                </div>
+            </div>
+            <button type="button" class="btn btn-outline-primary btn-sm fw-bold" onclick="refreshAgentAndPrinters()">
+                <i class="fa-solid fa-rotate me-1"></i> تحديث الطابعات من Windows
+            </button>
+        </div>
+    </div>
+
+    <!-- Setup Instructions when offline -->
+    <div id="agentOfflineHelp" class="alert alert-light border d-none small mb-3">
+        <div class="fw-bold text-dark mb-1"><i class="fa-solid fa-circle-info text-primary me-1"></i>طريقة تشغيل الطباعة المباشرة في 3 خطوات (مرة واحدة فقط):</div>
+        <ol class="mb-0 ps-3">
+            <li>اضغط على زر <strong>تحميل ERP.PrintAgent (Windows)</strong> بالأعلى وفك الضغط في أي مجلد.</li>
+            <li>شغّل ملف <code>ERP.PrintAgent.exe</code> (سيعمل صامتاً في شريط المهام بجوار الساعة).</li>
+            <li>اضغط <strong>تحديث الطابعات من Windows</strong> واختر طابعاتك بالأسفل ثم اضغط <strong>حفظ</strong>.</li>
+        </ol>
+    </div>
+
+    <div id="wsAlert" class="alert d-none py-2 small"></div>
+
+    <!-- Main Routing Card -->
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="form-check form-switch mb-3 pb-2 border-bottom">
+                <input class="form-check-input" type="checkbox" id="wsEnableAgent" />
+                <label class="form-check-label fw-bold" for="wsEnableAgent">
+                    تفعيل الطباعة المباشرة الصامتة على هذا الجهاز (عند عدم توفر الوكيل يتم الرجوع لطباعة المتصفح تلقائياً)
+                </label>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="fw-bold text-primary mb-1"><i class="fa-solid fa-file-lines me-1"></i> طابعة التقارير والفواتير (A4)</div>
+                        <div class="small text-muted mb-2">تُستخدم تلقائياً لأي قالب مقاسه A4 أو Letter أو دوره A4.</div>
+                        <div class="input-group input-group-sm">
+                            <select id="roleA4" class="form-select ws-printer-select"></select>
+                            <button type="button" class="btn btn-outline-dark" onclick="testRolePrinter('roleA4', 'A4')">تجربة</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="fw-bold text-info mb-1"><i class="fa-solid fa-file-invoice me-1"></i> طابعة السندات والفواتير (A5)</div>
+                        <div class="small text-muted mb-2">تُستخدم تلقائياً لقوالب السندات أو الفواتير بمقاس A5.</div>
+                        <div class="input-group input-group-sm">
+                            <select id="roleA5" class="form-select ws-printer-select"></select>
+                            <button type="button" class="btn btn-outline-dark" onclick="testRolePrinter('roleA5', 'A5')">تجربة</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="fw-bold text-success mb-1"><i class="fa-solid fa-receipt me-1"></i> طابعة الكاشير الحرارية (Thermal 80mm)</div>
+                        <div class="small text-muted mb-2">تُستخدم تلقائياً لإيصالات البيع السريع والمقاس الحراري 80mm.</div>
+                        <div class="input-group input-group-sm">
+                            <select id="roleThermal80" class="form-select ws-printer-select"></select>
+                            <button type="button" class="btn btn-outline-dark" onclick="testRolePrinter('roleThermal80', 'Thermal80')">تجربة</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="fw-bold text-warning-emphasis mb-1"><i class="fa-solid fa-barcode me-1"></i> طابعة الباركود والملصقات (Barcode)</div>
+                        <div class="small text-muted mb-2">تُستخدم لقوالب الملصقات والباركود.</div>
+                        <div class="input-group input-group-sm">
+                            <select id="roleBarcode" class="form-select ws-printer-select"></select>
+                            <button type="button" class="btn btn-outline-dark" onclick="testRolePrinter('roleBarcode', 'Thermal80')">تجربة</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3 pt-3 border-top">
+                <a class="small text-decoration-none fw-bold" data-bs-toggle="collapse" href="#wsAdvancedBox">
+                    <i class="fa-solid fa-gear me-1"></i> إعدادات متقدمة للوكيل (المنفذ / مفتاح الحماية)
+                </a>
+                <div class="collapse mt-2" id="wsAdvancedBox">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1">رابط وكيل الطباعة المحلي</label>
+                            <input type="text" id="wsAgentUrl" dir="ltr" class="form-control form-control-sm font-monospace" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1">مفتاح الحماية API Key (اختياري — إن وُضع في الوكيل)</label>
+                            <input type="password" id="wsApiKey" dir="ltr" class="form-control form-control-sm font-monospace" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end">
+                <button type="button" class="btn btn-primary fw-bold px-4" onclick="saveWorkstationSettings()">
+                    <i class="fa-solid fa-floppy-disk me-1"></i> حفظ إعدادات الطابعات لهذا الجهاز
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function showWsAlert(type, msg) {
+            const el = document.getElementById('wsAlert');
+            el.className = `alert alert-${type} py-2 small`;
+            el.textContent = msg;
+            setTimeout(() => el.classList.add('d-none'), 4000);
+        }
+
+        function populatePrinterDropdowns(printers, savedRoles) {
+            const map = {
+                roleA4: savedRoles.A4 || '',
+                roleA5: savedRoles.A5 || '',
+                roleThermal80: savedRoles.Thermal80 || '',
+                roleBarcode: savedRoles.Barcode || ''
+            };
+
+            document.querySelectorAll('.ws-printer-select').forEach(sel => {
+                const targetVal = map[sel.id] || '';
+                sel.innerHTML = '<option value="">-- الطابعة الافتراضية في Windows --</option>';
+                (printers || []).forEach(p => {
+                    const label = p.isDefault ? `${p.name} (الافتراضية)` : p.name;
+                    sel.add(new Option(label, p.name));
+                });
+                if (targetVal && ![...sel.options].some(o => o.value === targetVal)) {
+                    sel.add(new Option(`${targetVal} (محفوظة)`, targetVal));
+                }
+                sel.value = targetVal;
+            });
+        }
+
+        async function refreshAgentAndPrinters() {
+            if (!window.ErpPrintEngine?.agent) return;
+            const ws = window.ErpPrintEngine.agent.getWorkstationConfig();
+            const badge = document.getElementById('agentStatusBadge');
+            const title = document.getElementById('agentStatusTitle');
+            const sub = document.getElementById('agentStatusSub');
+            const help = document.getElementById('agentOfflineHelp');
+
+            let lastErr = '';
+            try {
+                const [health, listResp] = await Promise.all([
+                    window.ErpPrintEngine.agent.checkHealth(),
+                    window.ErpPrintEngine.agent.listPrinters(true)
+                ]);
+                if (health && health.ok) {
+                    badge.className = 'badge bg-success px-3 py-2';
+                    badge.textContent = 'متصل ✓';
+                    title.textContent = `وكيل الطباعة يعمل على جهاز: ${health.machineName || 'Local'}`;
+                    sub.textContent = `الطابعة الافتراضية: ${health.defaultPrinter || '-'} | الطابعات المكتشفة: ${health.printerCount || 0}`;
+                    help.classList.add('d-none');
+                    populatePrinterDropdowns(listResp?.printers || [], ws.roles || {});
+                    return;
+                }
+                if (health && health.message) lastErr = health.message;
+            } catch (e) {
+                lastErr = e && e.message ? e.message : String(e || '');
+            }
+
+            badge.className = 'badge bg-warning text-dark px-3 py-2';
+            badge.textContent = 'غير متصل';
+            title.textContent = 'تعذر الاتصال بوكيل الطباعة المباشرة (ERP.PrintAgent) من المتصفح';
+            sub.textContent = lastErr
+                ? `تفاصيل السبب: ${lastErr} — تأكد من تحديث الوكيل وتشغيله على ${ws.agentUrl}`
+                : 'يمكنك حفظ إعداداتك، لكن الطباعة المباشرة الصامتة تتطلب تشغيل الوكيل بالخطوات أدناه.';
+            help.classList.remove('d-none');
+            populatePrinterDropdowns([], ws.roles || {});
+        }
+
+        function saveWorkstationSettings() {
+            const next = {
+                enableSilentAgent: document.getElementById('wsEnableAgent').checked,
+                agentUrl: (document.getElementById('wsAgentUrl').value || 'http://127.0.0.1:9199').trim(),
+                apiKey: (document.getElementById('wsApiKey').value || '').trim(),
+                roles: {
+                    A4: document.getElementById('roleA4').value || '',
+                    A5: document.getElementById('roleA5').value || '',
+                    Thermal80: document.getElementById('roleThermal80').value || '',
+                    Barcode: document.getElementById('roleBarcode').value || ''
+                }
+            };
+            window.ErpPrintEngine.agent.saveWorkstationConfig(next);
+            showWsAlert('success', '✓ تم حفظ توجيه الطابعات لهذا الجهاز بنجاح.');
+            refreshAgentAndPrinters();
+        }
+
+        async function testRolePrinter(selectId, paperSize) {
+            const printerName = document.getElementById(selectId)?.value || '';
+            try {
+                const res = await window.ErpPrintEngine.agent.testPrint(printerName, paperSize);
+                if (res && res.ok) showWsAlert('success', `✓ تمت الطباعة التجريبية على: ${res.printerUsed}`);
+                else showWsAlert('danger', res?.message || 'تعذرت الطباعة التجريبية.');
+            } catch (e) {
+                showWsAlert('danger', 'وكيل الطباعة المباشرة غير متصل على هذا الجهاز.');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const ws = window.ErpPrintEngine.agent.getWorkstationConfig();
+            document.getElementById('wsEnableAgent').checked = ws.enableSilentAgent !== false;
+            document.getElementById('wsAgentUrl').value = ws.agentUrl || 'http://127.0.0.1:9199';
+            document.getElementById('wsApiKey').value = ws.apiKey || '';
+            populatePrinterDropdowns([], ws.roles || {});
+            refreshAgentAndPrinters();
+        });
+    </script>
+}

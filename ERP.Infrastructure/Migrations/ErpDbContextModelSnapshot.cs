@@ -2146,6 +2146,10 @@ namespace ERP.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AccountantNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<int>("AccountingEffect")
                         .HasColumnType("int");
 
@@ -2154,6 +2158,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<int?>("CashBankAccountId")
                         .HasColumnType("int");
+
+                    b.Property<int?>("CommissionAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("CommissionAmount")
+                        .HasColumnType("decimal(24, 8)");
 
                     b.Property<int>("ConversionStatus")
                         .HasColumnType("int");
@@ -2177,6 +2187,9 @@ namespace ERP.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("DueDate")
                         .HasColumnType("datetime2");
@@ -2214,6 +2227,9 @@ namespace ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("SalesmanId")
+                        .HasColumnType("int");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -2237,6 +2253,9 @@ namespace ERP.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("VehicleId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("WarehouseId")
                         .HasColumnType("int");
 
@@ -2244,13 +2263,25 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasIndex("CashBankAccountId");
 
+                    b.HasIndex("CommissionAccountId")
+                        .HasDatabaseName("IX_DocumentHeaders_CommissionAccountId");
+
                     b.HasIndex("CurrencyId");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("IX_DocumentHeaders_DriverId");
 
                     b.HasIndex("FiscalYearId");
 
                     b.HasIndex("JournalEntryHeaderId");
 
+                    b.HasIndex("SalesmanId")
+                        .HasDatabaseName("IX_DocumentHeaders_SalesmanId");
+
                     b.HasIndex("TransactionTypeId");
+
+                    b.HasIndex("VehicleId")
+                        .HasDatabaseName("IX_DocumentHeaders_VehicleId");
 
                     b.HasIndex("WarehouseId");
 
@@ -2425,6 +2456,71 @@ namespace ERP.Infrastructure.Migrations
                     b.HasIndex("ItemSerialNumberId");
 
                     b.ToTable("DocumentLineSerials", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.Driver", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Drivers_BranchId_Code");
+
+                    b.HasIndex("BranchId", "IsActive")
+                        .HasDatabaseName("IX_Drivers_BranchId_IsActive");
+
+                    b.ToTable("Drivers", (string)null);
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.FiscalPeriod", b =>
@@ -5452,7 +5548,19 @@ namespace ERP.Infrastructure.Migrations
                     b.Property<int>("SerialTrackingPolicy")
                         .HasColumnType("int");
 
+                    b.Property<bool>("ShowAdditionalDataTab")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowDriver")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("ShowLineNotes")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowRepresentative")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowVehicle")
                         .HasColumnType("bit");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -5755,6 +5863,80 @@ namespace ERP.Infrastructure.Migrations
                         .HasDatabaseName("IX_UserTransactionTypePermissions_User_Type");
 
                     b.ToTable("UserTransactionTypePermissions", (string)null);
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.Vehicle", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("PlateNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VehicleType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Vehicles_BranchId_Code");
+
+                    b.HasIndex("BranchId", "IsActive")
+                        .HasDatabaseName("IX_Vehicles_BranchId_IsActive");
+
+                    b.HasIndex("BranchId", "PlateNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Vehicles_BranchId_PlateNumber");
+
+                    b.ToTable("Vehicles", (string)null);
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.Vendor", b =>
@@ -7310,11 +7492,21 @@ namespace ERP.Infrastructure.Migrations
                         .HasForeignKey("CashBankAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERP.Domain.Entities.GLAccount", "CommissionAccount")
+                        .WithMany()
+                        .HasForeignKey("CommissionAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Domain.Entities.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERP.Domain.Entities.FiscalYear", "FiscalYear")
                         .WithMany()
@@ -7327,11 +7519,21 @@ namespace ERP.Infrastructure.Migrations
                         .HasForeignKey("JournalEntryHeaderId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERP.Domain.Entities.Salesman", "Salesman")
+                        .WithMany()
+                        .HasForeignKey("SalesmanId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Domain.Entities.TransactionType", "TransactionType")
                         .WithMany()
                         .HasForeignKey("TransactionTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Domain.Entities.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERP.Domain.Entities.Warehouse", "Warehouse")
                         .WithMany()
@@ -7342,13 +7544,21 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Navigation("CashBankAccount");
 
+                    b.Navigation("CommissionAccount");
+
                     b.Navigation("Currency");
+
+                    b.Navigation("Driver");
 
                     b.Navigation("FiscalYear");
 
                     b.Navigation("JournalEntryHeader");
 
+                    b.Navigation("Salesman");
+
                     b.Navigation("TransactionType");
+
+                    b.Navigation("Vehicle");
 
                     b.Navigation("Warehouse");
                 });
@@ -7437,6 +7647,17 @@ namespace ERP.Infrastructure.Migrations
                     b.Navigation("DocumentLine");
 
                     b.Navigation("ItemSerialNumber");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.Driver", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.FiscalPeriod", b =>
@@ -8615,6 +8836,17 @@ namespace ERP.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("TransactionType");
+                });
+
+            modelBuilder.Entity("ERP.Domain.Entities.Vehicle", b =>
+                {
+                    b.HasOne("ERP.Domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
                 });
 
             modelBuilder.Entity("ERP.Domain.Entities.Vendor", b =>

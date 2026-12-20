@@ -37,6 +37,8 @@ namespace ERP.Infrastructure.Services
             { "Customer",         "CUS"  },
             { "Vendor",           "VEN"  },
             { "Salesman",         "SLM"  },
+            { "Driver",           "DRV"  },
+            { "Vehicle",          "VEH"  },
             { "Warehouse",        "WH"   },
             { "ReceiptVoucher",   "RV"   },
             { "PaymentVoucher",   "PV"   },

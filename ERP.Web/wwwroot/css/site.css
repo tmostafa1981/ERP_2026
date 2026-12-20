@@ -3,10 +3,10 @@
    Loads Centralized Design Tokens, Base Shell, Reusable Components & RTL
    ========================================================================== */
 
-@import url('./design-system/tokens.css');
-@import url('./design-system/base.css');
-@import url('./design-system/components.css');
-@import url('./design-system/rtl.css');
+@import url('./design-system/tokens.css?v=20261219-3');
+@import url('./design-system/base.css?v=20261219-3');
+@import url('./design-system/components.css?v=20261219-3');
+@import url('./design-system/rtl.css?v=20261219-3');
 
 /* ── Legacy KPI Card Compatibility (for non-migrated screens) ── */
 .kpi-card {

@@ -16,5 +16,9 @@ namespace ERP.Web.Models
         public string? DocumentDate { get; set; }
         public string? TransactionTypeName { get; set; }
         public string? BranchName { get; set; }
+
+        // Optional quick-create URL for opening a new document on the same transaction type
+        public string? NewDocumentUrl { get; set; }
+        public bool OpenNewDocumentInNewTab { get; set; } = true;
     }
 }

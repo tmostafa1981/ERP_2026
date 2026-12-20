@@ -2,7 +2,10 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ERP.Application.DTOs.Printing;
@@ -19,6 +22,7 @@ namespace ERP.Web.Controllers
     public class PrintTemplatesController : Controller
     {
         private readonly IPrintTemplateService _service;
+        private readonly IPrintTemplateRenderService? _renderService;
         private readonly IWebHostEnvironment _env;
 
         // Strictly raster formats only — SVG is explicitly rejected to prevent Stored XSS
@@ -37,8 +41,18 @@ namespace ERP.Web.Controllers
         private const int MaxLogoDimensionPx = 2048;
 
         public PrintTemplatesController(IPrintTemplateService service, IWebHostEnvironment env)
+            : this(service, null, env)
+        {
+        }
+
+        [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+        public PrintTemplatesController(
+            IPrintTemplateService service,
+            IPrintTemplateRenderService? renderService,
+            IWebHostEnvironment env)
         {
             _service = service;
+            _renderService = renderService;
             _env = env;
         }
 
@@ -192,6 +206,128 @@ namespace ERP.Web.Controllers
 
             await _service.LogPrintAsync(reportKey, templateId, documentId, isReprint, ct);
             return Json(new { success = true });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RenderCustom([FromBody] RenderPrintRequestDto request, CancellationToken ct = default)
+        {
+            if (_renderService == null || request == null)
+                return BadRequest(new { success = false, message = "بيانات الطباعة غير مكتملة." });
+
+            var result = await _renderService.RenderAsync(request, ct);
+            if (!result.Success)
+            {
+                return StatusCode(result.HttpStatusCode, new
+                {
+                    success = false,
+                    message = result.ErrorMessage ?? "غير مصرح بالوصول إلى هذا المستند."
+                });
+            }
+
+            return Json(new { success = true, data = result });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [HasPermission("SystemSettings.PrintTemplates.Edit")]
+        public IActionResult ConvertToCustomHtml([FromBody] ConvertVisualToHtmlRequestDto request)
+        {
+            if (_renderService == null || request?.Config == null)
+                return BadRequest(new { success = false, message = "بيانات القالب غير مكتملة." });
+
+            var (html, css) = _renderService.ConvertVisualToCustomHtml(request.Config, request.ReportKey ?? "GLOBAL_DEFAULT");
+            return Json(new { success = true, html, css });
+        }
+
+        [HttpGet]
+        [HasPermission("SystemSettings.PrintTemplates.Edit")]
+        public async Task<IActionResult> FieldDictionary(
+            string reportKey,
+            int? transactionTypeId = null,
+            CancellationToken ct = default)
+        {
+            if (_renderService == null)
+                return Json(new { success = true, groups = Array.Empty<PrintFieldDictionaryGroupDto>() });
+
+            var groups = await _renderService.GetFieldDictionaryAsync(reportKey, transactionTypeId, ct);
+            return Json(new { success = true, groups });
+        }
+
+        [HttpGet]
+        [HasPermission("SystemSettings.PrintTemplates.Edit")]
+        public IActionResult StarterTemplates()
+        {
+            var starters = _renderService?.GetStarterTemplates() ?? Array.Empty<CustomTemplateStarterDto>();
+            return Json(new { success = true, starters });
+        }
+
+        [HttpGet]
+        public IActionResult WorkstationPrinters()
+        {
+            return View();
+        }
+
+        [HttpGet]
+        public IActionResult DownloadPrintAgent()
+        {
+            var zipPath = Path.Combine(_env.WebRootPath, "downloads", "ERP.PrintAgent.zip");
+            if (!System.IO.File.Exists(zipPath))
+            {
+                return NotFound("ملف وكيل الطباعة المباشرة غير متاح حالياً على الخادم.");
+            }
+
+            var origins = BuildCurrentRequestOrigins();
+            if (origins.Count == 0)
+            {
+                return PhysicalFile(zipPath, "application/zip", "ERP.PrintAgent.zip");
+            }
+
+            var zipBytes = System.IO.File.ReadAllBytes(zipPath);
+            using var ms = new MemoryStream();
+            ms.Write(zipBytes, 0, zipBytes.Length);
+            ms.Position = 0;
+
+            using (var archive = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
+            {
+                var existing = archive.GetEntry("default-origins.json");
+                existing?.Delete();
+
+                var entry = archive.CreateEntry("default-origins.json", CompressionLevel.Optimal);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                writer.Write(JsonSerializer.Serialize(origins));
+            }
+
+            return File(ms.ToArray(), "application/zip", "ERP.PrintAgent.zip");
+        }
+
+        private List<string> BuildCurrentRequestOrigins()
+        {
+            var origins = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void TryAddOrigin(string? raw)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)) return;
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
+                var authority = uri.GetLeftPart(UriPartial.Authority);
+                if (seen.Add(authority))
+                    origins.Add(authority);
+            }
+
+            if (Request?.Host.HasValue == true)
+            {
+                TryAddOrigin($"{Request.Scheme}://{Request.Host}");
+                if (string.Equals(Request.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(Request.Host.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryAddOrigin($"{Uri.UriSchemeHttps}://{Request.Host}");
+                }
+            }
+
+            return origins;
         }
 
         [HttpPost]

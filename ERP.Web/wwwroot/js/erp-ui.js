@@ -150,9 +150,15 @@
     // 3. ERP Keyboard Shortcuts Registry & Cheatsheet Modal
     // =========================================================================
     var registeredShortcuts = [
-        { keys: 'Ctrl + B', descriptionAr: 'إظهار / إخفاء القائمة الجانبية', descriptionEn: 'Toggle Sidebar Navigation', scopeAr: 'عام', scopeEn: 'Global' },
-        { keys: 'Ctrl + K', descriptionAr: 'البحث السريع في القوائم', descriptionEn: 'Focus Sidebar Menu Search', scopeAr: 'عام', scopeEn: 'Global' },
-        { keys: 'Shift + ?', descriptionAr: 'عرض دليل اختصارات لوحة المفاتيح', descriptionEn: 'Open Keyboard Shortcuts Guide', scopeAr: 'عام', scopeEn: 'Global' }
+        { keys: 'Ctrl + K', descriptionAr: 'البحث السريع في القوائم الجانبية', descriptionEn: 'Focus Sidebar Menu Search', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Ctrl + B', descriptionAr: 'إظهار / إخفاء القائمة الجانبية', descriptionEn: 'Toggle Sidebar Navigation', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Alt + H', descriptionAr: 'الذهاب السريع للوحة التحكم', descriptionEn: 'Go to Dashboard', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Alt + D', descriptionAr: 'فتح سجل المستندات والحركات', descriptionEn: 'Open Documents List', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Alt + W', descriptionAr: 'إغلاق التبويب النشط في شريط الشاشات', descriptionEn: 'Close Active Working Tab', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Alt + [ / ]', descriptionAr: 'التنقل بين التبويبات المفتوحة (السابق / التالي)', descriptionEn: 'Switch Previous / Next Open Tab', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Alt + L', descriptionAr: 'تبديل لغة الواجهة (عربي / إنجليزي)', descriptionEn: 'Switch UI Language (AR / EN)', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Esc', descriptionAr: 'إغلاق أي نافذة منبثقة أو قائمة مفتوحة', descriptionEn: 'Close Open Modal or Dropdown', scopeAr: 'عام', scopeEn: 'Global', group: 'global' },
+        { keys: 'Shift + ?', descriptionAr: 'عرض دليل اختصارات لوحة المفاتيح', descriptionEn: 'Open Keyboard Shortcuts Guide', scopeAr: 'عام', scopeEn: 'Global', group: 'global' }
     ];
 
     function registerShortcut(def) {
@@ -164,6 +170,7 @@
             descriptionEn: def.descriptionEn || def.description || '',
             scopeAr: def.scopeAr || def.scope || 'الشاشة الحالية',
             scopeEn: def.scopeEn || def.scope || 'Current Screen',
+            group: def.group || 'screen',
             handler: def.handler
         });
     }
@@ -173,34 +180,58 @@
         var existing = document.getElementById(modalId);
         if (existing) existing.remove();
 
-        var rows = registeredShortcuts.map(function (s) {
+        // Order: Current Screen -> Document Navigation -> Global
+        var groupOrder = { screen: 0, nav: 1, global: 2 };
+        var sorted = registeredShortcuts.slice().sort(function (a, b) {
+            var ga = groupOrder[a.group] !== undefined ? groupOrder[a.group] : 1;
+            var gb = groupOrder[b.group] !== undefined ? groupOrder[b.group] : 1;
+            return ga - gb;
+        });
+
+        var rows = '';
+        var lastGroup = null;
+        sorted.forEach(function (s) {
+            var grp = s.group || 'screen';
+            if (grp !== lastGroup) {
+                lastGroup = grp;
+                var grpTitle = grp === 'screen'
+                    ? T('اختصارات الشاشة الحالية', 'Current Screen Shortcuts')
+                    : (grp === 'nav'
+                        ? T('التنقل بين المستندات', 'Document Navigation')
+                        : T('الاختصارات العامة وشريط التبويبات', 'Global & Tabs Shortcuts'));
+                rows += '<tr class="table-light"><td colspan="3" class="fw-bold small text-primary py-1 px-3">' + escapeHtml(grpTitle) + '</td></tr>';
+            }
             var desc = isRtl() ? s.descriptionAr : s.descriptionEn;
             var scope = isRtl() ? (s.scopeAr || 'الشاشة الحالية') : (s.scopeEn || 'Current Screen');
-            return '<tr>' +
-                '<td><kbd class="erp-kbd">' + escapeHtml(s.keys) + '</kbd></td>' +
+            rows += '<tr>' +
+                '<td class="text-nowrap"><kbd class="erp-kbd" dir="ltr">' + escapeHtml(s.keys) + '</kbd></td>' +
                 '<td>' + escapeHtml(desc) + '</td>' +
-                '<td class="text-muted small">' + escapeHtml(scope) + '</td>' +
+                '<td class="text-muted small text-nowrap">' + escapeHtml(scope) + '</td>' +
             '</tr>';
-        }).join('');
+        });
 
         var wrapper = document.createElement('div');
         wrapper.innerHTML =
             '<div class="modal fade erp-modal" id="' + modalId + '" tabindex="-1" aria-hidden="true">' +
-                '<div class="modal-dialog modal-dialog-centered">' +
+                '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width:580px;">' +
                     '<div class="modal-content">' +
                         '<div class="modal-header">' +
-                            '<h6 class="modal-title"><i class="fa-regular fa-keyboard text-primary"></i>' + T('اختصارات لوحة المفاتيح', 'Keyboard Shortcuts') + '</h6>' +
+                            '<h6 class="modal-title"><i class="fa-regular fa-keyboard text-primary"></i> ' + T('اختصارات لوحة المفاتيح', 'Keyboard Shortcuts') + '</h6>' +
                             '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>' +
                         '</div>' +
                         '<div class="modal-body p-0">' +
                             '<table class="table table-sm erp-grid mb-0">' +
                                 '<thead><tr>' +
-                                    '<th style="width:130px;">' + T('الاختصار', 'Shortcut') + '</th>' +
+                                    '<th style="width:145px;">' + T('الاختصار', 'Shortcut') + '</th>' +
                                     '<th>' + T('الوظيفة', 'Action') + '</th>' +
-                                    '<th style="width:110px;">' + T('النطاق', 'Scope') + '</th>' +
+                                    '<th style="width:115px;">' + T('النطاق', 'Scope') + '</th>' +
                                 '</tr></thead>' +
                                 '<tbody>' + rows + '</tbody>' +
                             '</table>' +
+                        '</div>' +
+                        '<div class="modal-footer py-1 px-3 justify-content-between small text-muted">' +
+                            '<span><i class="fa-solid fa-circle-info me-1 text-primary"></i>' + T('تعمل جميع الاختصارات بلوحة المفاتيح العربية أو الإنجليزية', 'All shortcuts work on both Arabic and English keyboard layouts') + '</span>' +
+                            '<button type="button" class="btn btn-erp-outline btn-sm py-0 px-2" data-bs-dismiss="modal">' + T('إغلاق', 'Close') + '</button>' +
                         '</div>' +
                     '</div>' +
                 '</div>' +
@@ -402,6 +433,7 @@
     // =========================================================================
     var TABS_STORAGE_PREFIX = 'erp_working_tabs_v1_';
     var MAX_TABS = 8;
+    var activeTabsContext = null;
 
     function initWorkingTabs() {
         var bar = document.getElementById('erpTabsBar');
@@ -415,6 +447,12 @@
         var currentTitle = (bar.getAttribute('data-current-title') || document.title || '').trim();
         var homeUrl = bar.getAttribute('data-home-url') || '/';
         var homeTitle = bar.getAttribute('data-home-title') || T('لوحة التحكم', 'Dashboard');
+
+        activeTabsContext = {
+            storageKey: TABS_STORAGE_KEY,
+            currentUrl: currentUrl,
+            homeUrl: homeUrl
+        };
 
         var tabs = [];
         try {
@@ -530,6 +568,77 @@
         });
     }
 
+    function closeActiveTab() {
+        if (!activeTabsContext) return;
+        var tabs = [];
+        try { tabs = JSON.parse(sessionStorage.getItem(activeTabsContext.storageKey) || '[]'); } catch (e) { tabs = []; }
+        if (!Array.isArray(tabs) || !tabs.length) return;
+
+        var activeTab = tabs.find(function (t) { return t.url === activeTabsContext.currentUrl; });
+        if (!activeTab || activeTab.pinned) {
+            toast('info', T('التبويب مثبّت', 'Pinned Tab'), T('لا يمكن إغلاق تبويب لوحة التحكم.', 'Dashboard tab cannot be closed.'), 2200);
+            return;
+        }
+        var nextTabs = tabs.filter(function (t) { return t.url !== activeTab.url; });
+        try { sessionStorage.setItem(activeTabsContext.storageKey, JSON.stringify(nextTabs)); } catch (e) { }
+        var fallback = nextTabs.length ? nextTabs[nextTabs.length - 1].url : activeTabsContext.homeUrl;
+        window.location.href = fallback;
+    }
+
+    function switchTab(delta) {
+        if (!activeTabsContext) return;
+        var tabs = [];
+        try { tabs = JSON.parse(sessionStorage.getItem(activeTabsContext.storageKey) || '[]'); } catch (e) { tabs = []; }
+        if (!Array.isArray(tabs) || tabs.length < 2) return;
+
+        var idx = tabs.findIndex(function (t) { return t.url === activeTabsContext.currentUrl; });
+        if (idx < 0) idx = 0;
+        var nextIdx = (idx + delta + tabs.length) % tabs.length;
+        if (tabs[nextIdx] && tabs[nextIdx].url && tabs[nextIdx].url !== activeTabsContext.currentUrl) {
+            window.location.href = tabs[nextIdx].url;
+        }
+    }
+
+    function switchLanguage() {
+        var targetCulture = isRtl() ? 'en-US' : 'ar-EG';
+        var btn = document.querySelector('form[action*="SetLanguage"] button[name="culture"][value="' + targetCulture + '"]');
+        if (btn) {
+            btn.click();
+        }
+    }
+
+    function handleEscapeKey() {
+        // Close open Bootstrap dropdowns
+        document.querySelectorAll('.dropdown-menu.show').forEach(function (menu) {
+            menu.classList.remove('show');
+            var parent = menu.parentElement;
+            var toggle = parent ? parent.querySelector('[data-bs-toggle="dropdown"]') : null;
+            if (toggle) {
+                toggle.classList.remove('show');
+                toggle.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        // Close mobile sidebar if open
+        var sidebar = document.getElementById('erpSidebar');
+        var overlay = document.getElementById('sidebarOverlay');
+        if (sidebar && sidebar.classList.contains('mobile-open')) {
+            sidebar.classList.remove('mobile-open');
+            if (overlay) overlay.classList.remove('active');
+        }
+
+        // Clear or blur sidebar search if focused
+        var sidebarSearch = document.getElementById('erpSidebarSearchInput');
+        if (sidebarSearch && document.activeElement === sidebarSearch) {
+            if (sidebarSearch.value) {
+                sidebarSearch.value = '';
+                sidebarSearch.dispatchEvent(new Event('input', { bubbles: true }));
+            } else {
+                sidebarSearch.blur();
+            }
+        }
+    }
+
     // =========================================================================
     // 7. Global Keyboard Handler & Boot
     // =========================================================================
@@ -537,16 +646,23 @@
         document.addEventListener('keydown', function (e) {
             var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
             var inInput = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+            var code = e.code || '';
+
+            // Esc -> Close dropdowns / mobile sidebar / sidebar search (Bootstrap handles open modals)
+            if (e.key === 'Escape') {
+                handleEscapeKey();
+                return;
+            }
 
             // Ctrl + B -> Toggle Sidebar
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (code === 'KeyB' || e.key.toLowerCase() === 'b')) {
                 e.preventDefault();
                 toggleSidebar();
                 return;
             }
 
             // Ctrl + K -> Focus Sidebar Search
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (code === 'KeyK' || e.key.toLowerCase() === 'k')) {
                 var searchInput = document.getElementById('erpSidebarSearchInput');
                 if (searchInput) {
                     e.preventDefault();
@@ -560,8 +676,52 @@
                 return;
             }
 
+            // Alt-based Global Shell Shortcuts (work on Arabic & English keyboard layouts via e.code)
+            if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                if (code === 'KeyH') {
+                    if (activeTabsContext) {
+                        e.preventDefault();
+                        window.location.href = activeTabsContext.homeUrl || '/';
+                    }
+                    return;
+                }
+                if (code === 'KeyD') {
+                    if (activeTabsContext) {
+                        e.preventDefault();
+                        window.location.href = '/Documents';
+                    }
+                    return;
+                }
+                if (code === 'KeyW') {
+                    if (activeTabsContext) {
+                        e.preventDefault();
+                        closeActiveTab();
+                    }
+                    return;
+                }
+                if (code === 'BracketLeft') {
+                    if (activeTabsContext) {
+                        e.preventDefault();
+                        switchTab(-1);
+                    }
+                    return;
+                }
+                if (code === 'BracketRight') {
+                    if (activeTabsContext) {
+                        e.preventDefault();
+                        switchTab(1);
+                    }
+                    return;
+                }
+                if (code === 'KeyL') {
+                    e.preventDefault();
+                    switchLanguage();
+                    return;
+                }
+            }
+
             // Shift + ? -> Shortcuts Guide (when not typing in input)
-            if (!inInput && e.key === '?') {
+            if (!inInput && (e.key === '?' || (e.shiftKey && code === 'Slash'))) {
                 e.preventDefault();
                 openShortcutsModal();
             }

@@ -26,6 +26,12 @@ namespace ERP.Domain.Entities
         public bool AutoPost { get; set; } = false;
         public bool ShowLineNotes { get; set; } = true;
 
+        // Additional Data Tab Settings (إعدادات البيانات الإضافية)
+        public bool ShowAdditionalDataTab { get; set; } = false;
+        public bool ShowRepresentative { get; set; } = false;
+        public bool ShowDriver { get; set; } = false;
+        public bool ShowVehicle { get; set; } = false;
+
         public string CodeSequencePrefix { get; set; } = "DOC-";
 
         public int? DefaultWarehouseId { get; set; }

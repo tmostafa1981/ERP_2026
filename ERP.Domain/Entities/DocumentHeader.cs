@@ -45,6 +45,14 @@ namespace ERP.Domain.Entities
         public string? ReferenceNumber { get; set; }
         public string? Notes { get; set; }
 
+        // Additional Data & Commission Fields (البيانات الإضافية وملاحظات المحاسب والعمولة)
+        public int? SalesmanId { get; set; }
+        public int? DriverId { get; set; }
+        public int? VehicleId { get; set; }
+        public string? AccountantNotes { get; set; }
+        public int? CommissionAccountId { get; set; }
+        public decimal? CommissionAmount { get; set; }
+
         public string? CreatedByUserId { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
@@ -57,6 +65,10 @@ namespace ERP.Domain.Entities
         public Currency? Currency { get; set; }
         public GLAccount? CashBankAccount { get; set; }
         public JournalEntryHeader? JournalEntryHeader { get; set; }
+        public Salesman? Salesman { get; set; }
+        public Driver? Driver { get; set; }
+        public Vehicle? Vehicle { get; set; }
+        public GLAccount? CommissionAccount { get; set; }
 
         public ICollection<DocumentLine> Lines { get; set; } = new List<DocumentLine>();
         public ICollection<DocumentAdjustmentLine> Adjustments { get; set; } = new List<DocumentAdjustmentLine>();

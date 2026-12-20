@@ -25,6 +25,9 @@
             <span class="text-muted small">تحكم كامل في شكل الطباعة، الهوامش، الشعار، الأعمدة، التوقيعات، والألوان لكل تقرير أو مستند.</span>
         </div>
         <div class="d-flex gap-2">
+            <a asp-action="WorkstationPrinters" class="btn btn-outline-success btn-sm fw-bold px-3">
+                <i class="fa-solid fa-plug-circle-bolt me-1"></i> طابعات هذا الجهاز (طباعة مباشرة)
+            </a>
             @if (canEdit)
             {
                 <a asp-action="Designer" asp-route-reportKey="@selectedReportKey" class="btn btn-primary btn-sm fw-bold px-3">
@@ -165,7 +168,14 @@
                                 <td>
                                     <span class="badge bg-primary-subtle text-primary border">@t.PaperSize</span>
                                     <span class="badge bg-light text-dark border">@(t.Orientation == "landscape" ? "عرضي" : "طولي")</span>
-                                    <span class="badge bg-light text-dark border">@t.Theme</span>
+                                    @if (t.TemplateMode == "custom_html")
+                                    {
+                                        <span class="badge border" style="background:#f3e8ff;color:#6b21a8;"><i class="fa-solid fa-code me-1"></i>قالب حر HTML</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-dark border">@t.Theme</span>
+                                    }
                                 </td>
                                 <td class="text-center">
                                     @if (t.IsActive)

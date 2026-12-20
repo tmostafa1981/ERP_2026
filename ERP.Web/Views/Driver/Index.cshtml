@@ -1,0 +1,272 @@
+@model IEnumerable<ERP.Domain.Entities.Driver>
+@using System.Globalization
+@using ERP.Application.Interfaces
+@inject ICurrentUserContext CurrentUserContext
+
+@{
+    var isRtl = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+    string T(string ar, string en) => isRtl ? ar : en;
+    ViewData["Title"] = T("السائقين", "Drivers");
+    var branches = ViewBag.Branches as IEnumerable<ERP.Domain.Entities.Branch> ?? new List<ERP.Domain.Entities.Branch>();
+    bool canAdd = CurrentUserContext.HasPermission("MasterData.Drivers.Add");
+    bool canEdit = CurrentUserContext.HasPermission("MasterData.Drivers.Edit");
+    bool canDelete = CurrentUserContext.HasPermission("MasterData.Drivers.Delete");
+}
+
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between pb-3 mb-3 border-bottom gap-2">
+    <div>
+        <h4 class="fw-bold mb-1" style="color: var(--erp-text-dark); font-size: 18px;">
+            <i class="fa-solid fa-id-card text-primary me-2 ms-0"></i> @T("السائقين", "Drivers")
+        </h4>
+        <span class="text-muted" style="font-size: 12.5px;">@T("إدارة بيانات السائقين", "Manage Drivers Directory") (@ViewBag.TotalCount)</span>
+    </div>
+
+    @if (canAdd)
+    {
+        <button type="button" class="btn btn-erp-primary" id="btnAddDriver" data-bs-toggle="modal" data-bs-target="#createDriverModal">
+            <i class="fa-solid fa-plus me-1 ms-0"></i> @T("إضافة سائق جديد", "Add New Driver")
+        </button>
+    }
+</div>
+
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
+        <i class="fa-solid fa-circle-check me-2 ms-0"></i> @TempData["SuccessMessage"]
+        <button type="button" class="btn-close p-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show p-2 mb-3" role="alert" style="font-size: 12.5px;">
+        <i class="fa-solid fa-circle-exclamation me-2 ms-0"></i> @TempData["ErrorMessage"]
+        <button type="button" class="btn-close p-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<!-- Search & Filter Toolbar -->
+<div class="erp-card mb-3">
+    <div class="erp-card-body p-2">
+        <form method="get" asp-action="Index" class="row g-2 align-items-center">
+            <div class="col-md-5 col-lg-4">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                    <input type="text" name="searchString" value="@ViewBag.SearchString" class="form-control erp-form-control" placeholder="@T("بحث بالكود أو الاسم أو الهاتف أو العنوان...", "Search by code, name, phone, or address...")" />
+                </div>
+            </div>
+            <div class="col-md-3 col-lg-2">
+                <select name="isActive" class="form-select form-select-sm erp-form-control" onchange="this.form.submit()">
+                    <option value="">@T("-- الحالة (الكل) --", "-- Status (All) --")</option>
+                    <option value="true" selected="@(ViewBag.IsActiveFilter != null && (bool)ViewBag.IsActiveFilter == true)">@T("نشط", "Active")</option>
+                    <option value="false" selected="@(ViewBag.IsActiveFilter != null && (bool)ViewBag.IsActiveFilter == false)">@T("غير نشط", "Inactive")</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-erp-primary btn-sm px-3">@T("بحث", "Search")</button>
+                @if (!string.IsNullOrEmpty(ViewBag.SearchString as string) || ViewBag.IsActiveFilter != null)
+                {
+                    <a asp-action="Index" class="btn btn-erp-outline btn-sm">@T("مسح الفلتر", "Clear")</a>
+                }
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Data Grid -->
+<div class="erp-table-container">
+    <table class="erp-table" id="driversTable">
+        <thead>
+            <tr>
+                <th style="width: 110px;">@T("الكود", "Code")</th>
+                <th>@T("الاسم بالعربي", "Name (AR)")</th>
+                <th>@T("الاسم بالإنجليزي", "Name (EN)")</th>
+                <th>@T("رقم الهاتف", "Phone")</th>
+                <th>@T("العنوان", "Address")</th>
+                <th>@T("ملاحظات", "Notes")</th>
+                <th style="width: 100px;" class="text-center">@T("الحالة", "Status")</th>
+                <th style="width: 140px;" class="text-center">@T("إجراءات", "Actions")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model != null && Model.Any())
+            {
+                foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-bold text-primary font-monospace">@item.Code</td>
+                        <td class="fw-semibold">@item.NameAr</td>
+                        <td>@item.NameEn</td>
+                        <td class="font-monospace">@(item.Phone ?? "—")</td>
+                        <td>@(item.Address ?? "—")</td>
+                        <td class="text-muted small">@(item.Notes ?? "—")</td>
+                        <td class="text-center">
+                            @if (item.IsActive)
+                            {
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle px-2 py-1">@T("نشط", "Active")</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary-subtle px-2 py-1">@T("غير نشط", "Inactive")</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group btn-group-sm" role="group">
+                                @if (canEdit)
+                                {
+                                    <button type="button" class="btn btn-erp-outline p-1 px-2" title="@T("تعديل", "Edit")" data-bs-toggle="modal" data-bs-target="#editDriverModal_@item.Id">
+                                        <i class="fa-solid fa-pen-to-square text-primary"></i>
+                                    </button>
+                                    <form asp-action="ToggleStatus" asp-route-id="@item.Id" method="post" class="d-inline m-0">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-erp-outline p-1 px-2" title="@(item.IsActive ? T("تعطيل", "Deactivate") : T("تفعيل", "Activate"))">
+                                            <i class="fa-solid @(item.IsActive ? "fa-ban text-warning" : "fa-check text-success")"></i>
+                                        </button>
+                                    </form>
+                                }
+                                @if (canDelete)
+                                {
+                                    <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline m-0" onsubmit="return confirm('@T("هل أنت متأكد من حذف هذا السائق؟", "Are you sure you want to delete this driver?")');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-erp-outline p-1 px-2" title="@T("حذف", "Delete")">
+                                            <i class="fa-solid fa-trash text-danger"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+
+                            @if (canEdit)
+                            {
+                                <!-- Edit Modal -->
+                                <div class="modal fade text-start" id="editDriverModal_@item.Id" tabindex="-1" aria-hidden="true">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content border-0 shadow">
+                                            <form asp-action="Edit" method="post" class="erp-modal-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="Id" value="@item.Id" />
+                                                <input type="hidden" name="BranchId" value="@item.BranchId" />
+                                                <div class="modal-header bg-light py-2">
+                                                    <h6 class="modal-title fw-bold"><i class="fa-solid fa-pen text-primary me-2"></i> @T("تعديل سائق", "Edit Driver") - @item.LocalizedName</h6>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                </div>
+                                                <div class="modal-body p-3">
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">@T("كود السائق", "Driver Code") <span class="text-danger">*</span></label>
+                                                        <input type="text" name="Code" value="@item.Code" class="form-control form-control-sm font-monospace" required maxlength="50" />
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">@T("الاسم بالعربي", "Name (AR)") <span class="text-danger">*</span></label>
+                                                        <input type="text" name="NameAr" value="@item.NameAr" class="form-control form-control-sm" required maxlength="200" dir="rtl" />
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">@T("الاسم بالإنجليزي", "Name (EN)")</label>
+                                                        <input type="text" name="NameEn" value="@item.NameEn" class="form-control form-control-sm" maxlength="200" dir="ltr" />
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">@T("رقم الهاتف", "Phone")</label>
+                                                        <input type="text" name="Phone" value="@item.Phone" class="form-control form-control-sm" maxlength="50" />
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">@T("العنوان", "Address")</label>
+                                                        <input type="text" name="Address" value="@item.Address" class="form-control form-control-sm" maxlength="500" />
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">@T("ملاحظات", "Notes")</label>
+                                                        <textarea name="Notes" class="form-control form-control-sm" rows="2" maxlength="1000">@item.Notes</textarea>
+                                                    </div>
+                                                    <div class="form-check form-switch mt-2">
+                                                        <input class="form-check-input" type="checkbox" name="IsActive" value="true" @(item.IsActive ? "checked" : "") id="editDriverActive_@item.Id" />
+                                                        <label class="form-check-label small" for="editDriverActive_@item.Id">@T("نشط", "Active")</label>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer py-2 bg-light">
+                                                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">@T("إلغاء", "Cancel")</button>
+                                                    <button type="submit" class="btn btn-sm btn-erp-primary">@T("حفظ التعديلات", "Save Changes")</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            else
+            {
+                <tr>
+                    <td colspan="8" class="text-center py-4 text-muted">@T("لا توجد بيانات سائقين مسجلة.", "No drivers found.")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ViewBag.TotalPages > 1)
+{
+    <nav class="mt-3">
+        <ul class="pagination pagination-sm justify-content-center">
+            @for (int i = 1; i <= ViewBag.TotalPages; i++)
+            {
+                <li class="page-item @(i == ViewBag.CurrentPage ? "active" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-page="@i" asp-route-searchString="@ViewBag.SearchString" asp-route-isActive="@ViewBag.IsActiveFilter">@i</a>
+                </li>
+            }
+        </ul>
+    </nav>
+}
+
+@if (canAdd)
+{
+    <!-- Create Modal -->
+    <div class="modal fade" id="createDriverModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form asp-action="Create" method="post" class="erp-modal-form">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="BranchId" value="@(ViewBag.DefaultBranchId ?? CurrentUserContext.BranchId)" />
+                    <div class="modal-header bg-light py-2">
+                        <h6 class="modal-title fw-bold"><i class="fa-solid fa-plus text-primary me-2"></i> @T("إضافة سائق جديد", "Add New Driver")</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">@T("كود السائق", "Driver Code") <span class="text-danger">*</span></label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" name="Code" id="createDriverCode" value="@ViewBag.NextCode" class="form-control form-control-sm font-monospace" required maxlength="50" @(ViewBag.IsAutoCode == true && ViewBag.IsManualAllowed != true ? "readonly" : "") />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">@T("الاسم بالعربي", "Name (AR)") <span class="text-danger">*</span></label>
+                            <input type="text" name="NameAr" class="form-control form-control-sm" required maxlength="200" dir="rtl" placeholder="@T("مثال: محمد أحمد", "e.g. Mohamed Ahmed")" />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">@T("الاسم بالإنجليزي", "Name (EN)")</label>
+                            <input type="text" name="NameEn" class="form-control form-control-sm" maxlength="200" dir="ltr" placeholder="e.g. Mohamed Ahmed" />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">@T("رقم الهاتف", "Phone")</label>
+                            <input type="text" name="Phone" class="form-control form-control-sm" maxlength="50" placeholder="01xxxxxxxxx" />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">@T("العنوان", "Address")</label>
+                            <input type="text" name="Address" class="form-control form-control-sm" maxlength="500" />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">@T("ملاحظات", "Notes")</label>
+                            <textarea name="Notes" class="form-control form-control-sm" rows="2" maxlength="1000"></textarea>
+                        </div>
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" name="IsActive" value="true" checked id="createDriverActive" />
+                            <label class="form-check-label small" for="createDriverActive">@T("نشط", "Active")</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer py-2 bg-light">
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">@T("إلغاء", "Cancel")</button>
+                        <button type="submit" class="btn btn-sm btn-erp-primary">@T("حفظ", "Save")</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

@@ -11,12 +11,15 @@
 
     var entityTitles = {
         account: { title: L('دليل الحسابات المالية', 'Chart of Accounts'), icon: 'fa-book-bookmark', codeLabel: L('رقم الحساب', 'Account #'), infoLabel: L('المجموعة / النوع', 'Group / Type') },
+        commission_creditor_account: { title: L('دائنون العمولات (شجرة الحسابات)', 'Commission Creditors Accounts'), icon: 'fa-hand-holding-dollar', codeLabel: L('رقم الحساب', 'Account #'), infoLabel: L('الحساب الأب', 'Parent Group') },
         customer: { title: L('دليل العملاء', 'Customers Directory'), icon: 'fa-users', codeLabel: L('كود العميل', 'Customer Code'), infoLabel: L('الرقم الضريبي / الهاتف', 'Tax ID / Phone') },
         vendor: { title: L('دليل الموردين', 'Vendors Directory'), icon: 'fa-truck-field', codeLabel: L('كود المورد', 'Vendor Code'), infoLabel: L('الرقم الضريبي / الهاتف', 'Tax ID / Phone') },
         costcenter: { title: L('مراكز التكلفة', 'Cost Centers'), icon: 'fa-diagram-project', codeLabel: L('كود المركز', 'Center Code'), infoLabel: L('التوجيه المالي', 'Financial Mapping') },
         item: { title: L('دليل الأصناف', 'Items Catalog'), icon: 'fa-boxes-stacked', codeLabel: L('كود الصنف', 'Item Code'), infoLabel: L('الباركود / المجموعة', 'Barcode / Group') },
         warehouse: { title: L('المستودعات', 'Warehouses'), icon: 'fa-warehouse', codeLabel: L('كود المستودع', 'Warehouse Code'), infoLabel: L('الفرع', 'Branch') },
         salesman: { title: L('مناديب المبيعات', 'Salesmen'), icon: 'fa-user-tie', codeLabel: L('كود المندوب', 'Salesman Code'), infoLabel: L('البيانات', 'Details') },
+        driver: { title: L('دليل السائقين', 'Drivers Directory'), icon: 'fa-id-card', codeLabel: L('كود السائق', 'Driver Code'), infoLabel: L('الهاتف / العنوان', 'Phone / Address') },
+        vehicle: { title: L('دليل السيارات', 'Vehicles Directory'), icon: 'fa-truck', codeLabel: L('كود السيارة', 'Vehicle Code'), infoLabel: L('رقم اللوحة / النوع', 'Plate # / Type') },
         branch: { title: L('الفروع', 'Branches'), icon: 'fa-code-branch', codeLabel: L('كود الفرع', 'Branch Code'), infoLabel: L('الاسم', 'Name') },
         currency: { title: L('العملات', 'Currencies'), icon: 'fa-coins', codeLabel: L('كود العملة', 'Currency Code'), infoLabel: L('معامل الصرف', 'Exchange Rate') },
         user: { title: L('دليل المستخدمين', 'Users Directory'), icon: 'fa-user-gear', codeLabel: L('كود الدخول / الموظف', 'Username / Code'), infoLabel: L('البريد / الهاتف', 'Email / Phone') },
