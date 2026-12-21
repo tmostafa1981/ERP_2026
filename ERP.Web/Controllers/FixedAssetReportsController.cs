@@ -100,7 +100,10 @@ namespace ERP.Web.Controllers
 
         private async Task PopulateFilterDropDownsAsync()
         {
-            var branches = await _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive).OrderBy(b => b.Code).ToListAsync();
+            var branchesQuery = _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive);
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+                branchesQuery = branchesQuery.Where(b => b.Id == _currentUser.BranchId);
+            var branches = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName");
 
             var categories = await _context.AssetCategories.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();

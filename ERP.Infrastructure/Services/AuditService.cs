@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using ERP.Application.Interfaces;
 using ERP.Application.Models;
@@ -57,7 +60,8 @@ namespace ERP.Infrastructure.Services
         {
             WriteIndented = false,
             PropertyNamingPolicy = null,         // preserve original property names
-            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never,
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+            ReferenceHandler = ReferenceHandler.IgnoreCycles,
         };
 
         public AuditService(
@@ -150,7 +154,14 @@ namespace ERP.Infrastructure.Services
 
         public Task LogAsync(AuditLogEntry entry)
         {
-            return WriteAuditLogAsync(entry, changedValuesJson: null);
+            string? changedJson = null;
+            if (entry.OldValues != null && entry.NewValues != null)
+            {
+                var changedDict = ComputeChangedValues(entry.OldValues, entry.NewValues);
+                if (changedDict.Count > 0)
+                    changedJson = SerializeChangedValues(changedDict);
+            }
+            return WriteAuditLogAsync(entry, changedValuesJson: changedJson);
         }
 
         public Task LogFailedAsync(
@@ -217,8 +228,9 @@ namespace ERP.Infrastructure.Services
                     IpAddress   = GetClientIpAddress(httpContext),
                     UserAgent   = httpContext?.Request.Headers.UserAgent.ToString(),
                     RequestId   = httpContext?.TraceIdentifier,
-                    CorrelationId = httpContext?.Request.Headers["X-Correlation-ID"].ToString()
-                                    ?? httpContext?.TraceIdentifier,
+                    CorrelationId = !string.IsNullOrWhiteSpace(httpContext?.Request.Headers["X-Correlation-ID"].ToString())
+                                    ? httpContext!.Request.Headers["X-Correlation-ID"].ToString()
+                                    : httpContext?.TraceIdentifier,
                     HttpMethod  = httpContext?.Request.Method,
                     RequestPath = httpContext?.Request.Path.ToString(),
 
@@ -231,8 +243,17 @@ namespace ERP.Infrastructure.Services
                 // any ongoing business transaction that may be rolled back.
                 using var scope = _serviceProvider.CreateScope();
                 var auditDb = scope.ServiceProvider.GetRequiredService<ErpDbContext>();
-                auditDb.AuditLogs.Add(log);
-                await auditDb.SaveChangesAsync();
+                var prevSuppress = auditDb.SuppressAutoAudit;
+                auditDb.SuppressAutoAudit = true;
+                try
+                {
+                    auditDb.AuditLogs.Add(log);
+                    await auditDb.SaveChangesAsync();
+                }
+                finally
+                {
+                    auditDb.SuppressAutoAudit = prevSuppress;
+                }
             }
             catch (Exception ex)
             {
@@ -343,26 +364,48 @@ namespace ERP.Infrastructure.Services
         }
 
         /// <summary>
-        /// Parses JSON and removes any properties matching sensitive field names.
+        /// Parses JSON and recursively removes any properties matching sensitive field names
+        /// across nested objects and arrays.
         /// </summary>
         private static string StripSensitiveFields(string json)
         {
             try
             {
-                using var doc = JsonDocument.Parse(json);
-                var dict = new Dictionary<string, JsonElement>();
-
-                foreach (var prop in doc.RootElement.EnumerateObject())
-                {
-                    if (!SensitiveFields.Contains(prop.Name))
-                        dict[prop.Name] = prop.Value;
-                }
-
-                return JsonSerializer.Serialize(dict, _jsonOptions);
+                var node = JsonNode.Parse(json);
+                if (node == null) return "{}";
+                StripSensitiveFieldsRecursive(node);
+                return node.ToJsonString(_jsonOptions);
             }
             catch
             {
                 return "{}";
+            }
+        }
+
+        private static void StripSensitiveFieldsRecursive(JsonNode node)
+        {
+            if (node is JsonObject obj)
+            {
+                var keysToRemove = obj
+                    .Where(kvp => SensitiveFields.Contains(kvp.Key))
+                    .Select(kvp => kvp.Key)
+                    .ToList();
+                foreach (var k in keysToRemove)
+                    obj.Remove(k);
+
+                foreach (var kvp in obj)
+                {
+                    if (kvp.Value != null)
+                        StripSensitiveFieldsRecursive(kvp.Value);
+                }
+            }
+            else if (node is JsonArray arr)
+            {
+                foreach (var item in arr)
+                {
+                    if (item != null)
+                        StripSensitiveFieldsRecursive(item);
+                }
             }
         }
 
@@ -372,19 +415,22 @@ namespace ERP.Infrastructure.Services
         {
             if (httpContext == null) return null;
 
-            // Handle reverse proxy / load balancer headers
-            var forwarded = httpContext.Request.Headers["X-Forwarded-For"].ToString();
-            if (!string.IsNullOrWhiteSpace(forwarded))
+            var remoteIp = httpContext.Connection.RemoteIpAddress;
+            // Only trust reverse-proxy forwarding headers when the immediate peer is loopback (local proxy).
+            if (remoteIp != null && IPAddress.IsLoopback(remoteIp))
             {
-                // Take the first IP in the chain (the original client)
-                return forwarded.Split(',')[0].Trim();
+                var forwarded = httpContext.Request.Headers["X-Forwarded-For"].ToString();
+                if (!string.IsNullOrWhiteSpace(forwarded))
+                {
+                    return forwarded.Split(',')[0].Trim();
+                }
+
+                var realIp = httpContext.Request.Headers["X-Real-IP"].ToString();
+                if (!string.IsNullOrWhiteSpace(realIp))
+                    return realIp.Trim();
             }
 
-            var realIp = httpContext.Request.Headers["X-Real-IP"].ToString();
-            if (!string.IsNullOrWhiteSpace(realIp))
-                return realIp.Trim();
-
-            return httpContext.Connection.RemoteIpAddress?.ToString();
+            return remoteIp?.ToString();
         }
 
         /// <summary>

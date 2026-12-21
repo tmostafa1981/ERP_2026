@@ -5,9 +5,9 @@ using ERP.Domain.Interfaces;
 namespace ERP.Domain.Entities
 {
     /// <summary>
-    /// سجل تدقيق ومراجعة عمليات إعادة احتساب التكلفة الناتجة عن تعديل المشتريات أو التسويات المحاسبية.
+    /// ط³ط¬ظ„ طھط¯ظ‚ظٹظ‚ ظˆظ…ط±ط§ط¬ط¹ط© ط¹ظ…ظ„ظٹط§طھ ط¥ط¹ط§ط¯ط© ط§ط­طھط³ط§ط¨ ط§ظ„طھظƒظ„ظپط© ط§ظ„ظ†ط§طھط¬ط© ط¹ظ† طھط¹ط¯ظٹظ„ ط§ظ„ظ…ط´طھط±ظٹط§طھ ط£ظˆ ط§ظ„طھط³ظˆظٹط§طھ ط§ظ„ظ…ط­ط§ط³ط¨ظٹط©.
     /// </summary>
-    public class CostAdjustmentRecord : IMustHaveBranch
+    public class CostAdjustmentRecord : IMustHaveBranch, IAuditableEntity
     {
         public long Id { get; set; }
 

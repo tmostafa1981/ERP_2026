@@ -1306,12 +1306,29 @@ namespace ERP.Infrastructure.Services
             if (filters != null && filters.TryGetValue("warehouseId", out var wStr) && int.TryParse(wStr, out var wValId) && wValId > 0)
                 warehouseId = wValId;
 
-            var resultItems = new List<LookupResultDto>();
+            int effectiveBranch = branchId ?? (_currentUserContext?.BranchId > 0 ? _currentUserContext.BranchId : (_currentUser?.BranchId > 0 ? _currentUser.BranchId : 1));
+            Dictionary<int, ERP.Application.DTOs.ItemAvailabilityDto>? bulkAvailMap = null;
+            if (_availabilityService != null && rawItems.Count > 0)
+            {
+                var nonServiceIds = rawItems.Where(i => !i.IsService).Select(i => i.Id).Distinct().ToList();
+                if (nonServiceIds.Count > 0)
+                {
+                    try
+                    {
+                        bulkAvailMap = await _availabilityService.GetBulkAvailabilityAsync(nonServiceIds, effectiveBranch, warehouseId, cancellationToken);
+                    }
+                    catch { }
+                }
+            }
+
+            var resultItems = new List<LookupResultDto>(rawItems.Count);
             foreach (var i in rawItems)
             {
-                var baseUnit = i.ItemUnits?.FirstOrDefault(u => u.IsDefaultSales && u.IsActive)?.Unit
-                            ?? i.ItemUnits?.FirstOrDefault(u => u.ConversionFactor == 1.0m && u.IsActive)?.Unit
-                            ?? i.ItemUnits?.FirstOrDefault(u => u.IsActive)?.Unit;
+                var baseUnitEntry = i.ItemUnits?.FirstOrDefault(u => u.IsDefaultSales && u.IsActive)
+                                 ?? i.ItemUnits?.FirstOrDefault(u => u.ConversionFactor == 1.0m && u.IsActive)
+                                 ?? i.ItemUnits?.FirstOrDefault(u => u.IsActive);
+                var baseUnit = baseUnitEntry?.Unit;
+                decimal convFactor = (baseUnitEntry != null && baseUnitEntry.ConversionFactor > 0m) ? baseUnitEntry.ConversionFactor : 1.0m;
                 string unitName = baseUnit != null ? (!string.IsNullOrWhiteSpace(baseUnit.NameAr) ? baseUnit.NameAr : baseUnit.NameEn) : "";
 
                 string subTitle = "";
@@ -1321,19 +1338,10 @@ namespace ERP.Infrastructure.Services
                     subTitle += (string.IsNullOrEmpty(subTitle) ? "" : " | ") + $"باركود: {i.Barcode}";
 
                 decimal? onHandStock = null;
-                if (_availabilityService != null && !i.IsService)
+                if (!i.IsService && bulkAvailMap != null && bulkAvailMap.TryGetValue(i.Id, out var avail))
                 {
-                    try
-                    {
-                        int effectiveBranch = branchId ?? (_currentUserContext?.BranchId > 0 ? _currentUserContext.BranchId : (_currentUser?.BranchId > 0 ? _currentUser.BranchId : 1));
-                        var avail = await _availabilityService.GetAvailabilityAsync(i.Id, effectiveBranch, warehouseId, baseUnit?.Id, 0, null, cancellationToken);
-                        if (avail != null)
-                        {
-                            onHandStock = avail.OnHandQuantity;
-                            subTitle += $" | الرصيد: {avail.OnHandQuantity:G29} {unitName}";
-                        }
-                    }
-                    catch { }
+                    onHandStock = avail.IsSerialTracked ? avail.OnHandBaseQuantity : Math.Round(avail.OnHandBaseQuantity / convFactor, 4);
+                    subTitle += $" | الرصيد: {onHandStock.Value:G29} {unitName}";
                 }
 
                 resultItems.Add(new LookupResultDto

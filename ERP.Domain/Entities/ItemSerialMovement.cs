@@ -4,7 +4,7 @@ using ERP.Domain.Interfaces;
 
 namespace ERP.Domain.Entities
 {
-    public class ItemSerialMovement
+    public class ItemSerialMovement : IAuditableEntity
     {
         public long Id { get; set; }
 

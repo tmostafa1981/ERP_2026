@@ -16,8 +16,7 @@ namespace ERP.PrintAgent
             "https://localhost",
             "http://localhost",
             "https://127.0.0.1",
-            "http://127.0.0.1",
-            "https://tamermostafa-001-site1.ftempurl.com"
+            "http://127.0.0.1"
         };
 
         private const string StartupRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

@@ -407,6 +407,8 @@ namespace ERP.Infrastructure.Services
                     .FirstOrDefaultAsync(c => c.Id == partyId);
 
                 if (cust == null) return null;
+                if (_currentUser.IsAuthenticated && _currentUser.BranchId > 0 && !_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(cust.BranchId))
+                    return null;
 
                 return new PartyCurrencyInfoDto
                 {
@@ -429,6 +431,8 @@ namespace ERP.Infrastructure.Services
                     .FirstOrDefaultAsync(v => v.Id == partyId);
 
                 if (vend == null) return null;
+                if (_currentUser.IsAuthenticated && _currentUser.BranchId > 0 && !_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(vend.BranchId))
+                    return null;
 
                 return new PartyCurrencyInfoDto
                 {
@@ -455,6 +459,8 @@ namespace ERP.Infrastructure.Services
                 .FirstOrDefaultAsync(a => a.Id == accountId);
 
             if (acc == null) return null;
+            if (_currentUser.IsAuthenticated && _currentUser.BranchId > 0 && !_currentUser.HasAllBranches && acc.BranchId.HasValue && !_currentUser.CanAccessBranch(acc.BranchId.Value))
+                return null;
 
             return new AccountCurrencyInfoDto
             {

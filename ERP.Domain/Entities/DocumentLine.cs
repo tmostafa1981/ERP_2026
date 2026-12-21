@@ -1,9 +1,10 @@
+using ERP.Domain.Interfaces;
 using System;
 using System.Collections.Generic;
 
 namespace ERP.Domain.Entities
 {
-    public class DocumentLine
+    public class DocumentLine : IAuditableEntity
     {
         public int Id { get; set; }
         public int DocumentHeaderId { get; set; }

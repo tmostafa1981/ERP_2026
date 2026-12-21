@@ -468,6 +468,17 @@ namespace ERP.Infrastructure.Services
             if (targetWhId <= 0)
                 return (false, "لم يتم تحديد المستودع المستلم في حركة التحويل.");
 
+            // P1: Resolve the target warehouse's own branch (inter-branch transfers must not assume doc.BranchId)
+            int targetBranchId = await _context.Warehouses
+                .IgnoreQueryFilters()
+                .Where(w => w.Id == targetWhId)
+                .Select(w => w.BranchId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (targetBranchId <= 0) targetBranchId = doc.BranchId;
+
+            // P1: Reverse any previously applied transfer cost for this document (edit / re-post) to prevent double adjustment
+            await ReverseTransferCostAsync(doc.Id, cancellationToken);
+
             foreach (var line in doc.Lines)
             {
                 var item = line.Item ?? await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken);
@@ -534,14 +545,17 @@ namespace ERP.Infrastructure.Services
                 }
 
                 // 2. Add to Target Warehouse
-                var targetCostRecord = await _context.ItemWarehouseCosts
-                    .FirstOrDefaultAsync(c => c.ItemId == line.ItemId && c.WarehouseId == targetWhId && c.BranchId == doc.BranchId, cancellationToken);
+                var targetCostRecord = _context.ItemWarehouseCosts.Local
+                    .FirstOrDefault(c => c.ItemId == line.ItemId && c.WarehouseId == targetWhId && c.BranchId == targetBranchId)
+                    ?? await _context.ItemWarehouseCosts
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(c => c.ItemId == line.ItemId && c.WarehouseId == targetWhId && c.BranchId == targetBranchId, cancellationToken);
 
                 if (targetCostRecord == null)
                 {
                     targetCostRecord = new ItemWarehouseCost
                     {
-                        BranchId = doc.BranchId,
+                        BranchId = targetBranchId,
                         WarehouseId = targetWhId,
                         ItemId = line.ItemId,
                         CurrentQuantity = 0m,
@@ -572,7 +586,7 @@ namespace ERP.Infrastructure.Services
 
                     _context.ItemCostHistories.Add(new ItemCostHistory
                     {
-                        BranchId = doc.BranchId,
+                        BranchId = targetBranchId,
                         WarehouseId = targetWhId,
                         ItemId = line.ItemId,
                         DocumentHeaderId = doc.Id,
@@ -596,6 +610,46 @@ namespace ERP.Infrastructure.Services
 
             await _context.SaveChangesAsync(cancellationToken);
             return (true, "تم ترحيل تكلفة التحويل المخزني بنجاح.");
+        }
+
+        /// <summary>
+        /// Reverses the warehouse-cost effect of previously recorded TransferOut / TransferIn histories of a document
+        /// and removes those histories, so a subsequent ProcessTransferCostAsync never double-applies quantities/costs.
+        /// </summary>
+        public async Task ReverseTransferCostAsync(int documentId, CancellationToken cancellationToken = default)
+        {
+            if (documentId <= 0) return;
+
+            var priorHistories = await _context.ItemCostHistories
+                .IgnoreQueryFilters()
+                .Where(h => h.DocumentHeaderId == documentId &&
+                            (h.MovementType == CostMovementType.TransferOut || h.MovementType == CostMovementType.TransferIn))
+                .ToListAsync(cancellationToken);
+            if (!priorHistories.Any()) return;
+
+            foreach (var h in priorHistories)
+            {
+                var costRec = _context.ItemWarehouseCosts.Local
+                    .FirstOrDefault(c => c.ItemId == h.ItemId && c.WarehouseId == h.WarehouseId && c.BranchId == h.BranchId)
+                    ?? await _context.ItemWarehouseCosts
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(c => c.ItemId == h.ItemId && c.WarehouseId == h.WarehouseId && c.BranchId == h.BranchId, cancellationToken);
+                if (costRec == null) continue;
+
+                decimal sign = h.MovementType == CostMovementType.TransferOut ? 1m : -1m;
+                decimal newQty = costRec.CurrentQuantity + sign * h.Quantity;
+                decimal newTotal = costRec.TotalCost + sign * h.TotalCost;
+                if (newQty < 0m) newQty = 0m;
+                if (newTotal < 0m) newTotal = 0m;
+
+                costRec.CurrentQuantity = newQty;
+                costRec.TotalCost = newTotal;
+                costRec.MovingAverageCost = newQty > 0 ? Math.Round(newTotal / newQty, 4) : costRec.MovingAverageCost;
+                costRec.UpdatedAt = DateTime.UtcNow;
+            }
+
+            _context.ItemCostHistories.RemoveRange(priorHistories);
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
         public async Task<(bool CanModify, string? ErrorMessage)> ValidatePurchaseQuantityReductionAsync(
@@ -2100,9 +2154,8 @@ namespace ERP.Infrastructure.Services
             if (!doc.JournalEntryHeaderId.HasValue || doc.JournalEntryHeaderId.Value <= 0)
                 return (false, null, null);
 
-            bool isFiscalYearClosed = await _context.FiscalYears.AsNoTracking()
-                .AnyAsync(fy => fy.Id == doc.FiscalYearId && fy.IsClosed, cancellationToken);
-            if (isFiscalYearClosed)
+            var (isPeriodOpen, _) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
+            if (!isPeriodOpen)
                 return (false, doc.JournalEntryHeaderId, null);
 
             var tt = doc.TransactionType ?? (doc.TransactionTypeId > 0

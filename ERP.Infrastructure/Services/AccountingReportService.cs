@@ -1002,12 +1002,11 @@ namespace ERP.Infrastructure.Services
                 result.CurrencyCode = cur?.Code;
             }
 
-            // 1. Fetch All Active Accounts Hierarchy (we need all accounts to perform bottom-up roll-up)
+            // 1. Fetch All Accounts Hierarchy (including inactive accounts so historical balances never unbalance Trial Balance)
             var allAccounts = await _context.GLAccounts
                 .AsNoTracking()
                 .Include(a => a.Parent)
                 .Include(a => a.Currency)
-                .Where(a => a.IsActive)
                 .OrderBy(a => a.Code)
                 .ToListAsync();
 
@@ -1202,7 +1201,7 @@ namespace ERP.Infrastructure.Services
                                    item.ClosingDebitLocal != 0 || item.ClosingCreditLocal != 0 ||
                                    item.PeriodDebitForeign != 0 || item.PeriodCreditForeign != 0;
 
-                if (filter.OnlyWithTransactions && !hasActivity)
+                if ((filter.OnlyWithTransactions || !acc.IsActive) && !hasActivity)
                 {
                     continue;
                 }
@@ -1471,12 +1470,12 @@ namespace ERP.Infrastructure.Services
                 result.CurrencyCode = cur?.Code;
             }
 
-            // Get P&L accounts (Revenues & Expenses)
+            // Get P&L accounts (Revenues & Expenses) including inactive accounts that have movements
             var pnlAccounts = await _context.GLAccounts
                 .AsNoTracking()
                 .Include(a => a.Parent)
                 .Include(a => a.Currency)
-                .Where(a => a.IsActive && !a.IsGroup && 
+                .Where(a => !a.IsGroup &&
                             (a.AccountCategory == AccountCategory.Revenues || a.AccountCategory == AccountCategory.Expenses ||
                              a.Code.StartsWith("4") || a.Code.StartsWith("5")))
                 .OrderBy(a => a.Code)
@@ -1521,7 +1520,7 @@ namespace ERP.Infrastructure.Services
                 decimal netAmountLocal = isRevenue ? (credLocal - debLocal) : (debLocal - credLocal);
                 decimal netAmountForeign = isRevenue ? (credForeign - debForeign) : (debForeign - credForeign);
 
-                if (filter.OnlyWithTransactions && netAmountLocal == 0 && netAmountForeign == 0)
+                if ((filter.OnlyWithTransactions || !acc.IsActive) && netAmountLocal == 0 && netAmountForeign == 0 && debLocal == 0 && credLocal == 0)
                 {
                     continue;
                 }
@@ -1633,12 +1632,12 @@ namespace ERP.Infrastructure.Services
                 result.CurrencyCode = cur?.Code;
             }
 
-            // Get All Active Leaf Accounts
+            // Get All Leaf Accounts (including inactive accounts with balances so Balance Sheet stays balanced)
             var allAccounts = await _context.GLAccounts
                 .AsNoTracking()
                 .Include(a => a.Parent)
                 .Include(a => a.Currency)
-                .Where(a => a.IsActive && !a.IsGroup)
+                .Where(a => !a.IsGroup)
                 .OrderBy(a => a.Code)
                 .ToListAsync();
 
@@ -1673,7 +1672,7 @@ namespace ERP.Infrastructure.Services
                 decimal debForeign = agg?.DebitForeign ?? 0m;
                 decimal credForeign = agg?.CreditForeign ?? 0m;
 
-                if (debLocal == 0 && credLocal == 0 && filter.OnlyWithTransactions)
+                if (debLocal == 0 && credLocal == 0 && (filter.OnlyWithTransactions || !acc.IsActive))
                 {
                     continue;
                 }

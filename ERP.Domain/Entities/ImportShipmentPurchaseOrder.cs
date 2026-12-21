@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using System;
 
 namespace ERP.Domain.Entities
 {
-    public class ImportShipmentPurchaseOrder
+    public class ImportShipmentPurchaseOrder : IAuditableEntity
     {
         public int Id { get; set; }
         public int ImportShipmentId { get; set; }

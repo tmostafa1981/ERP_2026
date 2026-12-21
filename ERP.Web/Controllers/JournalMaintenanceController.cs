@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ERP.Web.Controllers
 {
     [Authorize]
-    [HasPermission("Administration.Users.View,Administration.Permissions.View")]
+    [HasPermission("Administration.JournalMaintenance.View,Administration.Permissions.Edit")]
     public class JournalMaintenanceController : Controller
     {
         private readonly ErpDbContext _context;
@@ -51,16 +51,26 @@ namespace ERP.Web.Controllers
                 ? _currentUser.FiscalYearId
                 : fiscalYears.FirstOrDefault(f => !f.IsClosed)?.Id);
 
-            var branches = await _context.Branches.AsNoTracking()
-                .Where(b => b.IsActive)
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId.Value))
+                return Forbid();
+
+            int? effectiveBranchId = !_currentUser.HasAllBranches && _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : branchId;
+
+            var branchesQuery = _context.Branches.AsNoTracking().Where(b => b.IsActive);
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+                branchesQuery = branchesQuery.Where(b => b.Id == _currentUser.BranchId);
+
+            var branches = await branchesQuery
                 .OrderBy(b => b.Code)
                 .ToListAsync();
 
             ViewBag.FiscalYears = new SelectList(fiscalYears, "Id", "Name", selectedFyId);
-            ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName", branchId);
+            ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName", effectiveBranchId);
             ViewBag.Scope = scope;
             ViewBag.SelectedFiscalYearId = selectedFyId;
-            ViewBag.SelectedBranchId = branchId;
+            ViewBag.SelectedBranchId = effectiveBranchId;
             ViewBag.SelectedModule = module;
             ViewBag.OnlyIssues = onlyIssues;
 
@@ -90,8 +100,8 @@ namespace ERP.Web.Controllers
                 if (selectedFyId.HasValue && selectedFyId.Value > 0)
                     docQuery = docQuery.Where(d => d.FiscalYearId == selectedFyId.Value);
 
-                if (branchId.HasValue && branchId.Value > 0)
-                    docQuery = docQuery.Where(d => d.BranchId == branchId.Value);
+                if (effectiveBranchId.HasValue && effectiveBranchId.Value > 0)
+                    docQuery = docQuery.Where(d => d.BranchId == effectiveBranchId.Value);
 
                 if (module.HasValue)
                     docQuery = docQuery.Where(d => d.TransactionType!.Module == module.Value);
@@ -145,8 +155,8 @@ namespace ERP.Web.Controllers
                 if (selectedFyId.HasValue && selectedFyId.Value > 0)
                     vQuery = vQuery.Where(v => v.FiscalYearId == selectedFyId.Value);
 
-                if (branchId.HasValue && branchId.Value > 0)
-                    vQuery = vQuery.Where(v => v.BranchId == branchId.Value);
+                if (effectiveBranchId.HasValue && effectiveBranchId.Value > 0)
+                    vQuery = vQuery.Where(v => v.BranchId == effectiveBranchId.Value);
 
                 var vouchers = await vQuery
                     .OrderByDescending(v => v.VoucherDate)
@@ -193,8 +203,8 @@ namespace ERP.Web.Controllers
                 if (selectedFyId.HasValue && selectedFyId.Value > 0)
                     jvQuery = jvQuery.Where(j => j.FiscalYearId == selectedFyId.Value);
 
-                if (branchId.HasValue && branchId.Value > 0)
-                    jvQuery = jvQuery.Where(j => j.BranchId == branchId.Value);
+                if (effectiveBranchId.HasValue && effectiveBranchId.Value > 0)
+                    jvQuery = jvQuery.Where(j => j.BranchId == effectiveBranchId.Value);
 
                 // Compute line sums in SQL instead of loading all JournalEntryLines into memory
                 var jvs = await jvQuery
@@ -251,21 +261,40 @@ namespace ERP.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [HasPermission("Administration.JournalMaintenance.Rebuild,Administration.Permissions.Edit")]
         public async Task<IActionResult> RebuildDocuments([FromBody] RebuildDocumentsRequest request)
         {
             if (request == null || request.DocumentIds == null || !request.DocumentIds.Any())
                 return Json(new { success = false, message = "يرجى تحديد مستند واحد على الأقل." });
+
+            var docIds = request.DocumentIds.Distinct().ToList();
+            if (!_currentUser.HasAllBranches)
+            {
+                var unauthorizedCount = await _context.DocumentHeaders
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(d => docIds.Contains(d.Id) && d.BranchId != _currentUser.BranchId)
+                    .CountAsync();
+                if (unauthorizedCount > 0)
+                    return Forbid();
+            }
+
+            bool allowClosedPeriod = request.AllowClosedPeriod;
+            if (allowClosedPeriod && !_currentUser.HasPermission("Organization.FiscalYear.Close"))
+            {
+                return Json(new { success = false, message = "غير مصرح لك بإعادة بناء قيود داخل فترات مالية مغلقة." });
+            }
 
             string userId = _currentUser.UserId ?? "admin";
             int successCount = 0;
             int failCount = 0;
             var messages = new List<string>();
 
-            foreach (var docId in request.DocumentIds.Distinct())
+            foreach (var docId in docIds)
             {
                 try
                 {
-                    var res = await _docService.RebuildDocumentJournalEntryAsync(docId, userId, request.AllowClosedPeriod);
+                    var res = await _docService.RebuildDocumentJournalEntryAsync(docId, userId, allowClosedPeriod);
                     if (res.Success)
                     {
                         successCount++;

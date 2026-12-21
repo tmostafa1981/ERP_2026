@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using ERP.Domain.Enums;
 
 namespace ERP.Domain.Entities
 {
-    public class LandedCostAllocationDetail
+    public class LandedCostAllocationDetail : IAuditableEntity
     {
         public int Id { get; set; }
         public int LandedCostAllocationId { get; set; }

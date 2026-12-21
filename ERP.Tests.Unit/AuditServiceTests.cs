@@ -302,8 +302,10 @@ namespace ERP.Tests.Unit
         [Fact(Skip = "Remote live SQL Server diagnostic only")]
         public async Task Diagnose_Live_Query()
         {
+            var liveCs = Environment.GetEnvironmentVariable("ERP_LIVE_DIAG_SQL_CONNECTION")
+                ?? throw new InvalidOperationException("Set ERP_LIVE_DIAG_SQL_CONNECTION to run live diagnostic tests.");
             var options = new DbContextOptionsBuilder<ErpDbContext>()
-                .UseSqlServer("Server=SQL1002.site4now.net;Database=db_ab95d6_sewtec2026;User Id=db_ab95d6_sewtec2026_admin;Password=Mostafa@1981$;Encrypt=True;TrustServerCertificate=True;")
+                .UseSqlServer(liveCs)
                 .Options;
 
             using var db = new ErpDbContext(options);
@@ -414,8 +416,10 @@ namespace ERP.Tests.Unit
         [Fact(Skip = "Integration test requiring specific cloud database state")]
         public async Task Test_AuditController_Direct()
         {
+            var liveCs = Environment.GetEnvironmentVariable("ERP_LIVE_DIAG_SQL_CONNECTION")
+                ?? throw new InvalidOperationException("Set ERP_LIVE_DIAG_SQL_CONNECTION to run live diagnostic tests.");
             var options = new DbContextOptionsBuilder<ErpDbContext>()
-                .UseSqlServer("Server=SQL1002.site4now.net;Database=db_ab95d6_sewtec2026;User Id=db_ab95d6_sewtec2026_admin;Password=Mostafa@1981$;Encrypt=True;TrustServerCertificate=True;")
+                .UseSqlServer(liveCs)
                 .Options;
 
             using var db = new ErpDbContext(options);
@@ -499,8 +503,10 @@ namespace ERP.Tests.Unit
         [Fact(Skip = "Remote live SQL Server diagnostic only")]
         public async Task Test_DocumentHeaders_Query_Direct()
         {
+            var liveCs = Environment.GetEnvironmentVariable("ERP_LIVE_DIAG_SQL_CONNECTION")
+                ?? throw new InvalidOperationException("Set ERP_LIVE_DIAG_SQL_CONNECTION to run live diagnostic tests.");
             var options = new DbContextOptionsBuilder<ErpDbContext>()
-                .UseSqlServer("Server=SQL1002.site4now.net;Database=db_ab95d6_sewtec2026;User Id=db_ab95d6_sewtec2026_admin;Password=Mostafa@1981$;Encrypt=True;TrustServerCertificate=True;")
+                .UseSqlServer(liveCs)
                 .Options;
 
             using var db = new ErpDbContext(options);

@@ -72,6 +72,11 @@ namespace ERP.PrintAgent
                 Directory.CreateDirectory(userDataDir);
                 var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
                 await _webView.EnsureCoreWebView2Async(env);
+                var wvSettings = _webView.CoreWebView2.Settings;
+                wvSettings.IsScriptEnabled = false;
+                wvSettings.AreDefaultScriptDialogsEnabled = false;
+                wvSettings.IsWebMessageEnabled = false;
+                wvSettings.AreDevToolsEnabled = false;
                 _initTcs.TrySetResult(true);
             }
             catch (Exception ex)

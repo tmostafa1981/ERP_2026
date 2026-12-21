@@ -8,6 +8,17 @@
         @Html.AntiForgeryToken()
         <input type="hidden" asp-for="Id" />
         <input type="hidden" asp-for="RowVersion" />
+        <input type="hidden" asp-for="Status" />
+        <input type="hidden" asp-for="BranchId" />
+        <input type="hidden" asp-for="PurchaseDate" />
+        <input type="hidden" asp-for="PlacedInServiceDate" />
+        <input type="hidden" asp-for="OpeningAccumulatedDepreciation" />
+        <input type="hidden" asp-for="PurchaseInvoiceReference" />
+        <input type="hidden" asp-for="TotalExpectedUnits" />
+        <input type="hidden" asp-for="CurrencyId" />
+        <input type="hidden" asp-for="ExchangeRate" />
+        <input type="hidden" asp-for="PurchasePriceForeign" />
+        <input type="hidden" asp-for="IsOpeningAsset" />
 
         <div class="d-flex justify-content-between align-items-center mb-3">
             <div>
@@ -50,7 +61,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label asp-for="Status" class="form-label small fw-bold">حالة الأصل</label>
-                                <select asp-for="Status" class="form-select form-select-sm">
+                                <select asp-for="Status" class="form-select form-select-sm" disabled>
                                     <option value="2">في الخدمة / قيد التشغيل (In Service)</option>
                                     <option value="3">تحت الإنشاء / تجهيز (CIP)</option>
                                     <option value="1">جديد</option>
@@ -83,7 +94,7 @@
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label asp-for="BranchId" class="form-label small fw-bold">الفرع المسؤول</label>
-                                <select asp-for="BranchId" class="form-select form-select-sm" asp-items="ViewBag.Branches"></select>
+                                <select asp-for="BranchId" class="form-select form-select-sm" asp-items="ViewBag.Branches" disabled></select>
                             </div>
                             <div class="col-md-4">
                                 <label asp-for="WarehouseId" class="form-label small">الموقع / المخزن</label>
@@ -118,11 +129,11 @@
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label asp-for="PurchaseDate" class="form-label small fw-bold">تاريخ الشراء</label>
-                                <input asp-for="PurchaseDate" type="date" class="form-control form-control-sm" required />
+                                <input asp-for="PurchaseDate" type="date" class="form-control form-control-sm" disabled />
                             </div>
                             <div class="col-md-4">
                                 <label asp-for="PlacedInServiceDate" class="form-label small fw-bold">تاريخ بدء الاستخدام / التشغيل</label>
-                                <input asp-for="PlacedInServiceDate" type="date" class="form-control form-control-sm" />
+                                <input asp-for="PlacedInServiceDate" type="date" class="form-control form-control-sm" disabled />
                             </div>
                             <div class="col-md-4">
                                 <label asp-for="VendorId" class="form-label small">المورد</label>

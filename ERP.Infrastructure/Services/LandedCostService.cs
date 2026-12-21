@@ -22,6 +22,7 @@ namespace ERP.Infrastructure.Services
         private readonly IFiscalPeriodService _fiscalPeriodService;
         private readonly IAuditService _audit;
         private readonly ICurrentUserContext _currentUser;
+        private readonly ICodeSequenceService? _codeSequence;
 
         private static readonly ConcurrentDictionary<int, SemaphoreSlim> _shipmentLocks = new();
 
@@ -31,7 +32,8 @@ namespace ERP.Infrastructure.Services
             ICurrencyRateService currencyRateService,
             IFiscalPeriodService fiscalPeriodService,
             IAuditService audit,
-            ICurrentUserContext currentUser)
+            ICurrentUserContext currentUser,
+            ICodeSequenceService? codeSequence = null)
         {
             _context = context;
             _costingService = costingService;
@@ -39,6 +41,7 @@ namespace ERP.Infrastructure.Services
             _fiscalPeriodService = fiscalPeriodService;
             _audit = audit;
             _currentUser = currentUser;
+            _codeSequence = codeSequence;
         }
 
         private static SemaphoreSlim GetShipmentLock(int shipmentId)
@@ -123,6 +126,7 @@ namespace ERP.Infrastructure.Services
         {
             var s = await _context.ImportShipments
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(x => x.MainVendor)
                 .Include(x => x.Currency)
                 .Include(x => x.PurchaseOrders).ThenInclude(p => p.PurchaseOrder!).ThenInclude(po => po.Currency)
@@ -1341,15 +1345,23 @@ namespace ERP.Infrastructure.Services
 
         private async Task<string> GenerateNextShipmentNumberAsync(int branchId, int fiscalYearId, CancellationToken ct)
         {
-            var fy = await _context.FiscalYears.FindAsync(new object[] { fiscalYearId }, ct);
+            var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fiscalYearId, ct);
             string fyYear = fy?.Year ?? DateTime.Today.Year.ToString();
             string prefix = $"IMP-{fyYear}-";
-            int count = await _context.ImportShipments.IgnoreQueryFilters()
+            if (_codeSequence != null)
+            {
+                var seqCode = await _codeSequence.GetNextFormattedNumberAsync(
+                    $"SHP_{fiscalYearId}", branchId, prefix, paddingLength: 4,
+                    existsCheck: code => _context.ImportShipments.IgnoreQueryFilters().AsNoTracking().AnyAsync(s => s.BranchId == branchId && s.ShipmentNumber == code, ct));
+                if (!string.IsNullOrWhiteSpace(seqCode))
+                    return seqCode;
+            }
+            int count = await _context.ImportShipments.IgnoreQueryFilters().AsNoTracking()
                 .Where(s => s.BranchId == branchId && s.ShipmentNumber.StartsWith(prefix))
                 .CountAsync(ct);
             int seq = count + 1;
             string candidate = $"{prefix}{seq:D4}";
-            while (await _context.ImportShipments.IgnoreQueryFilters().AnyAsync(s => s.BranchId == branchId && s.ShipmentNumber == candidate, ct))
+            while (await _context.ImportShipments.IgnoreQueryFilters().AsNoTracking().AnyAsync(s => s.BranchId == branchId && s.ShipmentNumber == candidate, ct))
             {
                 seq++;
                 candidate = $"{prefix}{seq:D4}";
@@ -1359,15 +1371,23 @@ namespace ERP.Infrastructure.Services
 
         private async Task<string> GenerateNextAllocationNumberAsync(int branchId, int fiscalYearId, CancellationToken ct)
         {
-            var fy = await _context.FiscalYears.FindAsync(new object[] { fiscalYearId }, ct);
+            var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fiscalYearId, ct);
             string fyYear = fy?.Year ?? DateTime.Today.Year.ToString();
             string prefix = $"LCA-{fyYear}-";
-            int count = await _context.LandedCostAllocations.IgnoreQueryFilters()
+            if (_codeSequence != null)
+            {
+                var seqCode = await _codeSequence.GetNextFormattedNumberAsync(
+                    $"ALC_{fiscalYearId}", branchId, prefix, paddingLength: 4,
+                    existsCheck: code => _context.LandedCostAllocations.IgnoreQueryFilters().AsNoTracking().AnyAsync(a => a.BranchId == branchId && a.AllocationNumber == code, ct));
+                if (!string.IsNullOrWhiteSpace(seqCode))
+                    return seqCode;
+            }
+            int count = await _context.LandedCostAllocations.IgnoreQueryFilters().AsNoTracking()
                 .Where(a => a.BranchId == branchId && a.AllocationNumber.StartsWith(prefix))
                 .CountAsync(ct);
             int seq = count + 1;
             string candidate = $"{prefix}{seq:D4}";
-            while (await _context.LandedCostAllocations.IgnoreQueryFilters().AnyAsync(a => a.BranchId == branchId && a.AllocationNumber == candidate, ct))
+            while (await _context.LandedCostAllocations.IgnoreQueryFilters().AsNoTracking().AnyAsync(a => a.BranchId == branchId && a.AllocationNumber == candidate, ct))
             {
                 seq++;
                 candidate = $"{prefix}{seq:D4}";
@@ -1377,15 +1397,23 @@ namespace ERP.Infrastructure.Services
 
         private async Task<string> GenerateNextJournalEntryNumberAsync(int branchId, int fiscalYearId, CancellationToken ct)
         {
-            var fy = await _context.FiscalYears.FindAsync(new object[] { fiscalYearId }, ct);
+            var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fiscalYearId, ct);
             string fyYear = fy?.Year ?? DateTime.Today.Year.ToString();
             string prefix = $"JV-{branchId}-{fyYear}-";
-            int count = await _context.JournalEntryHeaders.IgnoreQueryFilters()
+            if (_codeSequence != null)
+            {
+                var seqCode = await _codeSequence.GetNextFormattedNumberAsync(
+                    $"JV_{fiscalYearId}", branchId, prefix, paddingLength: 5,
+                    existsCheck: code => _context.JournalEntryHeaders.IgnoreQueryFilters().AsNoTracking().AnyAsync(h => h.BranchId == branchId && h.EntryNumber == code, ct));
+                if (!string.IsNullOrWhiteSpace(seqCode))
+                    return seqCode;
+            }
+            int count = await _context.JournalEntryHeaders.IgnoreQueryFilters().AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId)
                 .CountAsync(ct);
             long seq = count + 1;
             string candidate = $"{prefix}{seq:D5}";
-            while (await _context.JournalEntryHeaders.IgnoreQueryFilters().AnyAsync(h => h.BranchId == branchId && h.EntryNumber == candidate, ct))
+            while (await _context.JournalEntryHeaders.IgnoreQueryFilters().AsNoTracking().AnyAsync(h => h.BranchId == branchId && h.EntryNumber == candidate, ct))
             {
                 seq++;
                 candidate = $"{prefix}{seq:D5}";

@@ -22,6 +22,8 @@ namespace ERP.Application.Interfaces
         Task RevertIssuedSerialsAsync(int documentId, string docType);
         Task RevertReceivedSerialsAsync(int documentId, string docType);
         Task RevertSpecificReceivedSerialsAsync(int documentId, string docType, IEnumerable<int> serialIds);
+        Task RevertSalesReturnSerialsAsync(int documentId, string docType);
+        Task RevertTransferredSerialsAsync(int documentId, string docType);
 
         Task<SerialInquiryDto?> GetSerialDetailsAsync(string serialNumber, int? itemId = null);
         Task<List<SerialInquiryDto>> SearchSerialsAsync(SerialInquiryFilterDto filter);

@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using System;
 
 namespace ERP.Domain.Entities
 {
-    public class TransactionTypeConversion
+    public class TransactionTypeConversion : IAuditableEntity
     {
         public int Id { get; set; }
         public int SourceTransactionTypeId { get; set; }

@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using System;
 
 namespace ERP.Domain.Entities
 {
-    public class RolePermission
+    public class RolePermission : IAuditableEntity
     {
         public int Id { get; set; }
         public string RoleId { get; set; } = string.Empty;

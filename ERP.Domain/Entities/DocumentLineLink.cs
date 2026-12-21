@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using System;
 
 namespace ERP.Domain.Entities
 {
-    public class DocumentLineLink
+    public class DocumentLineLink : IAuditableEntity
     {
         public int Id { get; set; }
         public int SourceDocumentLineId { get; set; }

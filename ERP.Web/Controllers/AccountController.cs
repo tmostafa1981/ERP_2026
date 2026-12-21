@@ -626,10 +626,10 @@ namespace ERP.Web.Controllers
             return LocalRedirect(string.IsNullOrEmpty(returnUrl) || !Url.IsLocalUrl(returnUrl) ? "~/" : returnUrl);
         }
 
-        // ─── GET / POST: SetLanguage ──────────────────────────────────────────────
-        [HttpGet]
+        // ─── POST: SetLanguage ──────────────────────────────────────────────
         [HttpPost]
         [AllowAnonymous]
+        [ValidateAntiForgeryToken]
         public IActionResult SetLanguage(string culture, string? returnUrl)
         {
             if (string.IsNullOrWhiteSpace(culture)) culture = "ar-EG";

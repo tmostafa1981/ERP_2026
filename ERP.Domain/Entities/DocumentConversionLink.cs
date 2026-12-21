@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using System;
 
 namespace ERP.Domain.Entities
 {
-    public class DocumentConversionLink
+    public class DocumentConversionLink : IAuditableEntity
     {
         public int Id { get; set; }
         public int SourceDocumentId { get; set; }

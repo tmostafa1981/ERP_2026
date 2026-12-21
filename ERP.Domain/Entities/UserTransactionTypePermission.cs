@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using System;
 
 namespace ERP.Domain.Entities
 {
-    public class UserTransactionTypePermission
+    public class UserTransactionTypePermission : IAuditableEntity
     {
         public int Id { get; set; }
         public string UserId { get; set; } = string.Empty;

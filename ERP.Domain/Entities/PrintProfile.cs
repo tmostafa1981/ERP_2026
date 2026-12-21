@@ -8,7 +8,7 @@ namespace ERP.Domain.Entities
     /// Management Copy, Detailed A4, Compact Thermal) with optional RBAC permission gating
     /// and financial field visibility defaults.
     /// </summary>
-    public class PrintProfile : IAuditableEntity
+    public class PrintProfile : IAuditableEntity, IConcurrencyAware
     {
         public int Id { get; set; }
 
@@ -34,5 +34,6 @@ namespace ERP.Domain.Entities
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
     }
 }

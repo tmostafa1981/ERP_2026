@@ -21,7 +21,9 @@ namespace ERP.Infrastructure.Services
         private readonly ICurrentUserContext _currentUser;
         private readonly ICodeSequenceService? _codeSequence;
 
-        private static readonly SemaphoreSlim _depRunLock = new(1, 1);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, SemaphoreSlim> _depRunLocks = new();
+        private static SemaphoreSlim GetDepRunLock(int branchKey) =>
+            _depRunLocks.GetOrAdd(branchKey, _ => new SemaphoreSlim(1, 1));
 
         private const string SC_Code = "FA-DEP";
         private const string SC_Name = "تشغيل واحتساب الإهلاكات";
@@ -337,7 +339,8 @@ namespace ERP.Infrastructure.Services
             string fyYear = fy?.Year ?? targetDate.Year.ToString();
 
             AssetDepreciationRun run;
-            await _depRunLock.WaitAsync();
+            var depLock = GetDepRunLock(dto.BranchId ?? 0);
+            await depLock.WaitAsync();
             try
             {
                 string runNumber = await GenerateNextRunNumberAsync(dto.BranchId, preview.FiscalYearId, fyYear);
@@ -386,7 +389,7 @@ namespace ERP.Infrastructure.Services
             }
             finally
             {
-                _depRunLock.Release();
+                depLock.Release();
             }
 
             await _audit.LogCreateAsync(SC_Code, SC_Name, SC_Module,
@@ -762,8 +765,11 @@ namespace ERP.Infrastructure.Services
 
             var existingNumbers = await _context.AssetDepreciationRuns
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(r => r.FiscalYearId == fiscalYearId && r.RunNumber.StartsWith(prefix))
+                .OrderByDescending(r => r.Id)
                 .Select(r => r.RunNumber)
+                .Take(200)
                 .ToListAsync();
 
             long maxNumber = 0;

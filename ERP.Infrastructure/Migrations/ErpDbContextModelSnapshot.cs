@@ -537,17 +537,11 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Action")
-                        .HasDatabaseName("IX_AuditLogs_Action");
-
                     b.HasIndex("Success")
                         .HasDatabaseName("IX_AuditLogs_Success");
 
                     b.HasIndex("TimestampUtc")
                         .HasDatabaseName("IX_AuditLogs_TimestampUtc");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("IX_AuditLogs_UserId");
 
                     b.HasIndex("BranchId", "TimestampUtc")
                         .HasDatabaseName("IX_AuditLogs_Branch_Timestamp");
@@ -598,6 +592,12 @@ namespace ERP.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("SwiftCode")
                         .HasMaxLength(20)
@@ -2130,7 +2130,8 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TargetDocumentId");
+                    b.HasIndex("TargetDocumentId")
+                        .HasDatabaseName("IX_DocumentConversionLinks_TargetDocumentId");
 
                     b.HasIndex("SourceDocumentId", "TargetDocumentId")
                         .HasDatabaseName("IX_DocumentConversionLinks_Source_Target");
@@ -2285,11 +2286,20 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.HasIndex("BranchId", "DocumentNumber")
+                        .HasDatabaseName("IX_DocumentHeaders_Branch_DocNumber");
+
                     b.HasIndex("DocumentDate", "Status")
                         .HasDatabaseName("IX_DocumentHeaders_Date_Status");
 
                     b.HasIndex("PartyType", "PartyId")
                         .HasDatabaseName("IX_DocumentHeaders_Party");
+
+                    b.HasIndex("BranchId", "DocumentDate", "Id")
+                        .HasDatabaseName("IX_DocumentHeaders_Branch_Date_Id");
+
+                    b.HasIndex("BranchId", "Status", "ConversionStatus")
+                        .HasDatabaseName("IX_DocumentHeaders_Branch_Status_Conv");
 
                     b.HasIndex("BranchId", "FiscalYearId", "TransactionTypeId", "DocumentNumber")
                         .IsUnique()
@@ -2392,6 +2402,12 @@ namespace ERP.Infrastructure.Migrations
                     b.HasIndex("DocumentHeaderId", "LineNumber")
                         .HasDatabaseName("IX_DocumentLines_Header_LineNum");
 
+                    b.HasIndex("ItemId", "DocumentHeaderId")
+                        .HasDatabaseName("IX_DocumentLines_Item_DocHeader");
+
+                    b.HasIndex("ItemId", "WarehouseId")
+                        .HasDatabaseName("IX_DocumentLines_Item_Warehouse");
+
                     b.ToTable("DocumentLines", (string)null);
                 });
 
@@ -2422,7 +2438,8 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasIndex("ItemId");
 
-                    b.HasIndex("TargetDocumentLineId");
+                    b.HasIndex("TargetDocumentLineId")
+                        .HasDatabaseName("IX_DocumentLineLinks_TargetDocumentLineId");
 
                     b.HasIndex("SourceDocumentLineId", "TargetDocumentLineId")
                         .HasDatabaseName("IX_DocumentLineLinks_Source_Target");
@@ -3807,8 +3824,14 @@ namespace ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OutDocId")
+                        .HasDatabaseName("IX_ItemSerialNumbers_OutDocId");
+
                     b.HasIndex("SerialNumber")
                         .HasDatabaseName("IX_ItemSerialNumbers_SerialNumber");
+
+                    b.HasIndex("SourceDocId")
+                        .HasDatabaseName("IX_ItemSerialNumbers_SourceDocId");
 
                     b.HasIndex("WarehouseId");
 
@@ -4658,6 +4681,12 @@ namespace ERP.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -4763,6 +4792,12 @@ namespace ERP.Infrastructure.Migrations
                     b.Property<string>("RequiredPermissionCode")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
@@ -5323,6 +5358,12 @@ namespace ERP.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -5363,6 +5404,12 @@ namespace ERP.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("SettingKey")
                         .IsRequired()
@@ -5435,6 +5482,12 @@ namespace ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(24, 8)")
                         .HasDefaultValue(0m);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");

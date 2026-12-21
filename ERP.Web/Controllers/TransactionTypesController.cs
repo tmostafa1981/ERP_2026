@@ -40,26 +40,33 @@ namespace ERP.Web.Controllers
             var types = await _ttService.GetAllConfiguredTypesAsync(module);
             ViewBag.SelectedModule = module;
             ViewBag.Warehouses = await _context.Warehouses
+                .AsNoTracking()
                 .Where(w => w.IsActive)
                 .OrderBy(w => w.Code)
                 .Select(w => new { w.Id, w.Code, w.LocalizedName })
                 .ToListAsync();
             ViewBag.GLAccounts = await _context.GLAccounts
+                .AsNoTracking()
                 .Where(a => a.IsActive && !a.IsGroup)
                 .OrderBy(a => a.Code)
                 .Select(a => new { a.Id, a.Code, a.LocalizedName, a.AccountCategory })
                 .ToListAsync();
             ViewBag.Customers = await _context.Customers
+                .AsNoTracking()
                 .Where(c => c.IsActive)
                 .OrderBy(c => c.Code)
                 .Select(c => new { c.Id, c.Code, c.LocalizedName })
+                .Take(200)
                 .ToListAsync();
             ViewBag.Vendors = await _context.Vendors
+                .AsNoTracking()
                 .Where(v => v.IsActive)
                 .OrderBy(v => v.Code)
                 .Select(v => new { v.Id, v.Code, v.LocalizedName })
+                .Take(200)
                 .ToListAsync();
             ViewBag.CashAccounts = await _context.GLAccounts
+                .AsNoTracking()
                 .Where(a => a.IsActive && !a.IsGroup && (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")))
                 .OrderBy(a => a.Code)
                 .Select(a => new { a.Id, a.Code, a.LocalizedName })
@@ -72,6 +79,7 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> Permissions(string? userId, TransactionModule? module)
         {
             var users = await _userManager.Users
+                .AsNoTracking()
                 .OrderBy(u => u.UserName)
                 .Select(u => new { u.Id, u.UserName, u.FullName })
                 .ToListAsync();

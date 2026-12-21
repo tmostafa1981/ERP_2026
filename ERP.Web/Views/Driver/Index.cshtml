@@ -145,6 +145,7 @@
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="Id" value="@item.Id" />
                                                 <input type="hidden" name="BranchId" value="@item.BranchId" />
+                                                <input type="hidden" name="RowVersion" value="@(item.RowVersion != null && item.RowVersion.Length > 0 ? Convert.ToBase64String(item.RowVersion) : "")" />
                                                 <div class="modal-header bg-light py-2">
                                                     <h6 class="modal-title fw-bold"><i class="fa-solid fa-pen text-primary me-2"></i> @T("تعديل سائق", "Edit Driver") - @item.LocalizedName</h6>
                                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

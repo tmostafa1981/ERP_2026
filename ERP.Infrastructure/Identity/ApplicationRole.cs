@@ -1,9 +1,10 @@
 using System;
+using ERP.Domain.Interfaces;
 using Microsoft.AspNetCore.Identity;
 
 namespace ERP.Infrastructure.Identity
 {
-    public class ApplicationRole : IdentityRole
+    public class ApplicationRole : IdentityRole, IAuditableEntity
     {
         public ApplicationRole() : base() { }
 

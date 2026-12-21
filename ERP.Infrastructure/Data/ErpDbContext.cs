@@ -4,8 +4,12 @@ using ERP.Domain.Interfaces;
 using ERP.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,12 +18,25 @@ namespace ERP.Infrastructure.Data
     public class ErpDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, string>
     {
         private readonly ICurrentUserService? _currentUserService;
+        private readonly ICurrentUserContext? _currentUserContext;
+
+        private static readonly HashSet<string> _auditSensitiveProperties = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Password", "ConfirmPassword", "PasswordHash", "SecurityStamp",
+            "ConcurrencyStamp", "Token", "RefreshToken", "AccessToken",
+            "SecretKey", "ApiSecret", "PrivateKey", "ConnectionString"
+        };
+
+        /// <summary>When true, disables automatic IAuditableEntity ChangeTracker audit logging for this DbContext instance.</summary>
+        public bool SuppressAutoAudit { get; set; }
 
         public ErpDbContext(
             DbContextOptions<ErpDbContext> options,
-            ICurrentUserService? currentUserService = null) : base(options)
+            ICurrentUserService? currentUserService = null,
+            ICurrentUserContext? currentUserContext = null) : base(options)
         {
             _currentUserService = currentUserService;
+            _currentUserContext = currentUserContext;
         }
 
         public int CurrentBranchId => _currentUserService?.BranchId ?? 0;
@@ -654,8 +671,6 @@ namespace ERP.Infrastructure.Data
 
                 // ─── Indexes ──────────────────────────────────────────────────────
                 b.HasIndex(a => a.TimestampUtc).HasDatabaseName("IX_AuditLogs_TimestampUtc");
-                b.HasIndex(a => a.UserId).HasDatabaseName("IX_AuditLogs_UserId");
-                b.HasIndex(a => a.Action).HasDatabaseName("IX_AuditLogs_Action");
                 b.HasIndex(a => a.Success).HasDatabaseName("IX_AuditLogs_Success");
                 b.HasIndex(a => new { a.BranchId, a.TimestampUtc }).HasDatabaseName("IX_AuditLogs_Branch_Timestamp");
                 b.HasIndex(a => new { a.UserId, a.TimestampUtc }).HasDatabaseName("IX_AuditLogs_User_Timestamp");
@@ -1313,6 +1328,8 @@ namespace ERP.Infrastructure.Data
                 b.HasIndex(s => new { s.ItemId, s.SerialNumber }).IsUnique().HasDatabaseName("IX_ItemSerialNumbers_Item_Serial");
                 b.HasIndex(s => new { s.BranchId, s.WarehouseId, s.ItemId, s.Status }).HasDatabaseName("IX_ItemSerialNumbers_Stock_Lookup");
                 b.HasIndex(s => s.SerialNumber).HasDatabaseName("IX_ItemSerialNumbers_SerialNumber");
+                b.HasIndex(s => s.SourceDocId).HasDatabaseName("IX_ItemSerialNumbers_SourceDocId");
+                b.HasIndex(s => s.OutDocId).HasDatabaseName("IX_ItemSerialNumbers_OutDocId");
 
                 b.HasOne(s => s.Item).WithMany().HasForeignKey(s => s.ItemId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(s => s.Branch).WithMany().HasForeignKey(s => s.BranchId).OnDelete(DeleteBehavior.Restrict);
@@ -1378,6 +1395,9 @@ namespace ERP.Infrastructure.Data
                     .HasDatabaseName("IX_DocumentHeaders_Nav");
                 b.HasIndex(h => new { h.DocumentDate, h.Status }).HasDatabaseName("IX_DocumentHeaders_Date_Status");
                 b.HasIndex(h => new { h.PartyType, h.PartyId }).HasDatabaseName("IX_DocumentHeaders_Party");
+                b.HasIndex(h => new { h.BranchId, h.DocumentDate, h.Id }).HasDatabaseName("IX_DocumentHeaders_Branch_Date_Id");
+                b.HasIndex(h => new { h.BranchId, h.DocumentNumber }).HasDatabaseName("IX_DocumentHeaders_Branch_DocNumber");
+                b.HasIndex(h => new { h.BranchId, h.Status, h.ConversionStatus }).HasDatabaseName("IX_DocumentHeaders_Branch_Status_Conv");
 
                 b.HasOne(h => h.Branch).WithMany().HasForeignKey(h => h.BranchId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(h => h.FiscalYear).WithMany().HasForeignKey(h => h.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
@@ -1409,6 +1429,8 @@ namespace ERP.Infrastructure.Data
 
                 b.HasIndex(l => new { l.DocumentHeaderId, l.LineNumber }).HasDatabaseName("IX_DocumentLines_Header_LineNum");
                 b.HasIndex(l => l.ItemId).HasDatabaseName("IX_DocumentLines_ItemId");
+                b.HasIndex(l => new { l.ItemId, l.WarehouseId }).HasDatabaseName("IX_DocumentLines_Item_Warehouse");
+                b.HasIndex(l => new { l.ItemId, l.DocumentHeaderId }).HasDatabaseName("IX_DocumentLines_Item_DocHeader");
 
                 b.HasOne(l => l.DocumentHeader).WithMany(h => h.Lines).HasForeignKey(l => l.DocumentHeaderId).OnDelete(DeleteBehavior.Cascade);
                 b.HasOne(l => l.Item).WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Restrict);
@@ -1434,6 +1456,7 @@ namespace ERP.Infrastructure.Data
                 b.ToTable("DocumentConversionLinks");
                 b.HasKey(c => c.Id);
                 b.HasIndex(c => new { c.SourceDocumentId, c.TargetDocumentId }).HasDatabaseName("IX_DocumentConversionLinks_Source_Target");
+                b.HasIndex(c => c.TargetDocumentId).HasDatabaseName("IX_DocumentConversionLinks_TargetDocumentId");
 
                 b.HasOne(c => c.SourceDocument).WithMany(h => h.TargetLinks).HasForeignKey(c => c.SourceDocumentId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(c => c.TargetDocument).WithMany(h => h.SourceLinks).HasForeignKey(c => c.TargetDocumentId).OnDelete(DeleteBehavior.Restrict);
@@ -1446,6 +1469,7 @@ namespace ERP.Infrastructure.Data
                 b.Property(l => l.ConvertedQuantity).HasPrecision(18, 4);
 
                 b.HasIndex(l => new { l.SourceDocumentLineId, l.TargetDocumentLineId }).HasDatabaseName("IX_DocumentLineLinks_Source_Target");
+                b.HasIndex(l => l.TargetDocumentLineId).HasDatabaseName("IX_DocumentLineLinks_TargetDocumentLineId");
 
                 b.HasOne(l => l.SourceDocumentLine).WithMany(sl => sl.TargetLineLinks).HasForeignKey(l => l.SourceDocumentLineId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(l => l.TargetDocumentLine).WithMany(tl => tl.SourceLineLinks).HasForeignKey(l => l.TargetDocumentLineId).OnDelete(DeleteBehavior.Restrict);
@@ -2254,13 +2278,243 @@ namespace ERP.Infrastructure.Data
         public override int SaveChanges()
         {
             ApplyBranchSecurity();
-            return base.SaveChanges();
+            var pendingAudits = CapturePendingAuditEntries();
+            var result = base.SaveChanges();
+            if (pendingAudits.Count > 0)
+            {
+                PersistAutoAuditLogs(pendingAudits);
+            }
+            return result;
         }
 
-        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             ApplyBranchSecurity();
-            return base.SaveChangesAsync(cancellationToken);
+            var pendingAudits = CapturePendingAuditEntries();
+            var result = await base.SaveChangesAsync(cancellationToken);
+            if (pendingAudits.Count > 0)
+            {
+                await PersistAutoAuditLogsAsync(pendingAudits, cancellationToken);
+            }
+            return result;
+        }
+
+        private sealed class PendingAutoAuditEntry
+        {
+            public EntityEntry Entry { get; init; } = null!;
+            public string EntityName { get; init; } = string.Empty;
+            public string Action { get; init; } = string.Empty;
+            public string? Description { get; init; }
+            public int? BranchId { get; init; }
+            public Dictionary<string, object?>? OldValues { get; init; }
+            public Dictionary<string, object?>? NewValues { get; init; }
+            public Dictionary<string, object?>? ChangedValues { get; init; }
+        }
+
+        private List<PendingAutoAuditEntry> CapturePendingAuditEntries()
+        {
+            var pending = new List<PendingAutoAuditEntry>();
+            if (SuppressAutoAudit) return pending;
+
+            // Skip auto-audit if this SaveChanges is directly writing an AuditLog entry
+            if (ChangeTracker.Entries<AuditLog>().Any(e => e.State == EntityState.Added))
+                return pending;
+
+            var entries = ChangeTracker.Entries()
+                .Where(e => e.Entity is IAuditableEntity &&
+                            e.Entity is not AuditLog &&
+                            (e.State == EntityState.Added || e.State == EntityState.Modified || e.State == EntityState.Deleted))
+                .ToList();
+
+            if (entries.Count == 0) return pending;
+
+            if (entries.Count > 250)
+            {
+                int? bulkBranchId = _currentUserContext?.BranchId > 0
+                    ? _currentUserContext.BranchId
+                    : (_currentUserService?.BranchId > 0 ? _currentUserService.BranchId : null);
+                pending.Add(new PendingAutoAuditEntry
+                {
+                    Entry = entries[0],
+                    EntityName = "BulkBatch",
+                    Action = "Update",
+                    BranchId = bulkBranchId,
+                    Description = $"Bulk SaveChanges affecting {entries.Count} auditable entities"
+                });
+                return pending;
+            }
+
+            foreach (var entry in entries)
+            {
+                var action = entry.State switch
+                {
+                    EntityState.Added => "Create",
+                    EntityState.Modified => "Update",
+                    EntityState.Deleted => "Delete",
+                    _ => string.Empty
+                };
+
+                var oldVals = new Dictionary<string, object?>();
+                var newVals = new Dictionary<string, object?>();
+                var changedVals = new Dictionary<string, object?>();
+
+                foreach (var prop in entry.Properties)
+                {
+                    var propName = prop.Metadata.Name;
+                    if (_auditSensitiveProperties.Contains(propName)) continue;
+
+                    // Skip byte[] RowVersion blobs in audit snapshots
+                    if (prop.Metadata.ClrType == typeof(byte[])) continue;
+
+                    if (entry.State == EntityState.Added)
+                    {
+                        newVals[propName] = NormalizeAuditValue(prop.CurrentValue);
+                    }
+                    else if (entry.State == EntityState.Deleted)
+                    {
+                        oldVals[propName] = NormalizeAuditValue(prop.OriginalValue);
+                    }
+                    else if (entry.State == EntityState.Modified)
+                    {
+                        var orig = NormalizeAuditValue(prop.OriginalValue);
+                        var curr = NormalizeAuditValue(prop.CurrentValue);
+                        if (prop.IsModified && !Equals(orig, curr))
+                        {
+                            oldVals[propName] = orig;
+                            newVals[propName] = curr;
+                            changedVals[propName] = new { Old = orig?.ToString(), New = curr?.ToString() };
+                        }
+                    }
+                }
+
+                // Skip Modified entries where no non-sensitive scalar property actually changed
+                if (entry.State == EntityState.Modified && changedVals.Count == 0)
+                    continue;
+
+                int? branchId = null;
+                if (entry.Entity is IMustHaveBranch branchScoped && branchScoped.BranchId > 0)
+                    branchId = branchScoped.BranchId;
+                else if (_currentUserContext?.BranchId > 0)
+                    branchId = _currentUserContext.BranchId;
+                else if (_currentUserService?.BranchId > 0)
+                    branchId = _currentUserService.BranchId;
+
+                pending.Add(new PendingAutoAuditEntry
+                {
+                    Entry = entry,
+                    EntityName = entry.Metadata.ClrType.Name,
+                    Action = action,
+                    BranchId = branchId,
+                    OldValues = oldVals.Count > 0 ? oldVals : null,
+                    NewValues = newVals.Count > 0 ? newVals : null,
+                    ChangedValues = changedVals.Count > 0 ? changedVals : null
+                });
+            }
+
+            return pending;
+        }
+
+        private List<AuditLog> BuildAutoAuditLogs(List<PendingAutoAuditEntry> pending)
+        {
+            var now = DateTime.UtcNow;
+            var userId = _currentUserContext?.UserId ?? _currentUserService?.UserId;
+            var userName = _currentUserContext?.Username ?? userId ?? "SYSTEM";
+            var empCode = _currentUserContext?.EmployeeCode;
+            int? companyId = _currentUserContext?.CompanyId > 0 ? _currentUserContext.CompanyId : null;
+            int? fiscalYearId = _currentUserContext?.FiscalYearId > 0 ? _currentUserContext.FiscalYearId : null;
+
+            var logs = new List<AuditLog>(pending.Count);
+            foreach (var item in pending)
+            {
+                // Resolve final primary key values (now populated for Added entities after base.SaveChanges)
+                var pkProps = item.Entry.Metadata.FindPrimaryKey()?.Properties;
+                string? entityId = null;
+                if (pkProps != null && pkProps.Count > 0)
+                {
+                    var keyValues = pkProps.Select(p => item.Entry.Property(p.Name).CurrentValue?.ToString() ?? string.Empty);
+                    entityId = string.Join(",", keyValues);
+                }
+
+                logs.Add(new AuditLog
+                {
+                    TimestampUtc = now,
+                    UserId = userId,
+                    UserName = userName,
+                    EmployeeCode = empCode,
+                    CompanyId = companyId,
+                    BranchId = item.BranchId,
+                    FiscalYearId = fiscalYearId,
+                    ScreenCode = "AUTO_DB",
+                    ScreenName = item.EntityName,
+                    ModuleName = "System",
+                    EntityName = item.EntityName,
+                    EntityId = entityId,
+                    Action = item.Action,
+                    Description = item.Description ?? $"Auto-audit {item.Action} on {item.EntityName} ({entityId})",
+                    OldValues = item.OldValues != null ? JsonSerializer.Serialize(item.OldValues) : null,
+                    NewValues = item.NewValues != null ? JsonSerializer.Serialize(item.NewValues) : null,
+                    ChangedValues = item.ChangedValues != null ? JsonSerializer.Serialize(item.ChangedValues) : null,
+                    Success = true
+                });
+            }
+
+            return logs;
+        }
+
+        private void PersistAutoAuditLogs(List<PendingAutoAuditEntry> pending)
+        {
+            var prevSuppress = SuppressAutoAudit;
+            SuppressAutoAudit = true;
+            try
+            {
+                var logs = BuildAutoAuditLogs(pending);
+                AuditLogs.AddRange(logs);
+                base.SaveChanges();
+            }
+            catch
+            {
+                // Audit persistence must never break the primary business transaction
+                foreach (var entry in ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added).ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+            finally
+            {
+                SuppressAutoAudit = prevSuppress;
+            }
+        }
+
+        private async Task PersistAutoAuditLogsAsync(List<PendingAutoAuditEntry> pending, CancellationToken cancellationToken)
+        {
+            var prevSuppress = SuppressAutoAudit;
+            SuppressAutoAudit = true;
+            try
+            {
+                var logs = BuildAutoAuditLogs(pending);
+                AuditLogs.AddRange(logs);
+                await base.SaveChangesAsync(cancellationToken);
+            }
+            catch
+            {
+                // Audit persistence must never break the primary business transaction
+                foreach (var entry in ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added).ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+            finally
+            {
+                SuppressAutoAudit = prevSuppress;
+            }
+        }
+
+        private static object? NormalizeAuditValue(object? val)
+        {
+            if (val == null) return null;
+            if (val is Enum e) return e.ToString();
+            if (val is DateTime dt) return dt.ToString("O");
+            return val;
         }
 
         private void ApplyBranchSecurity()

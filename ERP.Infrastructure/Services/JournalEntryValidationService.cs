@@ -45,6 +45,12 @@ namespace ERP.Infrastructure.Services
                 throw new InvalidOperationException($"لا يمكن إنشاء أو تعديل قيود في سنة مالية مغلقة ({fiscalYear.LocalizedName}).");
             }
 
+            if (fiscalYear.StartDate != default && fiscalYear.EndDate != default &&
+                (header.EntryDate.Date < fiscalYear.StartDate.Date || header.EntryDate.Date > fiscalYear.EndDate.Date))
+            {
+                throw new InvalidOperationException($"تاريخ القيد ({header.EntryDate:yyyy-MM-dd}) يقع خارج نطاق السنة المالية ({fiscalYear.LocalizedName}).");
+            }
+
             var period = await _context.FiscalPeriods
                 .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.FiscalYearId == header.FiscalYearId && header.EntryDate >= p.StartDate && header.EntryDate <= p.EndDate);
@@ -67,7 +73,7 @@ namespace ERP.Infrastructure.Services
             decimal sumDebitLocal = header.Lines.Sum(l => l.DebitLocal);
             decimal sumCreditLocal = header.Lines.Sum(l => l.CreditLocal);
 
-            if (Math.Round(sumDebitLocal, 4) != Math.Round(sumCreditLocal, 4))
+            if (Math.Round(sumDebitLocal, 4, MidpointRounding.AwayFromZero) != Math.Round(sumCreditLocal, 4, MidpointRounding.AwayFromZero))
             {
                 throw new InvalidOperationException($"القيد غير متوازن محلياً: إجمالي المدين ({sumDebitLocal:N2}) لا يساوي إجمالي الدائن ({sumCreditLocal:N2}).");
             }
@@ -104,6 +110,16 @@ namespace ERP.Infrastructure.Services
                 if (account.IsGroup)
                 {
                     throw new InvalidOperationException($"السطر {lineIndex}: الحساب ({account.Code} - {account.LocalizedName}) حساب رئيسي تجميعي ولا يقبل حركات مباشرة.");
+                }
+
+                // Rule: Negative amounts and dual debit+credit lines are invalid
+                if (line.DebitLocal < 0m || line.CreditLocal < 0m || line.DebitForeign < 0m || line.CreditForeign < 0m)
+                {
+                    throw new InvalidOperationException($"السطر {lineIndex}: لا يُسمح بإدخال مبالغ سالبة في القيد المحاسبي.");
+                }
+                if ((line.DebitLocal > 0m && line.CreditLocal > 0m) || (line.DebitForeign > 0m && line.CreditForeign > 0m))
+                {
+                    throw new InvalidOperationException($"السطر {lineIndex}: لا يُسمح بوجود مبلغ مدين ودائن في نفس السطر المحاسبي.");
                 }
 
                 // Rule: Branch Scoping / Security
@@ -150,8 +166,8 @@ namespace ERP.Infrastructure.Services
                     throw new InvalidOperationException($"السطر {lineIndex}: الحساب ({account.Code} - {account.LocalizedName}) يتطلب تحديد مركز تكلفة.");
                 }
 
-                // Reconciliation Account Check (Sub-Ledger Required)
-                if (account.IsReconciliationAccount && line.SubLedgerType == SubLedgerType.None)
+                // Reconciliation Account Check (Sub-Ledger Required with valid ID)
+                if (account.IsReconciliationAccount && (line.SubLedgerType == SubLedgerType.None || !line.SubLedgerId.HasValue || line.SubLedgerId.Value <= 0))
                 {
                     throw new InvalidOperationException($"السطر {lineIndex}: الحساب ({account.Code} - {account.LocalizedName}) حساب تسوية (Reconciliation Account) ويشترط تحديد حساب مساعد (Sub-ledger).");
                 }

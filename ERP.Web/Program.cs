@@ -18,7 +18,10 @@ builder.Services.AddSingleton<System.Text.Encodings.Web.HtmlEncoder>(
         System.Text.Unicode.UnicodeRanges.Arabic,
         System.Text.Unicode.UnicodeRanges.All));
 
-builder.Services.AddControllersWithViews()
+builder.Services.AddControllersWithViews(options =>
+    {
+        options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute());
+    })
     .AddViewLocalization()
     .AddDataAnnotationsLocalization(options =>
     {
@@ -69,11 +72,11 @@ builder.Services.AddDbContext<ErpDbContext>(options =>
 
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options => {
     options.SignIn.RequireConfirmedAccount = false;
-    options.Password.RequireDigit = false;
-    options.Password.RequireLowercase = false;
-    options.Password.RequireNonAlphanumeric = false;
-    options.Password.RequireUppercase = false;
-    options.Password.RequiredLength = 6;
+    options.Password.RequireDigit = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireNonAlphanumeric = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequiredLength = 8;
 })
 .AddEntityFrameworkStores<ErpDbContext>()
 .AddDefaultTokenProviders();
@@ -102,41 +105,117 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Authentication.Cookies.CookieAu
         options.SessionStore = ticketStore;
     });
 
-builder.Services.Configure<SecurityStampValidatorOptions>(options =>
-{
-    options.ValidationInterval = TimeSpan.FromMinutes(5);
-    options.OnRefreshingPrincipal = context =>
+builder.Services.AddOptions<SecurityStampValidatorOptions>()
+    .Configure<IHttpContextAccessor>((options, httpContextAccessor) =>
     {
-        var preservedClaimTypes = new HashSet<string>(StringComparer.Ordinal)
+        options.ValidationInterval = TimeSpan.FromMinutes(5);
+        options.OnRefreshingPrincipal = async context =>
         {
-            "EmployeeCode", "CompanyId", "CompanyName",
-            "BranchId", "BranchName",
-            "FiscalYearId", "FiscalYearName",
-            "HasAllBranches", "IsSuperAdmin",
-            "AllowedCompanyId", "AllowedBranchId",
-            "Permission"
-        };
+            var currentIdentity = context.CurrentPrincipal?.Identities.FirstOrDefault();
+            var newIdentity = context.NewPrincipal?.Identities.FirstOrDefault();
+            var httpContext = httpContextAccessor.HttpContext;
+            if (currentIdentity == null || newIdentity == null || httpContext == null)
+                return;
 
-        var currentIdentity = context.CurrentPrincipal?.Identities.FirstOrDefault();
-        var newIdentity = context.NewPrincipal?.Identities.FirstOrDefault();
-        if (currentIdentity != null && newIdentity != null)
-        {
+            var services = httpContext.RequestServices;
+            var userManager = services.GetService<UserManager<ApplicationUser>>();
+            var db = services.GetService<ErpDbContext>();
+            if (userManager == null || db == null)
+                return;
+
+            var userId = newIdentity.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                         ?? currentIdentity.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var user = string.IsNullOrEmpty(userId) ? null : await userManager.FindByIdAsync(userId);
+            if (user == null || !user.IsActive)
+            {
+                context.NewPrincipal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+                await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(
+                    httpContext, IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            // Preserve only active session selection claims from the current cookie
+            var sessionClaimTypes = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "EmployeeCode", "CompanyId", "CompanyName",
+                "BranchId", "BranchName",
+                "FiscalYearId", "FiscalYearName"
+            };
             foreach (var claim in currentIdentity.Claims)
             {
-                if (preservedClaimTypes.Contains(claim.Type) &&
-                    !newIdentity.HasClaim(claim.Type, claim.Value))
+                if (sessionClaimTypes.Contains(claim.Type) && !newIdentity.HasClaim(claim.Type, claim.Value))
                 {
                     newIdentity.AddClaim(claim);
                 }
             }
-        }
-        return Task.CompletedTask;
-    };
-});
+
+            var userRoleNames = await userManager.GetRolesAsync(user);
+            bool isAdmin = userRoleNames.Contains("Admin") || userRoleNames.Contains("System Administrator");
+            bool hasAllBranches = isAdmin || user.HasAllBranches;
+
+            // Replace branch & admin flags from DB
+            foreach (var old in newIdentity.FindAll("HasAllBranches").Concat(newIdentity.FindAll("IsSuperAdmin")).ToList())
+                newIdentity.RemoveClaim(old);
+            newIdentity.AddClaim(new System.Security.Claims.Claim("HasAllBranches", hasAllBranches.ToString()));
+            newIdentity.AddClaim(new System.Security.Claims.Claim("IsSuperAdmin", isAdmin.ToString()));
+
+            int.TryParse(currentIdentity.FindFirst("BranchId")?.Value, out int activeBranchId);
+            int.TryParse(currentIdentity.FindFirst("CompanyId")?.Value, out int activeCompanyId);
+
+            if (!hasAllBranches)
+            {
+                var allowedBranches = await db.UserBranches.AsNoTracking()
+                    .Where(ub => ub.UserId == user.Id && ub.Branch!.IsActive)
+                    .Select(ub => new { ub.BranchId, ub.Branch!.CompanyId })
+                    .ToListAsync();
+
+                if (activeBranchId > 0 && !allowedBranches.Any(b => b.BranchId == activeBranchId))
+                {
+                    // Active branch was revoked — force sign-out
+                    context.NewPrincipal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+                    await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(
+                        httpContext, IdentityConstants.ApplicationScheme);
+                    return;
+                }
+
+                foreach (var cid in allowedBranches.Select(b => b.CompanyId).Distinct())
+                    newIdentity.AddClaim(new System.Security.Claims.Claim("AllowedCompanyId", cid.ToString()));
+
+                var branchIdsForCompany = activeCompanyId > 0
+                    ? allowedBranches.Where(b => b.CompanyId == activeCompanyId).Select(b => b.BranchId)
+                    : allowedBranches.Select(b => b.BranchId);
+                foreach (var bid in branchIdsForCompany.Distinct())
+                    newIdentity.AddClaim(new System.Security.Claims.Claim("AllowedBranchId", bid.ToString()));
+            }
+
+            // Refresh Permission claims from RolePermissions for non-admin roles
+            if (!isAdmin && userRoleNames.Count > 0)
+            {
+                var activeRoleIds = await db.Roles.AsNoTracking()
+                    .Where(r => r.IsActive && userRoleNames.Contains(r.Name!))
+                    .Select(r => r.Id)
+                    .ToListAsync();
+
+                if (activeRoleIds.Count > 0)
+                {
+                    var permCodes = await db.RolePermissions.AsNoTracking()
+                        .Where(rp => activeRoleIds.Contains(rp.RoleId) && rp.IsGranted && rp.Permission != null)
+                        .Select(rp => rp.Permission!.Code)
+                        .Distinct()
+                        .ToListAsync();
+
+                    foreach (var code in permCodes)
+                    {
+                        newIdentity.AddClaim(new System.Security.Claims.Claim("Permission", code));
+                    }
+                }
+            }
+        };
+    });
 
 builder.Services.AddResponseCompression(options =>
 {
-    options.EnableForHttps = true;
+    options.EnableForHttps = false; // BREACH mitigation
     options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
     options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
 });
@@ -148,6 +227,8 @@ builder.Services.AddScoped<ERP.Application.Interfaces.ICurrentUserService, ERP.I
 builder.Services.AddScoped<ERP.Application.Interfaces.IAuditService, ERP.Infrastructure.Services.AuditService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.ICodeSequenceService, ERP.Infrastructure.Services.CodeSequenceService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IJournalEntryValidationService, ERP.Infrastructure.Services.JournalEntryValidationService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.IJournalPostingService, ERP.Infrastructure.Services.JournalPostingService>();
+builder.Services.AddScoped<ERP.Application.Interfaces.ILayoutContextService, ERP.Infrastructure.Services.LayoutContextService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.ILookupService, ERP.Infrastructure.Services.LookupService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IAccountImportService, ERP.Infrastructure.Services.AccountImportService>();
 builder.Services.AddScoped<ERP.Application.Interfaces.IAccountingReportService, ERP.Infrastructure.Services.AccountingReportService>();

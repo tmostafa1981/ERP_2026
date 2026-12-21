@@ -23,6 +23,8 @@ namespace ERP.Infrastructure.Services
             _currentUser = currentUser;
         }
 
+        private static decimal EffectiveRate(decimal rate) => rate > 0m ? rate : 1m;
+
         private IQueryable<DocumentHeader> BuildBaseSalesQuery(SalesReportFilterDto filter)
         {
             var query = _context.DocumentHeaders
@@ -81,7 +83,8 @@ namespace ERP.Infrastructure.Services
                     h.TotalAmountBeforeTax,
                     h.DiscountAmount,
                     h.TaxAmount,
-                    h.TotalAmountNet
+                    h.TotalAmountNet,
+                    h.ExchangeRate
                 })
                 .ToListAsync(cancellationToken);
 
@@ -93,12 +96,12 @@ namespace ERP.Infrastructure.Services
                     BranchName = g.Key.BranchName,
                     Period = g.Key.Period,
                     InvoiceCount = g.Count(x => !x.IsReturn),
-                    TotalBeforeTax = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax),
-                    TotalDiscounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount),
-                    TotalTax = g.Where(x => !x.IsReturn).Sum(x => x.TaxAmount),
-                    TotalNetSales = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountNet),
+                    TotalBeforeTax = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax * EffectiveRate(x.ExchangeRate)),
+                    TotalDiscounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount * EffectiveRate(x.ExchangeRate)),
+                    TotalTax = g.Where(x => !x.IsReturn).Sum(x => x.TaxAmount * EffectiveRate(x.ExchangeRate)),
+                    TotalNetSales = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountNet * EffectiveRate(x.ExchangeRate)),
                     ReturnCount = g.Count(x => x.IsReturn),
-                    TotalReturns = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet)
+                    TotalReturns = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet * EffectiveRate(x.ExchangeRate))
                 })
                 .OrderBy(x => x.BranchName)
                 .ThenBy(x => x.Period)
@@ -126,7 +129,7 @@ namespace ERP.Infrastructure.Services
 
             // Fetch Customers
             var custIds = list.Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue).Select(h => h.PartyId!.Value).Distinct().ToList();
-            var customers = await _context.Customers.AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
+            var customers = await _context.Customers.IgnoreQueryFilters().AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
 
             var items = list.Select(h => new SalesInvoiceDetailReportItemDto
             {
@@ -162,19 +165,22 @@ namespace ERP.Infrastructure.Services
             {
                 Filter = filter,
                 Items = items,
-                GrandTotal = items.Sum(x => x.TotalNet)
+                GrandTotal = list.Sum(h => (h.TransactionType!.BaseNature == DocumentBaseNature.Return ? -1m : 1m) * h.TotalAmountNet * EffectiveRate(h.ExchangeRate))
             };
         }
 
         public async Task<SalesByItemReportDto> GetSalesByItemReportAsync(SalesReportFilterDto filter, CancellationToken cancellationToken = default)
         {
             var query = _context.DocumentLines
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.Branch)
                 .Include(l => l.Item).ThenInclude(i => i!.ItemGroup)
                 .Include(l => l.Unit)
-                .Where(l => l.DocumentHeader!.TransactionType!.Module == TransactionModule.Sales && l.DocumentHeader.Status == DocumentStatus.Posted);
+                .Where(l => l.DocumentHeader!.TransactionType!.Module == TransactionModule.Sales
+                    && (l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Invoice || l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Return)
+                    && l.DocumentHeader.Status == DocumentStatus.Posted);
 
             if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
                 query = query.Where(l => l.DocumentHeader!.BranchId == _currentUser.BranchId);
@@ -208,7 +214,8 @@ namespace ERP.Infrastructure.Services
                 UnitName = l.Unit != null ? l.Unit.LocalizedName : "",
                 IsReturn = l.DocumentHeader!.TransactionType!.BaseNature == DocumentBaseNature.Return,
                 l.Quantity,
-                l.LineTotal
+                l.LineTotal,
+                ExchangeRate = l.DocumentHeader!.ExchangeRate
             }).ToListAsync(cancellationToken);
 
             var grouped = lines
@@ -222,8 +229,8 @@ namespace ERP.Infrastructure.Services
                     UnitName = g.Key.UnitName,
                     SoldQuantity = g.Where(x => !x.IsReturn).Sum(x => x.Quantity),
                     ReturnedQuantity = g.Where(x => x.IsReturn).Sum(x => x.Quantity),
-                    TotalSalesValue = g.Where(x => !x.IsReturn).Sum(x => x.LineTotal),
-                    TotalReturnsValue = g.Where(x => x.IsReturn).Sum(x => x.LineTotal)
+                    TotalSalesValue = g.Where(x => !x.IsReturn).Sum(x => x.LineTotal * EffectiveRate(x.ExchangeRate)),
+                    TotalReturnsValue = g.Where(x => x.IsReturn).Sum(x => x.LineTotal * EffectiveRate(x.ExchangeRate))
                 })
                 .OrderByDescending(x => x.NetSalesValue)
                 .ToList();
@@ -247,12 +254,13 @@ namespace ERP.Infrastructure.Services
                     IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return,
                     h.TotalAmountBeforeTax,
                     h.DiscountAmount,
-                    h.TotalAmountNet
+                    h.TotalAmountNet,
+                    h.ExchangeRate
                 })
                 .ToListAsync(cancellationToken);
 
             var custIds = headers.Select(h => h.CustomerId).Distinct().ToList();
-            var customers = await _context.Customers.AsNoTracking()
+            var customers = await _context.Customers.IgnoreQueryFilters().AsNoTracking()
                 .Include(c => c.CustomerCategory)
                 .Where(c => custIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, c => c, cancellationToken);
@@ -270,9 +278,9 @@ namespace ERP.Infrastructure.Services
                         CategoryName = cust?.CustomerCategory?.LocalizedName ?? "",
                         Phone = cust?.Phone ?? cust?.Mobile ?? "",
                         InvoiceCount = g.Count(x => !x.IsReturn),
-                        GrossSales = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax),
-                        Discounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount),
-                        ReturnsAmount = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet)
+                        GrossSales = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax * EffectiveRate(x.ExchangeRate)),
+                        Discounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount * EffectiveRate(x.ExchangeRate)),
+                        ReturnsAmount = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet * EffectiveRate(x.ExchangeRate))
                     };
                 })
                 .OrderByDescending(x => x.NetSales)
@@ -289,33 +297,65 @@ namespace ERP.Infrastructure.Services
         public async Task<SalesBySalesmanReportDto> GetSalesBySalesmanReportAsync(SalesReportFilterDto filter, CancellationToken cancellationToken = default)
         {
             var headers = await BuildBaseSalesQuery(filter)
-                .Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue)
                 .Select(h => new
                 {
-                    CustomerId = h.PartyId!.Value,
+                    h.PartyType,
+                    h.PartyId,
+                    h.SalesmanId,
                     IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return,
-                    h.TotalAmountNet
+                    h.TotalAmountNet,
+                    h.ExchangeRate
                 })
                 .ToListAsync(cancellationToken);
 
-            var custIds = headers.Select(h => h.CustomerId).Distinct().ToList();
-            var custSalesmen = await _context.Customers.AsNoTracking()
-                .Include(c => c.Salesman).ThenInclude(s => s!.Branch)
-                .Where(c => custIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id, c => c.Salesman, cancellationToken);
+            var custIds = headers
+                .Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue)
+                .Select(h => h.PartyId!.Value)
+                .Distinct()
+                .ToList();
+            var custSalesmen = custIds.Any()
+                ? await _context.Customers.IgnoreQueryFilters().AsNoTracking()
+                    .Include(c => c.Salesman).ThenInclude(s => s!.Branch)
+                    .Where(c => custIds.Contains(c.Id))
+                    .ToDictionaryAsync(c => c.Id, c => c.Salesman, cancellationToken)
+                : new Dictionary<int, Salesman?>();
 
-            var grouped = headers
-                .GroupBy(h =>
+            var docSalesmanIds = headers
+                .Where(h => h.SalesmanId.HasValue && h.SalesmanId.Value > 0)
+                .Select(h => h.SalesmanId!.Value)
+                .Distinct()
+                .ToList();
+            var docSalesmen = docSalesmanIds.Any()
+                ? await _context.Salesmen.IgnoreQueryFilters().AsNoTracking()
+                    .Include(s => s.Branch)
+                    .Where(s => docSalesmanIds.Contains(s.Id))
+                    .ToDictionaryAsync(s => s.Id, s => s, cancellationToken)
+                : new Dictionary<int, Salesman>();
+
+            var resolved = headers.Select(h =>
+            {
+                Salesman? s = null;
+                if (h.SalesmanId.HasValue && docSalesmen.TryGetValue(h.SalesmanId.Value, out var ds))
+                    s = ds;
+                else if (h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue && custSalesmen.TryGetValue(h.PartyId.Value, out var cs))
+                    s = cs;
+
+                return new
                 {
-                    var s = custSalesmen.ContainsKey(h.CustomerId) ? custSalesmen[h.CustomerId] : null;
-                    return new
-                    {
-                        SalesmanId = s?.Id ?? 0,
-                        SalesmanCode = s?.Code ?? "NONE",
-                        SalesmanName = s != null ? s.LocalizedName : "بدون مندوب معين",
-                        BranchName = s?.Branch?.LocalizedName ?? ""
-                    };
-                })
+                    SalesmanId = s?.Id ?? 0,
+                    SalesmanCode = s?.Code ?? "NONE",
+                    SalesmanName = s != null ? s.LocalizedName : "بدون مندوب معين",
+                    BranchName = s?.Branch?.LocalizedName ?? "",
+                    h.IsReturn,
+                    AmountLocal = h.TotalAmountNet * EffectiveRate(h.ExchangeRate)
+                };
+            });
+
+            if (filter.SalesmanId.HasValue && filter.SalesmanId.Value > 0)
+                resolved = resolved.Where(x => x.SalesmanId == filter.SalesmanId.Value);
+
+            var grouped = resolved
+                .GroupBy(x => new { x.SalesmanId, x.SalesmanCode, x.SalesmanName, x.BranchName })
                 .Select(g => new SalesBySalesmanReportItemDto
                 {
                     SalesmanId = g.Key.SalesmanId,
@@ -323,8 +363,8 @@ namespace ERP.Infrastructure.Services
                     SalesmanName = g.Key.SalesmanName,
                     BranchName = g.Key.BranchName,
                     InvoiceCount = g.Count(x => !x.IsReturn),
-                    TotalSales = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountNet),
-                    TotalReturns = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet)
+                    TotalSales = g.Where(x => !x.IsReturn).Sum(x => x.AmountLocal),
+                    TotalReturns = g.Where(x => x.IsReturn).Sum(x => x.AmountLocal)
                 })
                 .OrderByDescending(x => x.NetSales)
                 .ToList();
@@ -346,19 +386,20 @@ namespace ERP.Infrastructure.Services
             var list = await query.ToListAsync(cancellationToken);
 
             var custIds = list.Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue).Select(h => h.PartyId!.Value).Distinct().ToList();
-            var customers = await _context.Customers.AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
+            var customers = await _context.Customers.IgnoreQueryFilters().AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
 
             var items = list.Select(h =>
             {
                 bool isRet = h.TransactionType!.BaseNature == DocumentBaseNature.Return;
+                decimal netLocal = h.TotalAmountNet * EffectiveRate(h.ExchangeRate);
                 return new SalesReturnsAndNetReportItemDto
                 {
                     Date = h.DocumentDate,
                     DocumentNumber = h.DocumentNumber,
                     DocumentType = h.TransactionType?.LocalizedName ?? "",
                     CustomerName = (h.PartyId.HasValue && customers.ContainsKey(h.PartyId.Value)) ? customers[h.PartyId.Value] : "عميل نقدي",
-                    SalesAmount = isRet ? 0m : h.TotalAmountNet,
-                    ReturnAmount = isRet ? h.TotalAmountNet : 0m,
+                    SalesAmount = isRet ? 0m : netLocal,
+                    ReturnAmount = isRet ? netLocal : 0m,
                     Notes = h.Notes ?? ""
                 };
             }).ToList();
@@ -390,24 +431,28 @@ namespace ERP.Infrastructure.Services
 
             var branches = await branchesQuery.ToListAsync(cancellationToken);
 
-            var docsP1 = await _context.DocumentHeaders.AsNoTracking()
+            var docsP1 = await _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
                 .Include(h => h.TransactionType)
-                .Where(h => h.TransactionType!.Module == TransactionModule.Sales && h.Status == DocumentStatus.Posted
+                .Where(h => h.TransactionType!.Module == TransactionModule.Sales
+                    && (h.TransactionType.BaseNature == DocumentBaseNature.Invoice || h.TransactionType.BaseNature == DocumentBaseNature.Return)
+                    && h.Status == DocumentStatus.Posted
                     && h.DocumentDate >= p1Start && h.DocumentDate <= p1End)
-                .Select(h => new { h.BranchId, IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return, h.TotalAmountNet })
+                .Select(h => new { h.BranchId, IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return, h.TotalAmountNet, h.ExchangeRate })
                 .ToListAsync(cancellationToken);
 
-            var docsP2 = await _context.DocumentHeaders.AsNoTracking()
+            var docsP2 = await _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking()
                 .Include(h => h.TransactionType)
-                .Where(h => h.TransactionType!.Module == TransactionModule.Sales && h.Status == DocumentStatus.Posted
+                .Where(h => h.TransactionType!.Module == TransactionModule.Sales
+                    && (h.TransactionType.BaseNature == DocumentBaseNature.Invoice || h.TransactionType.BaseNature == DocumentBaseNature.Return)
+                    && h.Status == DocumentStatus.Posted
                     && h.DocumentDate >= p2Start && h.DocumentDate <= p2End)
-                .Select(h => new { h.BranchId, IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return, h.TotalAmountNet })
+                .Select(h => new { h.BranchId, IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return, h.TotalAmountNet, h.ExchangeRate })
                 .ToListAsync(cancellationToken);
 
             var comparison = branches.Select(b =>
             {
-                decimal p1Net = docsP1.Where(x => x.BranchId == b.Id).Sum(x => x.IsReturn ? -x.TotalAmountNet : x.TotalAmountNet);
-                decimal p2Net = docsP2.Where(x => x.BranchId == b.Id).Sum(x => x.IsReturn ? -x.TotalAmountNet : x.TotalAmountNet);
+                decimal p1Net = docsP1.Where(x => x.BranchId == b.Id).Sum(x => (x.IsReturn ? -1m : 1m) * x.TotalAmountNet * EffectiveRate(x.ExchangeRate));
+                decimal p2Net = docsP2.Where(x => x.BranchId == b.Id).Sum(x => (x.IsReturn ? -1m : 1m) * x.TotalAmountNet * EffectiveRate(x.ExchangeRate));
                 return new SalesComparisonReportItemDto
                 {
                     EntityName = b.LocalizedName,
@@ -467,11 +512,13 @@ namespace ERP.Infrastructure.Services
         public async Task<SalesFulfillmentTrackingReportDto> GetSalesFulfillmentTrackingReportAsync(SalesReportFilterDto filter, CancellationToken cancellationToken = default)
         {
             var query = _context.DocumentHeaders
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(h => h.TransactionType)
                 .Include(h => h.Branch)
                 .Include(h => h.Lines)
                 .Where(h => h.TransactionType!.Module == TransactionModule.Sales &&
+                    h.Status == DocumentStatus.Posted &&
                     (h.TransactionType.InventoryEffect == InventoryEffect.ReserveStock || h.TransactionType.BaseNature == DocumentBaseNature.Order || h.ConversionStatus != DocumentConversionStatus.FullyConverted));
 
             if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
@@ -494,7 +541,7 @@ namespace ERP.Infrastructure.Services
             var list = await query.OrderByDescending(h => h.DocumentDate).Take(100).ToListAsync(cancellationToken);
 
             var custIds = list.Where(h => h.PartyType == DocumentPartyType.Customer && h.PartyId.HasValue).Select(h => h.PartyId!.Value).Distinct().ToList();
-            var customers = await _context.Customers.AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
+            var customers = await _context.Customers.IgnoreQueryFilters().AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.LocalizedName, cancellationToken);
 
             var items = list.Select(h => new SalesFulfillmentTrackingItemDto
             {

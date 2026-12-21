@@ -928,6 +928,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View")]
         public async Task<IActionResult> GetAllowedTargetsApi(int sourceDocumentId)
         {
             var doc = await _context.DocumentHeaders.AsNoTracking().FirstOrDefaultAsync(d => d.Id == sourceDocumentId);
@@ -1214,6 +1215,7 @@ namespace ERP.Web.Controllers
         // ─── Serial Number Lookups ───────────────────────────────────────────
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View")]
         public async Task<IActionResult> GetAvailableSerialsApi(int itemId, int warehouseId)
         {
             int branchId = _currentUser.BranchId;
@@ -1222,6 +1224,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View")]
         public async Task<IActionResult> GetAvailableSerialsPagedApi(
             int itemId,
             int warehouseId,
@@ -1272,6 +1275,7 @@ namespace ERP.Web.Controllers
         // ─── Document Adjustments API ─────────────────────────────────────────
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View")]
         public async Task<IActionResult> GetAllowedAdjustmentsApi(int transactionTypeId)
         {
             var adjustments = await _adjustmentService.GetAllowedAdjustmentsByTransactionTypeAsync(transactionTypeId);
@@ -1281,6 +1285,7 @@ namespace ERP.Web.Controllers
         // ─── Inventory Availability API ────────────────────────────────────────
 
         [HttpGet]
+        [HasPermission("Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View,Inventory.Items.View,Inventory.StockTransfer.View")]
         public async Task<IActionResult> CheckAvailabilityApi(int itemId, int? warehouseId, int? unitId = null, decimal quantity = 1m, int? excludeDocumentId = null)
         {
             int branchId = _currentUser.BranchId;

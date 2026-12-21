@@ -1,6 +1,7 @@
+using ERP.Domain.Interfaces;
 namespace ERP.Domain.Entities
 {
-    public class LandedCostAllocationLine
+    public class LandedCostAllocationLine : IAuditableEntity
     {
         public int Id { get; set; }
         public int LandedCostAllocationId { get; set; }

@@ -195,7 +195,10 @@ namespace ERP.Web.Controllers
 
         private async Task PopulateFilterDropDownsAsync()
         {
-            var branches = await _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive).OrderBy(b => b.Code).ToListAsync();
+            var branchesQuery = _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive);
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+                branchesQuery = branchesQuery.Where(b => b.Id == _currentUser.BranchId);
+            var branches = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName");
 
             var fiscalYears = await _context.FiscalYears.IgnoreQueryFilters().AsNoTracking().OrderByDescending(y => y.Year).ToListAsync();
@@ -209,8 +212,12 @@ namespace ERP.Web.Controllers
             var categories = await _context.AssetCategories.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();
             ViewBag.Categories = new SelectList(categories, "Id", "LocalizedName");
 
-            var assets = await _context.FixedAssets.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.Status == AssetStatus.InService && !a.IsFullyDepreciated)
+            var assetsQuery = _context.FixedAssets.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.Status == AssetStatus.InService && !a.IsFullyDepreciated);
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+                assetsQuery = assetsQuery.Where(a => a.BranchId == _currentUser.BranchId);
+
+            var assets = await assetsQuery
                 .OrderBy(a => a.AssetCode)
                 .Select(a => new { a.Id, Display = $"{a.AssetCode} - {a.NameAr}" })
                 .ToListAsync();

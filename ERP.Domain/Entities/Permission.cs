@@ -1,6 +1,7 @@
+using ERP.Domain.Interfaces;
 namespace ERP.Domain.Entities
 {
-    public class Permission
+    public class Permission : IAuditableEntity
     {
         public int Id { get; set; }
 

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,6 +21,7 @@ namespace ERP.Web.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly ICurrentUserContext _currentUser;
         private readonly IAuditService _audit;
+        private readonly IMemoryCache? _cache;
 
         private const string SC_Code = "UBR001";
         private const string SC_Name = "UserBranchAssignment";
@@ -29,12 +31,14 @@ namespace ERP.Web.Controllers
             ErpDbContext context,
             UserManager<ApplicationUser> userManager,
             ICurrentUserContext currentUser,
-            IAuditService audit)
+            IAuditService audit,
+            IMemoryCache? cache = null)
         {
             _context = context;
             _userManager = userManager;
             _currentUser = currentUser;
             _audit = audit;
+            _cache = cache;
         }
 
         [HttpGet]
@@ -57,14 +61,23 @@ namespace ERP.Web.Controllers
             ViewBag.Companies = companies;
 
             // Resolve effective company filter
-            int effectiveCompanyId = companyIdFilter ?? 0;
+            int effectiveCompanyId = _currentUser.HasAllBranches
+                ? (companyIdFilter ?? 0)
+                : _currentUser.CompanyId;
             ViewBag.CompanyIdFilter = effectiveCompanyId;
 
-            var branches = await _context.Branches
+            var branchesQuery = _context.Branches
                 .Include(b => b.Company)
-                .Where(b => b.IsActive && (effectiveCompanyId == 0 || b.CompanyId == effectiveCompanyId))
+                .Where(b => b.IsActive && (effectiveCompanyId == 0 || b.CompanyId == effectiveCompanyId));
+
+            var branches = await branchesQuery
                 .OrderBy(b => b.Company != null ? b.Company.Code : string.Empty).ThenBy(b => b.Code)
                 .ToListAsync();
+
+            if (!_currentUser.HasAllBranches)
+            {
+                branches = branches.Where(b => _currentUser.CanAccessBranch(b.Id)).ToList();
+            }
 
             List<int> assignedBranchIds = new();
             if (selectedUser != null)
@@ -88,6 +101,20 @@ namespace ERP.Web.Controllers
         public async Task<IActionResult> SaveAssignment(
             string userId, bool hasAllBranches, List<int> selectedBranchIds, int? companyIdFilter)
         {
+            if (hasAllBranches && !_currentUser.HasAllBranches)
+                return Forbid();
+
+            if (!_currentUser.HasAllBranches)
+            {
+                if (companyIdFilter.HasValue && companyIdFilter.Value > 0 && !_currentUser.CanAccessCompany(companyIdFilter.Value))
+                    return Forbid();
+
+                companyIdFilter = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : companyIdFilter;
+
+                if (selectedBranchIds != null && selectedBranchIds.Any(bid => !_currentUser.CanAccessBranch(bid)))
+                    return Forbid();
+            }
+
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null) return NotFound();
 
@@ -99,6 +126,7 @@ namespace ERP.Web.Controllers
 
             user.HasAllBranches = hasAllBranches;
             await _userManager.UpdateAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
 
             // Clear existing assignments for the filtered company only (if a company filter is set)
             if (companyIdFilter.HasValue && companyIdFilter > 0)
@@ -124,6 +152,17 @@ namespace ERP.Web.Controllers
             }
 
             await _context.SaveChangesAsync();
+
+            if (_cache != null && !string.IsNullOrWhiteSpace(user.EmployeeCode))
+            {
+                _cache.Remove($"UserCompanies_{user.EmployeeCode}");
+                _cache.Remove("auth_active_branches");
+                var companyIds = await _context.Companies.AsNoTracking().Select(c => c.Id).ToListAsync();
+                foreach (var cid in companyIds)
+                {
+                    _cache.Remove($"UserBranches_{user.EmployeeCode}_{cid}");
+                }
+            }
 
             // Audit User Branch Assignment
             await _audit.LogUpdateAsync(

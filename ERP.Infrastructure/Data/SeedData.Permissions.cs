@@ -424,10 +424,96 @@ namespace ERP.Infrastructure.Data
                 ("Inventory.DocumentAdjustments.View", "Inventory", "DocumentAdjustments", "View", "عرض مصروفات وخصومات المستندات", "View Document Adjustments", "مصروفات وخصومات المستندات", 300),
                 ("Inventory.DocumentAdjustments.Add", "Inventory", "DocumentAdjustments", "Add", "إضافة مصروف / خصم مستند", "Add Document Adjustment", "مصروفات وخصومات المستندات", 301),
                 ("Inventory.DocumentAdjustments.Approve", "Inventory", "DocumentAdjustments", "Approve", "اعتماد مصروف / خصم مستند", "Approve Document Adjustment", "مصروفات وخصومات المستندات", 302),
-                ("Inventory.DocumentAdjustments.Cancel", "Inventory", "DocumentAdjustments", "Cancel", "إلغاء مصروف / خصم مستند", "Cancel Document Adjustment", "مصروفات وخصومات المستندات", 303)
+                ("Inventory.DocumentAdjustments.Cancel", "Inventory", "DocumentAdjustments", "Cancel", "إلغاء مصروف / خصم مستند", "Cancel Document Adjustment", "مصروفات وخصومات المستندات", 303),
+
+                // ── Synced Missing Permissions (previously only after SeedData.cs early return) ──
+                ("Documents.Invoice.QuickFullReturn", "Sales", "SalesInvoice", "QuickFullReturn", "تحويل الفاتورة إلى مرتجع كامل بضغطة واحدة", "Quick Full Return from Invoice", "تحويل سريع لفاتورة إلى مرتجع كامل", 304),
+
+                // Outgoing Vendor Cheques
+                ("Cash.OutgoingCheque.View", "Cash", "OutgoingCheque", "View", "عرض الشيكات الصادرة", "View Outgoing Cheques", "عرض شيكات الموردين الصادرة", 310),
+                ("Cash.OutgoingCheque.Issue", "Cash", "OutgoingCheque", "Issue", "إصدار شيكات للموردين", "Issue Outgoing Cheques", "إصدار شيكات للموردين", 311),
+                ("Cash.OutgoingCheque.Clear", "Cash", "OutgoingCheque", "Clear", "صرف شيك صادر من البنك", "Clear Outgoing Cheque", "تسجيل صرف شيك صادر من البنك", 312),
+                ("Cash.OutgoingCheque.Return", "Cash", "OutgoingCheque", "Return", "ارتداد شيك صادر", "Return Outgoing Cheque", "تسجيل ارتداد شيك صادر", 313),
+                ("Cash.OutgoingCheque.Cancel", "Cash", "OutgoingCheque", "Cancel", "إلغاء شيك صادر", "Cancel Outgoing Cheque", "إلغاء شيك صادر", 314),
+                ("Cash.OutgoingCheque.Print", "Cash", "OutgoingCheque", "Print", "طباعة الشيكات الصادرة", "Print Outgoing Cheques", "طباعة مستندات الشيكات الصادرة", 315),
+
+                // Foreign Currency Revaluation
+                ("Accounting.CurrencyRevaluation.View", "Accounting", "CurrencyRevaluation", "View", "عرض عمليات إعادة تقييم العملات", "View Foreign Currency Revaluations", "عرض فروق تقييم العملات الأجنبية", 320),
+                ("Accounting.CurrencyRevaluation.Add", "Accounting", "CurrencyRevaluation", "Add", "إنشاء عملية إعادة تقييم", "Create Foreign Currency Revaluation", "إنشاء إعادة تقييم عملة", 321),
+                ("Accounting.CurrencyRevaluation.Approve", "Accounting", "CurrencyRevaluation", "Approve", "اعتماد وترحيل إعادة التقييم", "Approve & Post Foreign Currency Revaluation", "اعتماد وترحيل فروق العملة", 322),
+                ("Accounting.CurrencyRevaluation.Reverse", "Accounting", "CurrencyRevaluation", "Reverse", "عكس قيد إعادة التقييم", "Reverse Foreign Currency Revaluation", "عكس قيد إعادة التقييم", 323),
+                ("Accounting.CurrencyRevaluation.Delete", "Accounting", "CurrencyRevaluation", "Delete", "حذف عملية إعادة التقييم", "Delete Foreign Currency Revaluation", "حذف إعادة تقييم العملة", 324),
+                ("Accounting.CurrencyRevaluation.Print", "Accounting", "CurrencyRevaluation", "Print", "طباعة تقرير إعادة التقييم", "Print Foreign Currency Revaluation", "طباعة عملية إعادة التقييم", 325),
+                ("Accounting.CurrencyRevaluation.Export", "Accounting", "CurrencyRevaluation", "Export", "تصدير إعادة التقييم إلى Excel", "Export Foreign Currency Revaluation", "تصدير عملية إعادة التقييم", 326),
+
+                // Fixed Assets & Depreciation
+                ("FixedAssets.Category.View", "FixedAssets", "Category", "View", "عرض مجموعات وتصنيفات الأصول", "View Asset Categories", "عرض تصنيفات الأصول الثابتة", 330),
+                ("FixedAssets.Category.Manage", "FixedAssets", "Category", "Manage", "إدارة وتعديل مجموعات الأصول", "Manage Asset Categories", "إضافة وتعديل تصنيفات الأصول", 331),
+                ("FixedAssets.Asset.View", "FixedAssets", "Asset", "View", "عرض سجل الأصول الثابتة", "View Fixed Assets Register", "عرض الأصول الثابتة", 332),
+                ("FixedAssets.Asset.Add", "FixedAssets", "Asset", "Add", "إضافة أصل ثابت جديد", "Add Fixed Asset", "تسجيل أصل ثابت جديد", 333),
+                ("FixedAssets.Asset.Edit", "FixedAssets", "Asset", "Edit", "تعديل بيانات أصل ثابت", "Edit Fixed Asset", "تعديل أصل ثابت", 334),
+                ("FixedAssets.Asset.Delete", "FixedAssets", "Asset", "Delete", "حذف مسودة أصل ثابت", "Delete Fixed Asset", "حذف أصل ثابت", 335),
+                ("FixedAssets.Asset.Transfer", "FixedAssets", "Asset", "Transfer", "نقل الأصل وتغيير العهدة والموقع", "Transfer Fixed Asset", "نقل الأصول الثابتة", 336),
+                ("FixedAssets.Asset.AdditionalCost", "FixedAssets", "Asset", "AdditionalCost", "إضافة تكاليف لاحقة للأصل", "Add Asset Improvement Cost", "إضافة تكاليف تحسين للأصل", 337),
+                ("FixedAssets.Asset.Disposal", "FixedAssets", "Asset", "Disposal", "استبعاد أو بيع الأصل الثابت", "Dispose or Sell Fixed Asset", "استبعاد أو بيع أصل ثابت", 338),
+                ("FixedAssets.Depreciation.View", "FixedAssets", "Depreciation", "View", "عرض عمليات وسجل الإهلاك", "View Depreciation Runs", "عرض سجل الإهلاك", 339),
+                ("FixedAssets.Depreciation.Run", "FixedAssets", "Depreciation", "Run", "حساب وتشغيل الإهلاك الدوري", "Run Depreciation Calculation", "تشغيل الإهلاك الدوري", 340),
+                ("FixedAssets.Depreciation.Approve", "FixedAssets", "Depreciation", "Approve", "اعتماد وترحيل قيد الإهلاك", "Approve & Post Depreciation", "اعتماد وترحيل الإهلاك", 341),
+                ("FixedAssets.Depreciation.Reverse", "FixedAssets", "Depreciation", "Reverse", "عكس قيد الإهلاك", "Reverse Depreciation Run", "عكس قيد الإهلاك", 342),
+                ("FixedAssets.Reports.View", "FixedAssets", "Reports", "View", "عرض تقارير الأصول الثابتة", "View Fixed Assets Reports", "عرض تقارير الأصول الثابتة", 343),
+                ("FixedAssets.Reports.Export", "FixedAssets", "Reports", "Export", "تصدير تقارير الأصول الثابتة", "Export Fixed Assets Reports", "تصدير تقارير الأصول الثابتة", 344),
+
+                // Print Templates & System Settings
+                ("SystemSettings.PrintTemplates.View", "Administration", "PrintTemplates", "View", "عرض قوالب وتصميم الطباعة", "View Print Templates", "عرض قوالب الطباعة", 350),
+                ("SystemSettings.PrintTemplates.QuickCustomize", "Administration", "PrintTemplates", "QuickCustomize", "تخصيص الطباعة السريع واختيار الأعمدة", "Quick Customize Print Layout", "تخصيص الطباعة السريع", 351),
+                ("SystemSettings.PrintTemplates.Edit", "Administration", "PrintTemplates", "Edit", "تصميم وتعديل قوالب الطباعة (المصمم)", "Design & Edit Print Templates", "تصميم وتعديل قوالب الطباعة", 352),
+                ("SystemSettings.PrintTemplates.Approve", "Administration", "PrintTemplates", "Approve", "اعتماد قوالب الطباعة", "Approve Print Templates", "اعتماد قوالب الطباعة", 353),
+                ("SystemSettings.PrintTemplates.Delete", "Administration", "PrintTemplates", "Delete", "حذف قوالب الطباعة", "Delete Print Templates", "حذف قوالب الطباعة", 354),
+                ("SystemSettings.Format.View", "Administration", "SystemFormat", "View", "عرض إعدادات الأرقام والتاريخ", "View Format Settings", "عرض إعدادات التنسيق", 355),
+                ("SystemSettings.Format.Edit", "Administration", "SystemFormat", "Edit", "تعديل إعدادات الأرقام والتاريخ", "Edit Format Settings", "تعديل إعدادات التنسيق", 356),
+                ("SystemSettings.Format.Reset", "Administration", "SystemFormat", "Reset", "استعادة إعدادات التنسيق الافتراضية", "Reset Format Settings", "استعادة إعدادات التنسيق", 357),
+                ("Settings.SystemSettings.View", "Settings", "SystemSettings", "View", "عرض الإعدادات", "View Settings", "عرض إعدادات النظام", 358),
+                ("Settings.SystemSettings.Edit", "Settings", "SystemSettings", "Edit", "تعديل الإعدادات", "Edit Settings", "تعديل إعدادات النظام", 359),
+
+                // Currency Rates
+                ("MasterData.CurrencyRates.View", "MasterData", "CurrencyRates", "View", "عرض أسعار صرف العملات اليومية", "View Daily Exchange Rates", "عرض أسعار الصرف اليومية", 360),
+                ("MasterData.CurrencyRates.Add", "MasterData", "CurrencyRates", "Add", "إضافة سعر صرف يومي", "Add Daily Exchange Rate", "إضافة سعر صرف يومي", 361),
+                ("MasterData.CurrencyRates.Edit", "MasterData", "CurrencyRates", "Edit", "تعديل سعر صرف يومي", "Edit Daily Exchange Rate", "تعديل سعر صرف يومي", 362),
+                ("MasterData.CurrencyRates.Delete", "MasterData", "CurrencyRates", "Delete", "حذف سعر صرف يومي", "Delete Daily Exchange Rate", "حذف سعر صرف يومي", 363),
+                ("MasterData.CurrencyRates.Override", "MasterData", "CurrencyRates", "Override", "تعديل معامل/سعر الصرف يدوياً في الحركات", "Override Exchange Rate in Transactions", "تجاوز سعر الصرف في الحركات", 364),
+
+                // Audit History Export, Serials Print/Export, Journal Maintenance & Missing Reports
+                ("Administration.AuditHistory.Export", "Administration", "AuditHistory", "Export", "تصدير سجل المراجعة", "Export Audit History", "تصدير سجل المراجعة", 365),
+                ("Administration.JournalMaintenance.View", "Administration", "JournalMaintenance", "View", "عرض شاشة صيانة القيود", "View Journal Maintenance", "فحص ومراجعة اتزان القيود", 366),
+                ("Administration.JournalMaintenance.Rebuild", "Administration", "JournalMaintenance", "Rebuild", "إعادة بناء قيود المستندات", "Rebuild Document Journals", "إعادة بناء القيود المحاسبية للمستندات", 367),
+                ("Inventory.SerialNumbers.Print", "Inventory", "SerialNumbers", "Print", "طباعة تتبع الأرقام التسلسلية", "Print Serial Numbers Inquiry", "طباعة سجل السيريال", 368),
+                ("Inventory.SerialNumbers.Export", "Inventory", "SerialNumbers", "Export", "تصدير تتبع الأرقام التسلسلية", "Export Serial Numbers Inquiry", "تصدير سجل السيريال", 369),
+                ("Sales.ReportsCatalog.View", "Sales", "ReportsCatalog", "View", "عرض فهرس تقارير المبيعات", "View Sales Reports Catalog", "فهرس تقارير المبيعات", 370),
+                ("Purchases.ReportsCatalog.View", "Purchases", "ReportsCatalog", "View", "عرض فهرس تقارير المشتريات", "View Purchases Reports Catalog", "فهرس تقارير المشتريات", 371),
+                ("Inventory.ReportsCatalog.View", "Inventory", "ReportsCatalog", "View", "عرض فهرس تقارير المخازن", "View Inventory Reports Catalog", "فهرس تقارير المخازن", 372),
+                ("Reports.GeneralReports.Print", "Reports", "GeneralReports", "Print", "طباعة التقارير العامة", "Print General Reports", "طباعة التقارير العامة", 373),
+                ("Reports.GeneralReports.Export", "Reports", "GeneralReports", "Export", "تصدير التقارير العامة", "Export General Reports", "تصدير التقارير العامة", 374),
+                ("Reports.AccountStatement.Print", "Reports", "AccountStatement", "Print", "طباعة كشف حساب مالي", "Print Account Statement", "طباعة كشف حساب مالي", 375),
+                ("Reports.AccountStatement.Export", "Reports", "AccountStatement", "Export", "تصدير كشف حساب مالي", "Export Account Statement", "تصدير كشف حساب مالي", 376),
+                ("Reports.CustomerStatement.Print", "Reports", "CustomerStatement", "Print", "طباعة كشف حساب عميل", "Print Customer Statement", "طباعة كشف حساب عميل", 377),
+                ("Reports.CustomerStatement.Export", "Reports", "CustomerStatement", "Export", "تصدير كشف حساب عميل", "Export Customer Statement", "تصدير كشف حساب عميل", 378),
+                ("Reports.VendorStatement.Print", "Reports", "VendorStatement", "Print", "طباعة كشف حساب مورد", "Print Vendor Statement", "طباعة كشف حساب مورد", 379),
+                ("Reports.VendorStatement.Export", "Reports", "VendorStatement", "Export", "تصدير كشف حساب مورد", "Export Vendor Statement", "تصدير كشف حساب مورد", 380),
+                ("Reports.TrialBalance.Print", "Reports", "TrialBalance", "Print", "طباعة ميزان المراجعة", "Print Trial Balance", "طباعة ميزان المراجعة", 381),
+                ("Reports.TrialBalance.Export", "Reports", "TrialBalance", "Export", "تصدير ميزان المراجعة", "Export Trial Balance", "تصدير ميزان المراجعة", 382),
+                ("Reports.GeneralLedger.Print", "Reports", "GeneralLedger", "Print", "طباعة دفتر الأستاذ العام", "Print General Ledger", "طباعة دفتر الأستاذ العام", 383),
+                ("Reports.GeneralLedger.Export", "Reports", "GeneralLedger", "Export", "تصدير دفتر الأستاذ العام", "Export General Ledger", "تصدير دفتر الأستاذ العام", 384),
+                ("Reports.SalesReports.Print", "Reports", "SalesReports", "Print", "طباعة تقارير المبيعات", "Print Sales Reports", "طباعة تقارير المبيعات", 385),
+                ("Reports.SalesReports.Export", "Reports", "SalesReports", "Export", "تصدير تقارير المبيعات", "Export Sales Reports", "تصدير تقارير المبيعات", 386),
+                ("Reports.PurchaseReports.Print", "Reports", "PurchaseReports", "Print", "طباعة تقارير المشتريات", "Print Purchases Reports", "طباعة تقارير المشتريات", 387),
+                ("Reports.PurchaseReports.Export", "Reports", "PurchaseReports", "Export", "تصدير تقارير المشتريات", "Export Purchases Reports", "تصدير تقارير المشتريات", 388),
+                ("Reports.InventoryReports.Print", "Reports", "InventoryReports", "Print", "طباعة تقارير المخازن", "Print Inventory Reports", "طباعة تقارير المخازن", 389),
+                ("Reports.InventoryReports.Export", "Reports", "InventoryReports", "Export", "تصدير تقارير المخازن", "Export Inventory Reports", "تصدير تقارير المخازن", 390),
+                ("Reports.SubLedgerSummary.View", "Reports", "SubLedgerSummary", "View", "عرض ملخص الأستاذ المساعد", "View Sub-Ledger Summary", "عرض ملخص أرصدة العملاء والموردين", 391),
+                ("Reports.SubLedgerSummary.Export", "Reports", "SubLedgerSummary", "Export", "تصدير ملخص الأستاذ المساعد", "Export Sub-Ledger Summary", "تصدير ملخص الأستاذ المساعد", 392)
             };
 
-            var existingPermCodes = (await context.Permissions.Select(p => p.Code).ToListAsync()).ToHashSet();
+            var existingPermCodes = (await context.Permissions.Select(p => p.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var newPerms = permissionDefinitions
                 .Where(p => !existingPermCodes.Contains(p.Code))
@@ -454,6 +540,8 @@ namespace ERP.Infrastructure.Data
                         Description = p.Description,
                         SortOrder = p.Sort
                     }))
+                .GroupBy(p => p.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
                 .ToList();
 
             if (newPerms.Any())

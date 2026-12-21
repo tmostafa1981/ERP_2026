@@ -7,7 +7,7 @@ namespace ERP.Domain.Entities
     /// <summary>
     /// سجل اختبارات وملاحظات وطلبات المستخدمين والدعم الفني
     /// </summary>
-    public class SystemFeedback : IAuditableEntity
+    public class SystemFeedback : IAuditableEntity, IConcurrencyAware
     {
         public int Id { get; set; }
 
@@ -53,6 +53,7 @@ namespace ERP.Domain.Entities
         public string? RespondedByUserId { get; set; }
         public string? RespondedByUserName { get; set; }
         public DateTime? RespondedAt { get; set; }
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         // Navigation
         public Branch? Branch { get; set; }

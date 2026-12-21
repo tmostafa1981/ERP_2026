@@ -3,7 +3,7 @@ using ERP.Domain.Interfaces;
 
 namespace ERP.Domain.Entities
 {
-    public class TaxRate : IAuditableEntity
+    public class TaxRate : IAuditableEntity, IConcurrencyAware
     {
         public int Id { get; set; }
         public string Code { get; set; } = string.Empty;
@@ -15,6 +15,7 @@ namespace ERP.Domain.Entities
         public int SortOrder { get; set; } = 0;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         public string LocalizedName =>
             System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ar")

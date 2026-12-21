@@ -24,9 +24,10 @@ namespace ERP.Infrastructure.Services
 
         public async Task<(bool IsAllowed, string? ErrorMessage)> ValidateDatePeriodAsync(DateTime documentDate)
         {
+            var checkDate = documentDate.Date;
             var fy = await _context.FiscalYears
                 .AsNoTracking()
-                .FirstOrDefaultAsync(y => y.IsActive && documentDate >= y.StartDate && documentDate <= y.EndDate);
+                .FirstOrDefaultAsync(y => y.IsActive && checkDate >= y.StartDate.Date && checkDate <= y.EndDate.Date);
 
             if (fy == null)
             {
@@ -40,7 +41,7 @@ namespace ERP.Infrastructure.Services
 
             var period = await _context.FiscalPeriods
                 .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.FiscalYearId == fy.Id && documentDate >= p.StartDate && documentDate <= p.EndDate);
+                .FirstOrDefaultAsync(p => p.FiscalYearId == fy.Id && checkDate >= p.StartDate.Date && checkDate <= p.EndDate.Date);
 
             if (period != null && period.IsClosed)
             {
@@ -89,7 +90,7 @@ namespace ERP.Infrastructure.Services
                 return (false, "الفترة المالية غير موجودة.", false);
             }
 
-            if (!period.IsClosed && period.FiscalYear != null && period.FiscalYear.IsClosed)
+            if (period.IsClosed && period.FiscalYear != null && period.FiscalYear.IsClosed)
             {
                 return (false, "لا يمكن فتح شهر أو فترة تابعة لسنة مالية مغلقة كلياً.", false);
             }
@@ -142,7 +143,7 @@ namespace ERP.Infrastructure.Services
                 pEnd = new DateTime(pEnd.Year, pEnd.Month, pEnd.Day, 23, 59, 59);
 
                 string[] arabicMonths = { "", "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
-                string arName = periodNum >= 1 && periodNum <= 12 ? $"{arabicMonths[periodNum]} {pStart.Year}" : pStart.ToString("MMMM yyyy", arCulture);
+                string arName = pStart.Month >= 1 && pStart.Month <= 12 ? $"{arabicMonths[pStart.Month]} {pStart.Year}" : pStart.ToString("MMMM yyyy", arCulture);
                 string enName = pStart.ToString("MMMM yyyy", enCulture);
 
                 _context.FiscalPeriods.Add(new FiscalPeriod

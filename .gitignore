@@ -5,3 +5,8 @@ obj/
 *.suo
 packages/
 node_modules/
+auth.json
+tests-e2e/auth.json
+publish/
+*.log
+tests-e2e/screenshots/

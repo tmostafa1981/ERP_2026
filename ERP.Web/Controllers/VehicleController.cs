@@ -253,6 +253,11 @@ namespace ERP.Web.Controllers
                 entity.IsActive = input.IsActive;
                 entity.UpdatedAt = DateTime.UtcNow;
 
+                if (input.RowVersion != null && input.RowVersion.Length > 0)
+                {
+                    _context.Entry(entity).Property(e => e.RowVersion).OriginalValue = input.RowVersion;
+                }
+
                 try
                 {
                     await _context.SaveChangesAsync();

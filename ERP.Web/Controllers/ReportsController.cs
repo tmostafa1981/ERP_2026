@@ -140,12 +140,16 @@ namespace ERP.Web.Controllers
 
             if (filter.CustomerId.HasValue && filter.CustomerId.Value > 0)
             {
-                ViewBag.SelectedCustomerDisplay = await _context.Customers
+                var custInfo = await _context.Customers
                     .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(c => c.Id == filter.CustomerId.Value)
-                    .Select(c => c.Code + " - " + (c.NameAr ?? c.NameEn))
+                    .Select(c => new { c.BranchId, Display = c.Code + " - " + (c.NameAr ?? c.NameEn) })
                     .FirstOrDefaultAsync();
+                if (custInfo != null && (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(custInfo.BranchId)))
+                {
+                    ViewBag.SelectedCustomerDisplay = custInfo.Display;
+                }
             }
 
             // 6. Vendors (Filtered by selected Branch or user's authorized branches)
@@ -183,12 +187,16 @@ namespace ERP.Web.Controllers
 
             if (filter.VendorId.HasValue && filter.VendorId.Value > 0)
             {
-                ViewBag.SelectedVendorDisplay = await _context.Vendors
+                var vendInfo = await _context.Vendors
                     .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(v => v.Id == filter.VendorId.Value)
-                    .Select(v => v.Code + " - " + (v.NameAr ?? v.NameEn))
+                    .Select(v => new { v.BranchId, Display = v.Code + " - " + (v.NameAr ?? v.NameEn) })
                     .FirstOrDefaultAsync();
+                if (vendInfo != null && (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(vendInfo.BranchId)))
+                {
+                    ViewBag.SelectedVendorDisplay = vendInfo.Display;
+                }
             }
         }
 
@@ -196,7 +204,7 @@ namespace ERP.Web.Controllers
         {
             if (!Request.Query.ContainsKey("IncludeDrafts"))
             {
-                filter.IncludeDrafts = true;
+                filter.IncludeDrafts = false;
             }
 
             if (!Request.Query.ContainsKey("submitted"))

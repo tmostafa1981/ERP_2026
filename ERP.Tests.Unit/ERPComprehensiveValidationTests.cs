@@ -882,7 +882,10 @@ namespace ERP.Tests.Unit
                 NewValues = new { Status = "Cancelled" }
             });
 
-            var logs = await context.AuditLogs.OrderBy(a => a.Id).ToListAsync();
+            var logs = await context.AuditLogs
+                .Where(a => a.ScreenCode != "AUTO_DB")
+                .OrderBy(a => a.Id)
+                .ToListAsync();
 
             Assert.Equal(4, logs.Count);
 

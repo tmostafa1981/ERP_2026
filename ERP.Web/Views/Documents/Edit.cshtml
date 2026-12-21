@@ -2243,6 +2243,7 @@
                     isSubmitting.value = true;
                     const payload = {
                         id: existingDoc.id,
+                        rowVersion: existingDoc.rowVersion || null,
                         transactionTypeId: currentType.id,
                         branchId: header.branchId || @(ViewBag.CurrentBranchId ?? 0),
                         documentDate: header.documentDate,

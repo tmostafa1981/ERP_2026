@@ -1,10 +1,7 @@
 @using System.Globalization
-@using Microsoft.EntityFrameworkCore
-@using Microsoft.Extensions.Caching.Memory
 @using Microsoft.Extensions.Localization
 @inject ERP.Application.Interfaces.ICurrentUserContext CurrentUserContext
-@inject ERP.Infrastructure.Data.ErpDbContext DbContext
-@inject IMemoryCache MemoryCache
+@inject ERP.Application.Interfaces.ILayoutContextService LayoutContextService
 @inject IStringLocalizer<ERP.Web.Resources.SharedResource> Localizer
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 
@@ -13,69 +10,12 @@
     var currentCulture = CultureInfo.CurrentUICulture.Name;
     string T(string ar, string en) => isRtl ? ar : en;
 
-    List<ERP.Domain.Entities.Company> allowedCompanies = new List<ERP.Domain.Entities.Company>();
-    List<ERP.Domain.Entities.Branch> allowedBranches = new List<ERP.Domain.Entities.Branch>();
-    List<ERP.Domain.Entities.FiscalYear> activeFiscalYears = new List<ERP.Domain.Entities.FiscalYear>();
-    if (CurrentUserContext.IsAuthenticated)
-    {
-        activeFiscalYears = (await MemoryCache.GetOrCreateAsync("layout_active_fiscal_years", async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
-            return await DbContext.FiscalYears.AsNoTracking()
-                .Where(f => f.IsActive)
-                .OrderByDescending(f => f.Year)
-                .ToListAsync();
-        })) ?? new List<ERP.Domain.Entities.FiscalYear>();
-
-        string userScopeKey = CurrentUserContext.HasAllBranches ? "all" : (CurrentUserContext.UserId ?? "anon");
-
-        // Load allowed companies (cached per user scope)
-        allowedCompanies = (await MemoryCache.GetOrCreateAsync($"layout_companies_{userScopeKey}", async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
-            if (CurrentUserContext.HasAllBranches)
-            {
-                return await DbContext.Companies.AsNoTracking()
-                    .Where(c => c.IsActive)
-                    .OrderBy(c => c.Code)
-                    .ToListAsync();
-            }
-            if (!string.IsNullOrEmpty(CurrentUserContext.UserId))
-            {
-                return await DbContext.UserBranches.AsNoTracking()
-                    .Where(ub => ub.UserId == CurrentUserContext.UserId && ub.Branch != null && ub.Branch.IsActive && ub.Branch.Company != null && ub.Branch.Company.IsActive)
-                    .Select(ub => ub.Branch!.Company!)
-                    .Distinct()
-                    .OrderBy(c => c.Code)
-                    .ToListAsync();
-            }
-            return new List<ERP.Domain.Entities.Company>();
-        })) ?? new List<ERP.Domain.Entities.Company>();
-
-        // Load allowed branches for the current company only (cached per user scope & company)
-        allowedBranches = (await MemoryCache.GetOrCreateAsync($"layout_branches_{userScopeKey}_{CurrentUserContext.CompanyId}", async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2);
-            if (CurrentUserContext.HasAllBranches)
-            {
-                return await DbContext.Branches.AsNoTracking()
-                    .Where(b => b.IsActive && b.CompanyId == CurrentUserContext.CompanyId)
-                    .OrderBy(b => b.Code)
-                    .ToListAsync();
-            }
-            if (!string.IsNullOrEmpty(CurrentUserContext.UserId))
-            {
-                return await DbContext.UserBranches.AsNoTracking()
-                    .Where(ub => ub.UserId == CurrentUserContext.UserId &&
-                                 ub.Branch.IsActive &&
-                                 ub.Branch.CompanyId == CurrentUserContext.CompanyId)
-                    .Select(ub => ub.Branch)
-                    .OrderBy(b => b.Code)
-                    .ToListAsync();
-            }
-            return new List<ERP.Domain.Entities.Branch>();
-        })) ?? new List<ERP.Domain.Entities.Branch>();
-    }
+    var layoutCtx = CurrentUserContext.IsAuthenticated
+        ? await LayoutContextService.GetLayoutContextAsync()
+        : new ERP.Application.Interfaces.LayoutContextDto();
+    var allowedCompanies = layoutCtx.AllowedCompanies;
+    var allowedBranches = layoutCtx.AllowedBranches;
+    var activeFiscalYears = layoutCtx.ActiveFiscalYears;
 }
 
 <!DOCTYPE html>

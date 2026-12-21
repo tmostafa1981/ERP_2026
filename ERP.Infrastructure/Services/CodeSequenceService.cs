@@ -75,10 +75,175 @@ namespace ERP.Infrastructure.Services
             }
         }
 
+        public async Task<string> GetNextFormattedNumberAsync(
+            string sequenceKey,
+            int? branchId,
+            string prefix,
+            int paddingLength = 5,
+            long seedFloor = 0,
+            Func<string, Task<bool>>? existsCheck = null)
+        {
+            if (string.IsNullOrWhiteSpace(sequenceKey))
+                throw new ArgumentException("Sequence key cannot be null or empty.", nameof(sequenceKey));
+
+            string safeKey = sequenceKey.Trim();
+            if (safeKey.Length > 50) safeKey = safeKey[..50];
+
+            string fullPrefix = prefix ?? string.Empty;
+            string dbPrefix = fullPrefix.Length > 10 ? fullPrefix[..10] : fullPrefix;
+            if (string.IsNullOrEmpty(dbPrefix))
+                dbPrefix = safeKey.Length > 10 ? safeKey[..10] : safeKey;
+
+            int pad = paddingLength > 0 ? paddingLength : 5;
+
+            if (_context.Database.IsSqlServer())
+            {
+                var ensured = await EnsureFormattedSequenceExistsAsync(safeKey, branchId, dbPrefix, pad);
+                _context.Entry(ensured).State = EntityState.Detached;
+
+                var strategy = _context.Database.CreateExecutionStrategy();
+                return await strategy.ExecuteAsync(async () =>
+                {
+                    IDbContextTransaction? transaction = null;
+                    if (_context.Database.IsRelational() && _context.Database.CurrentTransaction == null)
+                    {
+                        transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+                    }
+
+                    try
+                    {
+                        foreach (var tracked in _context.ChangeTracker.Entries<CodeSequence>().ToList())
+                        {
+                            tracked.State = EntityState.Detached;
+                        }
+
+                        object[] sqlParams = new object[] { safeKey, (object?)branchId ?? DBNull.Value };
+                        var seq = await _context.CodeSequences
+                            .FromSqlRaw(
+                                "SELECT * FROM CodeSequences WITH (UPDLOCK, ROWLOCK) WHERE EntityName = {0} AND (BranchId = {1} OR (BranchId IS NULL AND {1} IS NULL))",
+                                sqlParams)
+                            .FirstOrDefaultAsync();
+
+                        if (seq == null)
+                        {
+                            seq = await EnsureFormattedSequenceExistsAsync(safeKey, branchId, dbPrefix, pad);
+                        }
+
+                        long currentMax = Math.Max(seq.LastNumber, seedFloor);
+                        long candidate = currentMax + 1;
+                        string candidateCode = FormatCode(fullPrefix, candidate, pad);
+
+                        if (existsCheck != null)
+                        {
+                            while (await existsCheck(candidateCode))
+                            {
+                                candidate++;
+                                candidateCode = FormatCode(fullPrefix, candidate, pad);
+                            }
+                        }
+
+                        seq.LastNumber = candidate;
+                        seq.UpdatedAt = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+
+                        if (transaction != null)
+                        {
+                            await transaction.CommitAsync();
+                        }
+
+                        return candidateCode;
+                    }
+                    catch
+                    {
+                        if (transaction != null)
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        throw;
+                    }
+                    finally
+                    {
+                        if (transaction != null)
+                        {
+                            await transaction.DisposeAsync();
+                        }
+                    }
+                });
+            }
+
+            var memLock = GetMemoryLock(safeKey, branchId);
+            await memLock.WaitAsync();
+            try
+            {
+                var seq = await EnsureFormattedSequenceExistsAsync(safeKey, branchId, dbPrefix, pad);
+                long currentMax = Math.Max(seq.LastNumber, seedFloor);
+                long candidate = currentMax + 1;
+                string candidateCode = FormatCode(fullPrefix, candidate, pad);
+
+                if (existsCheck != null)
+                {
+                    while (await existsCheck(candidateCode))
+                    {
+                        candidate++;
+                        candidateCode = FormatCode(fullPrefix, candidate, pad);
+                    }
+                }
+
+                seq.LastNumber = candidate;
+                seq.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+
+                return candidateCode;
+            }
+            finally
+            {
+                memLock.Release();
+            }
+        }
+
+        private async Task<CodeSequence> EnsureFormattedSequenceExistsAsync(string safeKey, int? branchId, string dbPrefix, int paddingLength)
+        {
+            var seq = await _context.CodeSequences
+                .FirstOrDefaultAsync(s => s.EntityName == safeKey && s.BranchId == branchId);
+            if (seq != null) return seq;
+
+            var newSeq = new CodeSequence
+            {
+                EntityName = safeKey,
+                BranchId = branchId,
+                Prefix = dbPrefix,
+                LastNumber = 0,
+                PaddingLength = paddingLength,
+                IsAuto = true,
+                IsManualAllowed = false,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _context.CodeSequences.Add(newSeq);
+            try
+            {
+                await _context.SaveChangesAsync();
+                return newSeq;
+            }
+            catch (DbUpdateException)
+            {
+                _context.Entry(newSeq).State = EntityState.Detached;
+                var existing = await _context.CodeSequences
+                    .FirstOrDefaultAsync(s => s.EntityName == safeKey && s.BranchId == branchId);
+                if (existing != null) return existing;
+                throw;
+            }
+        }
+
         private async Task<string> GetNextCodeSqlServerAsync(string entityName, int? branchId)
         {
-            // Ensure sequence record exists first
-            await EnsureSequenceRecordExistsAsync(entityName, branchId);
+            // Ensure sequence record exists first, then detach it so EF Core identity resolution
+            // never returns a stale tracked LastNumber after waiting on UPDLOCK, ROWLOCK.
+            var ensured = await EnsureSequenceRecordExistsAsync(entityName, branchId);
+            if (ensured != null)
+            {
+                _context.Entry(ensured).State = EntityState.Detached;
+            }
 
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
@@ -91,6 +256,13 @@ namespace ERP.Infrastructure.Services
 
                 try
                 {
+                    // Detach any previously tracked CodeSequence instances (including across retries or repeated calls)
+                    // so FromSqlRaw always materializes the fresh SQL-locked row.
+                    foreach (var tracked in _context.ChangeTracker.Entries<CodeSequence>().ToList())
+                    {
+                        tracked.State = EntityState.Detached;
+                    }
+
                     // Query using raw SQL with UPDLOCK, ROWLOCK to guarantee atomic exclusive lock on the sequence row
                     object[] sqlParams = new object[] { entityName, (object?)branchId ?? DBNull.Value };
                     var query = _context.CodeSequences

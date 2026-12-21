@@ -3,7 +3,7 @@ using ERP.Domain.Interfaces;
 
 namespace ERP.Domain.Entities
 {
-    public class SystemSetting : IAuditableEntity
+    public class SystemSetting : IAuditableEntity, IConcurrencyAware
     {
         public int Id { get; set; }
         public string SettingKey { get; set; } = string.Empty;
@@ -14,5 +14,6 @@ namespace ERP.Domain.Entities
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
         public string? UpdatedByUserId { get; set; }
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
     }
 }

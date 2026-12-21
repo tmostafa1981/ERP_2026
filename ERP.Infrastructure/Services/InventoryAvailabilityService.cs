@@ -381,9 +381,52 @@ namespace ERP.Infrastructure.Services
 
             // Check if document requires inventory check
             var tt = await _context.TransactionTypes.FindAsync(new object[] { document.TransactionTypeId }, cancellationToken);
-            if (tt == null || tt.InventoryEffect == InventoryEffect.None || tt.InventoryEffect == InventoryEffect.ReceiveStock)
+            bool isTransfer = tt != null && (tt.Module == TransactionModule.Transfer || tt.BaseNature == DocumentBaseNature.Transfer);
+            if (tt == null || (!isTransfer && (tt.InventoryEffect == InventoryEffect.None || tt.InventoryEffect == InventoryEffect.ReceiveStock)))
             {
                 return (true, "نوع الحركة لا يتطلب خصم أو حجز رصيد.", new List<ItemAvailabilityValidationResultDto>());
+            }
+
+            // P1: When converting a reserved Sales Order (ReserveStock) into an issuing document, the source order's
+            // own open reservation must not count against availability for the quantities being converted.
+            var releasedReservationByKey = new Dictionary<(int ItemId, int WarehouseId), decimal>();
+            var sourceLineIds = document.Lines
+                .Where(l => l.SourceDocumentLineId.HasValue && l.SourceDocumentLineId.Value > 0)
+                .Select(l => l.SourceDocumentLineId!.Value)
+                .Distinct()
+                .ToList();
+            if (sourceLineIds.Any())
+            {
+                var sourceLines = await _context.DocumentLines
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(l => sourceLineIds.Contains(l.Id) &&
+                                l.DocumentHeader != null &&
+                                l.DocumentHeader.Status == DocumentStatus.Posted &&
+                                l.DocumentHeader.InventoryEffect == InventoryEffect.ReserveStock &&
+                                l.DocumentHeader.ConversionStatus != DocumentConversionStatus.FullyConverted &&
+                                l.DocumentHeader.BranchId == document.BranchId &&
+                                (!excludeDocumentId.HasValue || l.DocumentHeaderId != excludeDocumentId.Value))
+                    .Select(l => new
+                    {
+                        l.Id,
+                        l.ItemId,
+                        WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0,
+                        RemainingBase = (l.Quantity - l.ConvertedQuantity > 0 ? l.Quantity - l.ConvertedQuantity : 0m) * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m)
+                    })
+                    .ToListAsync(cancellationToken);
+                var sourceById = sourceLines.ToDictionary(s => s.Id);
+
+                foreach (var line in document.Lines.Where(l => l.SourceDocumentLineId.HasValue))
+                {
+                    if (!sourceById.TryGetValue(line.SourceDocumentLineId!.Value, out var src)) continue;
+                    int whId = line.WarehouseId ?? document.WarehouseId ?? tt.DefaultWarehouseId ?? 0;
+                    if (src.ItemId != line.ItemId || src.WarehouseId != whId) continue;
+                    decimal requestedBase = line.Quantity * (line.ConversionRate > 0 ? line.ConversionRate : 1.0m);
+                    decimal released = Math.Min(requestedBase, src.RemainingBase);
+                    var key = (line.ItemId, whId);
+                    releasedReservationByKey[key] = (releasedReservationByKey.TryGetValue(key, out var prev) ? prev : 0m) + released;
+                }
             }
 
             // Aggregate requested quantities by (ItemId, WarehouseId) to avoid false pass when same item is split across lines
@@ -412,6 +455,12 @@ namespace ERP.Infrastructure.Services
 
                 var avail = await GetAvailabilityAsync(itemId, document.BranchId, whId, null, totalRequestedBase, excludeDocumentId, cancellationToken);
                 if (avail.IsService) continue;
+
+                if (releasedReservationByKey.TryGetValue((itemId, whId), out var releasedBase) && releasedBase > 0)
+                {
+                    avail.ReservedBaseQuantity = Math.Max(0m, avail.ReservedBaseQuantity - releasedBase);
+                    avail.AvailableBaseQuantity += releasedBase;
+                }
 
                 if (avail.AvailableBaseQuantity < totalRequestedBase && !allowNegativeStock)
                 {
@@ -447,13 +496,207 @@ namespace ERP.Infrastructure.Services
             int? warehouseId,
             CancellationToken cancellationToken = default)
         {
-            var distinctIds = itemIds.Distinct().ToList();
-            var result = new Dictionary<int, ItemAvailabilityDto>();
+            var distinctIds = itemIds.Where(id => id > 0).Distinct().ToList();
+            var result = new Dictionary<int, ItemAvailabilityDto>(distinctIds.Count);
+            if (distinctIds.Count == 0)
+                return result;
 
-            foreach (var id in distinctIds)
+            // 1. Batch-load items (AsNoTracking)
+            var items = await _context.Items
+                .AsNoTracking()
+                .Where(i => distinctIds.Contains(i.Id))
+                .Select(i => new
+                {
+                    i.Id,
+                    i.Code,
+                    i.NameAr,
+                    i.NameEn,
+                    i.IsService,
+                    i.TrackingType
+                })
+                .ToListAsync(cancellationToken);
+
+            var nonServiceIds = items.Where(i => !i.IsService).Select(i => i.Id).ToList();
+            var serialItemIds = items.Where(i => !i.IsService && i.TrackingType == ItemTrackingType.SerialNumber).Select(i => i.Id).ToList();
+
+            var receiptMap = new Dictionary<int, decimal>();
+            var issueMap = new Dictionary<int, decimal>();
+            var reservedMap = new Dictionary<int, decimal>();
+            var serialCountMap = new Dictionary<int, int>();
+
+            if (nonServiceIds.Count > 0)
             {
-                var avail = await GetAvailabilityAsync(id, branchId, warehouseId, null, 0m, null, cancellationToken);
-                result[id] = avail;
+                bool hasWh = warehouseId.HasValue && warehouseId.Value > 0;
+                int whId = warehouseId ?? 0;
+
+                // 2. Batch-aggregate receipts (including direct Transfer inbound)
+                var recQ = _context.DocumentLines
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(l => nonServiceIds.Contains(l.ItemId) &&
+                                l.DocumentHeader != null &&
+                                l.DocumentHeader.Status == DocumentStatus.Posted);
+
+                recQ = hasWh
+                    ? recQ.Where(l =>
+                        (l.DocumentHeader!.InventoryEffect == InventoryEffect.ReceiveStock &&
+                         (l.WarehouseId ?? l.DocumentHeader.WarehouseId) == whId &&
+                         l.DocumentHeader.BranchId == branchId)
+                        ||
+                        (l.DocumentHeader.TransactionType != null &&
+                         l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Transfer &&
+                         l.DocumentHeader.PartyId == whId))
+                    : recQ.Where(l =>
+                        l.DocumentHeader!.BranchId == branchId &&
+                        l.DocumentHeader.InventoryEffect == InventoryEffect.ReceiveStock);
+
+                receiptMap = await recQ
+                    .GroupBy(l => l.ItemId)
+                    .Select(g => new
+                    {
+                        ItemId = g.Key,
+                        Qty = g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                    })
+                    .ToDictionaryAsync(x => x.ItemId, x => x.Qty, cancellationToken);
+
+                // 3. Batch-aggregate issues (including direct Transfer outbound)
+                var issQ = _context.DocumentLines
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(l => nonServiceIds.Contains(l.ItemId) &&
+                                l.DocumentHeader != null &&
+                                l.DocumentHeader.Status == DocumentStatus.Posted);
+
+                issQ = hasWh
+                    ? issQ.Where(l =>
+                        (l.DocumentHeader!.InventoryEffect == InventoryEffect.IssueStock &&
+                         (l.WarehouseId ?? l.DocumentHeader.WarehouseId) == whId &&
+                         l.DocumentHeader.BranchId == branchId)
+                        ||
+                        (l.DocumentHeader.TransactionType != null &&
+                         l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Transfer &&
+                         (l.WarehouseId ?? l.DocumentHeader.WarehouseId) == whId &&
+                         l.DocumentHeader.BranchId == branchId))
+                    : issQ.Where(l =>
+                        l.DocumentHeader!.BranchId == branchId &&
+                        l.DocumentHeader.InventoryEffect == InventoryEffect.IssueStock);
+
+                issueMap = await issQ
+                    .GroupBy(l => l.ItemId)
+                    .Select(g => new
+                    {
+                        ItemId = g.Key,
+                        Qty = g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                    })
+                    .ToDictionaryAsync(x => x.ItemId, x => x.Qty, cancellationToken);
+
+                // 4. Batch-aggregate open reservations
+                var resQ = _context.DocumentLines
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(l => nonServiceIds.Contains(l.ItemId) &&
+                                l.DocumentHeader != null &&
+                                l.DocumentHeader.Status == DocumentStatus.Posted &&
+                                l.DocumentHeader.InventoryEffect == InventoryEffect.ReserveStock &&
+                                l.DocumentHeader.ConversionStatus != DocumentConversionStatus.FullyConverted &&
+                                l.DocumentHeader.BranchId == branchId);
+
+                if (hasWh)
+                {
+                    resQ = resQ.Where(l => (l.WarehouseId ?? l.DocumentHeader!.WarehouseId) == whId);
+                }
+
+                reservedMap = await resQ
+                    .GroupBy(l => l.ItemId)
+                    .Select(g => new
+                    {
+                        ItemId = g.Key,
+                        Qty = g.Sum(l => (l.Quantity - l.ConvertedQuantity > 0 ? l.Quantity - l.ConvertedQuantity : 0m) * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                    })
+                    .ToDictionaryAsync(x => x.ItemId, x => x.Qty, cancellationToken);
+
+                // 5. Batch-count available serials for serial-tracked items
+                if (serialItemIds.Count > 0)
+                {
+                    var snQ = _context.ItemSerialNumbers
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .Where(s => serialItemIds.Contains(s.ItemId) &&
+                                    s.BranchId == branchId &&
+                                    (s.Status == ItemSerialStatus.Available || s.Status == ItemSerialStatus.InStock));
+                    if (hasWh)
+                    {
+                        snQ = snQ.Where(s => s.WarehouseId == whId);
+                    }
+
+                    serialCountMap = await snQ
+                        .GroupBy(s => s.ItemId)
+                        .Select(g => new { ItemId = g.Key, Count = g.Count() })
+                        .ToDictionaryAsync(x => x.ItemId, x => x.Count, cancellationToken);
+                }
+            }
+
+            foreach (var item in items)
+            {
+                string localizedName = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ar")
+                    ? (!string.IsNullOrWhiteSpace(item.NameAr) ? item.NameAr : item.NameEn)
+                    : (!string.IsNullOrWhiteSpace(item.NameEn) ? item.NameEn : item.NameAr);
+
+                if (item.IsService)
+                {
+                    result[item.Id] = new ItemAvailabilityDto
+                    {
+                        ItemId = item.Id,
+                        ItemCode = item.Code,
+                        ItemName = localizedName,
+                        BranchId = branchId,
+                        WarehouseId = warehouseId,
+                        IsService = true,
+                        IsAvailable = true,
+                        Message = "صنف خدمي (لا يتطلب رصيد مخزني)."
+                    };
+                    continue;
+                }
+
+                bool isSerial = item.TrackingType == ItemTrackingType.SerialNumber;
+                decimal reservedBase = reservedMap.TryGetValue(item.Id, out var r) ? r : 0m;
+                decimal onHandBase;
+                decimal availableBase;
+                int availSerialCount = 0;
+
+                if (isSerial)
+                {
+                    availSerialCount = serialCountMap.TryGetValue(item.Id, out var sc) ? sc : 0;
+                    onHandBase = availSerialCount;
+                    availableBase = Math.Max(0m, onHandBase - reservedBase);
+                }
+                else
+                {
+                    decimal rec = receiptMap.TryGetValue(item.Id, out var rv) ? rv : 0m;
+                    decimal iss = issueMap.TryGetValue(item.Id, out var iv) ? iv : 0m;
+                    onHandBase = rec - iss;
+                    availableBase = onHandBase - reservedBase;
+                }
+
+                result[item.Id] = new ItemAvailabilityDto
+                {
+                    ItemId = item.Id,
+                    ItemCode = item.Code,
+                    ItemName = localizedName,
+                    BranchId = branchId,
+                    WarehouseId = warehouseId,
+                    ConversionFactor = 1.0m,
+                    OnHandQuantity = onHandBase,
+                    ReservedQuantity = reservedBase,
+                    AvailableQuantity = availableBase,
+                    OnHandBaseQuantity = onHandBase,
+                    ReservedBaseQuantity = reservedBase,
+                    AvailableBaseQuantity = availableBase,
+                    IsService = false,
+                    IsSerialTracked = isSerial,
+                    AvailableSerialCount = availSerialCount,
+                    IsAvailable = availableBase >= 0m
+                };
             }
 
             return result;

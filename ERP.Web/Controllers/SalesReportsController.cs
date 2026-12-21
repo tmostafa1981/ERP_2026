@@ -86,12 +86,16 @@ namespace ERP.Web.Controllers
             // 3. Customer (Dynamic Lookup - only resolve selected customer display)
             if (filter.CustomerId.HasValue && filter.CustomerId.Value > 0)
             {
-                ViewBag.SelectedCustomerDisplay = await _context.Customers
+                var custInfo = await _context.Customers
                     .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(c => c.Id == filter.CustomerId.Value)
-                    .Select(c => c.Code + " - " + (c.NameAr ?? c.NameEn))
+                    .Select(c => new { c.BranchId, Display = c.Code + " - " + (c.NameAr ?? c.NameEn) })
                     .FirstOrDefaultAsync();
+                if (custInfo != null && (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(custInfo.BranchId)))
+                {
+                    ViewBag.SelectedCustomerDisplay = custInfo.Display;
+                }
             }
 
             // 4. Salesmen

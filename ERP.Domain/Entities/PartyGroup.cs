@@ -1,3 +1,4 @@
+using ERP.Domain.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,7 +10,7 @@ namespace ERP.Domain.Entities
     /// and/or related Vendor accounts across currencies.
     /// Each linked Customer and Vendor remains an independent record with its own Code, Currency, and Ledger Balance.
     /// </summary>
-    public class PartyGroup
+    public class PartyGroup : IAuditableEntity, IConcurrencyAware
     {
         public int Id { get; set; }
 
@@ -29,6 +30,8 @@ namespace ERP.Domain.Entities
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime? UpdatedAt { get; set; }
+
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         public string LocalizedName =>
             CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ar", StringComparison.OrdinalIgnoreCase)

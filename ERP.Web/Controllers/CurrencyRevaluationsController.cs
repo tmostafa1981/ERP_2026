@@ -40,11 +40,20 @@ namespace ERP.Web.Controllers
         [HasPermission("Accounting.CurrencyRevaluation.View")]
         public async Task<IActionResult> Index(DateTime? fromDate, DateTime? toDate, int? branchId, RevaluationStatus? status, int page = 1)
         {
+            if (branchId.HasValue && branchId.Value > 0 && !_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(branchId.Value))
+            {
+                return Forbid();
+            }
+
+            int? effectiveBranchId = !_currentUser.HasAllBranches && _currentUser.BranchId > 0
+                ? _currentUser.BranchId
+                : branchId;
+
             var filter = new RevaluationListFilterDto
             {
                 FromDate = fromDate,
                 ToDate = toDate,
-                BranchId = branchId,
+                BranchId = effectiveBranchId,
                 Status = status,
                 PageNumber = page,
                 PageSize = 20
@@ -52,7 +61,7 @@ namespace ERP.Web.Controllers
 
             var result = await _revaluationService.GetRevaluationsAsync(filter);
 
-            await PopulateFilterLookupsAsync(branchId);
+            await PopulateFilterLookupsAsync(effectiveBranchId);
             ViewBag.CurrentFilter = filter;
 
             return View(result);
@@ -85,14 +94,17 @@ namespace ERP.Web.Controllers
                 return Json(new { success = false, message = "معاملات البحث غير صحيحة." });
             }
 
-            if (filter.CompanyId <= 0)
+            if (!_currentUser.HasAllBranches)
             {
                 filter.CompanyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
-            }
-
-            if (!_currentUser.HasAllBranches && (!filter.BranchId.HasValue || filter.BranchId.Value <= 0))
-            {
                 filter.BranchId = _currentUser.BranchId;
+            }
+            else
+            {
+                if (filter.CompanyId <= 0)
+                    filter.CompanyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
+                if (filter.BranchId.HasValue && filter.BranchId.Value > 0 && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                    return Forbid();
             }
 
             try
@@ -117,14 +129,17 @@ namespace ERP.Web.Controllers
                 return Json(new { success = false, message = "بيانات العملية غير صحيحة." });
             }
 
-            if (dto.CompanyId <= 0)
+            if (!_currentUser.HasAllBranches)
             {
                 dto.CompanyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
-            }
-
-            if (!_currentUser.HasAllBranches && (!dto.BranchId.HasValue || dto.BranchId.Value <= 0))
-            {
                 dto.BranchId = _currentUser.BranchId;
+            }
+            else
+            {
+                if (dto.CompanyId <= 0)
+                    dto.CompanyId = _currentUser.CompanyId > 0 ? _currentUser.CompanyId : 1;
+                if (dto.BranchId.HasValue && dto.BranchId.Value > 0 && !_currentUser.CanAccessBranch(dto.BranchId.Value))
+                    return Forbid();
             }
 
             var (success, message, headerId, revNumber) = await _revaluationService.CreateRevaluationAsync(dto, _currentUser.UserId);
@@ -265,8 +280,13 @@ namespace ERP.Web.Controllers
             ViewBag.Branches = await branchesQuery.OrderBy(b => b.NameAr).AsNoTracking().ToListAsync();
             ViewBag.Currencies = await _context.Currencies.Where(c => c.IsActive && !c.IsBaseCurrency).OrderBy(c => c.Code).AsNoTracking().ToListAsync();
 
-            // Companies
-            ViewBag.Companies = await _context.Companies.Where(c => c.IsActive).OrderBy(c => c.NameAr).AsNoTracking().ToListAsync();
+            // Companies (scoped for non-HasAllBranches)
+            var companiesQuery = _context.Companies.Where(c => c.IsActive);
+            if (!_currentUser.HasAllBranches && _currentUser.CompanyId > 0)
+            {
+                companiesQuery = companiesQuery.Where(c => c.Id == _currentUser.CompanyId);
+            }
+            ViewBag.Companies = await companiesQuery.OrderBy(c => c.NameAr).AsNoTracking().ToListAsync();
 
             // Gain Accounts (Revenues & Credits)
             ViewBag.GainAccounts = await _context.GLAccounts

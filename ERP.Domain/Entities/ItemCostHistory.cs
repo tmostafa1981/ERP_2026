@@ -5,9 +5,9 @@ using ERP.Domain.Interfaces;
 namespace ERP.Domain.Entities
 {
     /// <summary>
-    /// السجل التاريخي لحركات التكلفة والمتوسط المرجح المتحرك لكل حركة مخزنية.
+    /// ط§ظ„ط³ط¬ظ„ ط§ظ„طھط§ط±ظٹط®ظٹ ظ„ط­ط±ظƒط§طھ ط§ظ„طھظƒظ„ظپط© ظˆط§ظ„ظ…طھظˆط³ط· ط§ظ„ظ…ط±ط¬ط­ ط§ظ„ظ…طھط­ط±ظƒ ظ„ظƒظ„ ط­ط±ظƒط© ظ…ط®ط²ظ†ظٹط©.
     /// </summary>
-    public class ItemCostHistory : IMustHaveBranch
+    public class ItemCostHistory : IMustHaveBranch, IAuditableEntity
     {
         public long Id { get; set; }
 

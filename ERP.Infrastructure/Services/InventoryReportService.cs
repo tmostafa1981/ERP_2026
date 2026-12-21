@@ -34,23 +34,39 @@ namespace ERP.Infrastructure.Services
                 ? _currentUser.BranchId
                 : filter.BranchId;
 
-            // 1. Posted Inward movements
+            // 1. Posted Inward movements (excluding transfers, which are handled exclusively by transferQuery)
             var inQuery = _context.DocumentLines
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Where(l => l.DocumentHeader!.Status == DocumentStatus.Posted
+                    && (l.DocumentHeader.TransactionType == null
+                        || (l.DocumentHeader.TransactionType.Module != TransactionModule.Transfer
+                            && l.DocumentHeader.TransactionType.BaseNature != DocumentBaseNature.Transfer))
                     && (l.DocumentHeader.InventoryEffect == InventoryEffect.ReceiveStock
                         || (l.DocumentHeader.TransactionType != null && l.DocumentHeader.TransactionType.InventoryEffect == InventoryEffect.ReceiveStock)));
 
-            // 2. Posted Outward movements
+            // 2. Posted Outward movements (excluding transfers, which are handled exclusively by transferQuery)
             var outQuery = _context.DocumentLines
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Where(l => l.DocumentHeader!.Status == DocumentStatus.Posted
+                    && (l.DocumentHeader.TransactionType == null
+                        || (l.DocumentHeader.TransactionType.Module != TransactionModule.Transfer
+                            && l.DocumentHeader.TransactionType.BaseNature != DocumentBaseNature.Transfer))
                     && (l.DocumentHeader.InventoryEffect == InventoryEffect.IssueStock
                         || (l.DocumentHeader.TransactionType != null && l.DocumentHeader.TransactionType.InventoryEffect == InventoryEffect.IssueStock)));
+
+            // 2.5 Posted Direct Stock Transfers (Outbound from source warehouse, Inbound to target PartyId warehouse)
+            var transferQuery = _context.DocumentLines
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
+                .Where(l => l.DocumentHeader!.Status == DocumentStatus.Posted
+                    && l.DocumentHeader.TransactionType != null
+                    && (l.DocumentHeader.TransactionType.Module == TransactionModule.Transfer
+                        || l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Transfer));
 
             // 3. Open Reservations
             var resQuery = _context.DocumentLines
@@ -80,37 +96,138 @@ namespace ERP.Infrastructure.Services
             {
                 inQuery = inQuery.Where(l => l.ItemId == filter.ItemId.Value);
                 outQuery = outQuery.Where(l => l.ItemId == filter.ItemId.Value);
+                transferQuery = transferQuery.Where(l => l.ItemId == filter.ItemId.Value);
                 resQuery = resQuery.Where(l => l.ItemId == filter.ItemId.Value);
             }
 
-            var inLines = await inQuery.Select(l => new
-            {
-                l.ItemId,
-                BranchId = l.DocumentHeader!.BranchId,
-                WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0,
-                BaseQty = l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m)
-            }).ToListAsync(cancellationToken);
+            // P2: Aggregate in SQL via GROUP BY and merge in O(1) dictionaries instead of loading raw lines
+            var inGrouped = await inQuery
+                .GroupBy(l => new
+                {
+                    l.ItemId,
+                    BranchId = l.DocumentHeader!.BranchId,
+                    WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0
+                })
+                .Select(g => new
+                {
+                    g.Key.ItemId,
+                    g.Key.BranchId,
+                    g.Key.WarehouseId,
+                    BaseQty = g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                })
+                .ToListAsync(cancellationToken);
 
-            var outLines = await outQuery.Select(l => new
-            {
-                l.ItemId,
-                BranchId = l.DocumentHeader!.BranchId,
-                WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0,
-                BaseQty = l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m)
-            }).ToListAsync(cancellationToken);
+            var outGrouped = await outQuery
+                .GroupBy(l => new
+                {
+                    l.ItemId,
+                    BranchId = l.DocumentHeader!.BranchId,
+                    WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0
+                })
+                .Select(g => new
+                {
+                    g.Key.ItemId,
+                    g.Key.BranchId,
+                    g.Key.WarehouseId,
+                    BaseQty = g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                })
+                .ToListAsync(cancellationToken);
 
-            var resLines = await resQuery.Select(l => new
-            {
-                l.ItemId,
-                BranchId = l.DocumentHeader!.BranchId,
-                WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0,
-                BaseQty = Math.Max(0m, l.Quantity - l.ConvertedQuantity) * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m)
-            }).ToListAsync(cancellationToken);
+            var resGrouped = await resQuery
+                .GroupBy(l => new
+                {
+                    l.ItemId,
+                    BranchId = l.DocumentHeader!.BranchId,
+                    WarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0
+                })
+                .Select(g => new
+                {
+                    g.Key.ItemId,
+                    g.Key.BranchId,
+                    g.Key.WarehouseId,
+                    BaseQty = g.Sum(l => (l.Quantity - l.ConvertedQuantity > 0 ? l.Quantity - l.ConvertedQuantity : 0m) * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                })
+                .ToListAsync(cancellationToken);
 
-            var allKeys = inLines.Select(x => new { x.ItemId, x.BranchId, x.WarehouseId })
-                .Union(outLines.Select(x => new { x.ItemId, x.BranchId, x.WarehouseId }))
-                .Union(resLines.Select(x => new { x.ItemId, x.BranchId, x.WarehouseId }))
-                .Distinct()
+            var inDict = new Dictionary<(int ItemId, int BranchId, int WarehouseId), decimal>(inGrouped.Count);
+            foreach (var x in inGrouped)
+            {
+                var key = (x.ItemId, x.BranchId, x.WarehouseId);
+                inDict[key] = (inDict.TryGetValue(key, out var p) ? p : 0m) + x.BaseQty;
+            }
+
+            var outDict = new Dictionary<(int ItemId, int BranchId, int WarehouseId), decimal>(outGrouped.Count);
+            foreach (var x in outGrouped)
+            {
+                var key = (x.ItemId, x.BranchId, x.WarehouseId);
+                outDict[key] = (outDict.TryGetValue(key, out var p) ? p : 0m) + x.BaseQty;
+            }
+
+            var resDict = new Dictionary<(int ItemId, int BranchId, int WarehouseId), decimal>(resGrouped.Count);
+            foreach (var x in resGrouped)
+            {
+                var key = (x.ItemId, x.BranchId, x.WarehouseId);
+                resDict[key] = (resDict.TryGetValue(key, out var p) ? p : 0m) + x.BaseQty;
+            }
+
+            var transferRaw = await transferQuery
+                .GroupBy(l => new
+                {
+                    l.ItemId,
+                    SourceBranchId = l.DocumentHeader!.BranchId,
+                    SourceWarehouseId = l.WarehouseId ?? l.DocumentHeader!.WarehouseId ?? 0,
+                    TargetWarehouseId = l.DocumentHeader!.PartyId ?? 0
+                })
+                .Select(g => new
+                {
+                    g.Key.ItemId,
+                    g.Key.SourceBranchId,
+                    g.Key.SourceWarehouseId,
+                    g.Key.TargetWarehouseId,
+                    BaseQty = g.Sum(l => l.Quantity * (l.ConversionRate > 0 ? l.ConversionRate : 1.0m))
+                })
+                .ToListAsync(cancellationToken);
+
+            if (transferRaw.Any())
+            {
+                var targetWhIds = transferRaw.Select(t => t.TargetWarehouseId).Where(id => id > 0).Distinct().ToList();
+                var whBranchMap = targetWhIds.Any()
+                    ? await _context.Warehouses.IgnoreQueryFilters().AsNoTracking()
+                        .Where(w => targetWhIds.Contains(w.Id))
+                        .ToDictionaryAsync(w => w.Id, w => w.BranchId, cancellationToken)
+                    : new Dictionary<int, int>();
+
+                foreach (var t in transferRaw)
+                {
+                    if (t.SourceWarehouseId > 0)
+                    {
+                        bool srcBranchMatch = !branchId.HasValue || branchId.Value <= 0 || t.SourceBranchId == branchId.Value;
+                        bool srcWhMatch = !filter.WarehouseId.HasValue || filter.WarehouseId.Value <= 0 || t.SourceWarehouseId == filter.WarehouseId.Value;
+                        if (srcBranchMatch && srcWhMatch)
+                        {
+                            var key = (t.ItemId, t.SourceBranchId, t.SourceWarehouseId);
+                            outDict[key] = (outDict.TryGetValue(key, out var p) ? p : 0m) + t.BaseQty;
+                        }
+                    }
+
+                    if (t.TargetWarehouseId > 0)
+                    {
+                        int targetBranchId = whBranchMap.TryGetValue(t.TargetWarehouseId, out var tb) ? tb : t.SourceBranchId;
+                        bool dstBranchMatch = !branchId.HasValue || branchId.Value <= 0 || targetBranchId == branchId.Value;
+                        bool dstWhMatch = !filter.WarehouseId.HasValue || filter.WarehouseId.Value <= 0 || t.TargetWarehouseId == filter.WarehouseId.Value;
+                        if (dstBranchMatch && dstWhMatch)
+                        {
+                            var key = (t.ItemId, targetBranchId, t.TargetWarehouseId);
+                            inDict[key] = (inDict.TryGetValue(key, out var p) ? p : 0m) + t.BaseQty;
+                        }
+                    }
+                }
+            }
+
+            var allKeys = inDict.Keys
+                .Union(outDict.Keys)
+                .Union(resDict.Keys)
+                .Select(k => new { k.ItemId, k.BranchId, k.WarehouseId })
                 .ToList();
 
             var itemIds = allKeys.Select(k => k.ItemId).Distinct().ToList();
@@ -121,28 +238,42 @@ namespace ERP.Infrastructure.Services
                 .ToDictionaryAsync(i => i.Id, i => i, cancellationToken);
 
             var branchIds = allKeys.Select(k => k.BranchId).Distinct().ToList();
-            var branchesDict = await _context.Branches.AsNoTracking().Where(b => branchIds.Contains(b.Id))
+            var branchesDict = await _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => branchIds.Contains(b.Id))
                 .ToDictionaryAsync(b => b.Id, b => b.LocalizedName, cancellationToken);
 
             var warehouseIds = allKeys.Select(k => k.WarehouseId).Distinct().ToList();
-            var warehousesDict = await _context.Warehouses.AsNoTracking().Where(w => warehouseIds.Contains(w.Id))
+            var warehousesDict = await _context.Warehouses.IgnoreQueryFilters().AsNoTracking().Where(w => warehouseIds.Contains(w.Id))
                 .ToDictionaryAsync(w => w.Id, w => w.LocalizedName, cancellationToken);
 
-            var resultItems = new List<StockBalanceReportItemDto>();
+            // P1: Load Moving Average Cost from ItemWarehouseCosts instead of relying solely on static ItemUnit.PurchasePrice
+            var warehouseCosts = itemIds.Any()
+                ? await _context.ItemWarehouseCosts.IgnoreQueryFilters().AsNoTracking()
+                    .Where(c => itemIds.Contains(c.ItemId) && warehouseIds.Contains(c.WarehouseId))
+                    .Select(c => new { c.ItemId, c.BranchId, c.WarehouseId, c.MovingAverageCost })
+                    .ToListAsync(cancellationToken)
+                : new();
+            var costByKey = warehouseCosts
+                .GroupBy(c => (c.ItemId, c.BranchId, c.WarehouseId))
+                .ToDictionary(g => g.Key, g => g.First().MovingAverageCost);
+
+            var resultItems = new List<StockBalanceReportItemDto>(allKeys.Count);
 
             foreach (var k in allKeys)
             {
-                if (!itemsDict.ContainsKey(k.ItemId)) continue;
-                var item = itemsDict[k.ItemId];
+                if (!itemsDict.TryGetValue(k.ItemId, out var item)) continue;
                 if (filter.ItemGroupId.HasValue && filter.ItemGroupId > 0 && item.ItemGroupId != filter.ItemGroupId.Value)
                     continue;
 
-                decimal inQty = inLines.Where(x => x.ItemId == k.ItemId && x.BranchId == k.BranchId && x.WarehouseId == k.WarehouseId).Sum(x => x.BaseQty);
-                decimal outQty = outLines.Where(x => x.ItemId == k.ItemId && x.BranchId == k.BranchId && x.WarehouseId == k.WarehouseId).Sum(x => x.BaseQty);
+                var tupleKey = (k.ItemId, k.BranchId, k.WarehouseId);
+                decimal inQty = inDict.TryGetValue(tupleKey, out var iq) ? iq : 0m;
+                decimal outQty = outDict.TryGetValue(tupleKey, out var oq) ? oq : 0m;
                 decimal onHand = inQty - outQty;
-                decimal resQty = resLines.Where(x => x.ItemId == k.ItemId && x.BranchId == k.BranchId && x.WarehouseId == k.WarehouseId).Sum(x => x.BaseQty);
+                decimal resQty = resDict.TryGetValue(tupleKey, out var rq) ? rq : 0m;
 
                 var defaultUnit = item.ItemUnits.FirstOrDefault(u => u.IsDefaultPurchase) ?? item.ItemUnits.FirstOrDefault();
+                decimal unitCost = (costByKey.TryGetValue((k.ItemId, k.BranchId, k.WarehouseId), out var mac) && mac > 0m)
+                    ? mac
+                    : (defaultUnit?.PurchasePrice ?? 0m);
 
                 resultItems.Add(new StockBalanceReportItemDto
                 {
@@ -155,7 +286,7 @@ namespace ERP.Infrastructure.Services
                     WarehouseName = warehousesDict.ContainsKey(k.WarehouseId) ? warehousesDict[k.WarehouseId] : "مستودع رئيسي",
                     OnHandQuantity = onHand,
                     ReservedQuantity = resQty,
-                    PurchasePrice = defaultUnit?.PurchasePrice ?? 0m
+                    PurchasePrice = unitCost
                 });
             }
 

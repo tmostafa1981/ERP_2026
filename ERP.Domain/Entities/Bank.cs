@@ -7,7 +7,7 @@ namespace ERP.Domain.Entities
     /// دليل البنوك التجارية (Commercial Banks Master)
     /// يُستخدم في محرك البحث التفاعلي واختيار البنك المسحوب عليه الشيك في السندات
     /// </summary>
-    public class Bank : IAuditableEntity
+    public class Bank : IAuditableEntity, IConcurrencyAware
     {
         public int Id { get; set; }
         public string Code { get; set; } = string.Empty;
@@ -18,6 +18,7 @@ namespace ERP.Domain.Entities
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         public string LocalizedName =>
             System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ar") ? NameAr : NameEn;

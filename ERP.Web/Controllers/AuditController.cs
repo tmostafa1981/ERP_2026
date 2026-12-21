@@ -49,7 +49,32 @@ namespace ERP.Web.Controllers
                 filter.Action = null;
             }
 
-            var query = _context.AuditLogs.AsNoTracking();
+            var baseQuery = _context.AuditLogs.AsNoTracking();
+
+            // ── Strict Branch / Company Isolation for non-HasAllBranches users ──
+            if (!_currentUser.HasAllBranches)
+            {
+                if (filter.BranchId.HasValue && filter.BranchId.Value > 0 && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                {
+                    return Forbid();
+                }
+
+                if (filter.CompanyId.HasValue && filter.CompanyId.Value > 0 && !_currentUser.CanAccessCompany(filter.CompanyId.Value))
+                {
+                    return Forbid();
+                }
+
+                if (_currentUser.BranchId > 0)
+                {
+                    baseQuery = baseQuery.Where(a => a.BranchId == _currentUser.BranchId);
+                }
+                else if (_currentUser.CompanyId > 0)
+                {
+                    baseQuery = baseQuery.Where(a => a.CompanyId == _currentUser.CompanyId);
+                }
+            }
+
+            var query = baseQuery;
 
             // ── Apply filters ─────────────────────────────────────────────────────
             if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
@@ -133,12 +158,30 @@ namespace ERP.Web.Controllers
 
             // ── Dropdowns for filter combos ───────────────────────────────────────
             // Static/Standard lists to prevent unnecessary WAN scans over remote SQL Server
-            var availableModules = new List<string> { "Account", "Organization", "Administration" };
-            var availableEntities = new List<string> { "Branch", "Company", "FiscalYear", "Role", "User", "UserBranch" };
+            var availableModules = new List<string>
+            {
+                "Account", "Organization", "Administration", "MasterData", "Accounting",
+                "Sales", "Purchases", "Inventory", "Treasury", "Cheques", "FixedAssets", "System"
+            };
+            var availableEntities = new List<string>
+            {
+                "Branch", "Company", "FiscalYear", "FiscalPeriod", "Role", "User", "UserBranch",
+                "GLAccount", "JournalEntryHeader", "DocumentHeader", "Customer", "Vendor", "Item",
+                "Warehouse", "CashBankVoucher", "Cheque", "OutgoingCheque", "FixedAsset", "CurrencyExchangeRate"
+            };
 
-            // Load companies, branches, and fiscal years for dropdowns
-            ViewBag.Companies   = await _context.Companies.AsNoTracking().OrderBy(c => c.Code).ToListAsync();
-            ViewBag.Branches    = await _context.Branches.AsNoTracking().OrderBy(b => b.Code).ToListAsync();
+            // Load companies, branches, and fiscal years for dropdowns (scoped for non-HasAllBranches users)
+            var companiesQuery = _context.Companies.AsNoTracking();
+            var branchesQuery = _context.Branches.AsNoTracking();
+            if (!_currentUser.HasAllBranches)
+            {
+                companiesQuery = companiesQuery.Where(c => c.Id == _currentUser.CompanyId);
+                branchesQuery = _currentUser.BranchId > 0
+                    ? branchesQuery.Where(b => b.Id == _currentUser.BranchId)
+                    : branchesQuery.Where(b => b.CompanyId == _currentUser.CompanyId);
+            }
+            ViewBag.Companies   = await companiesQuery.OrderBy(c => c.Code).ToListAsync();
+            ViewBag.Branches    = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.FiscalYears = await _context.FiscalYears.AsNoTracking().OrderByDescending(f => f.Year).ToListAsync();
 
             var hasSuccessFilter = !string.IsNullOrWhiteSpace(filter.Success) && bool.TryParse(filter.Success, out _);
@@ -157,7 +200,7 @@ namespace ERP.Web.Controllers
                                   hasSuccessFilter;
 
             ViewBag.HasActiveFilter = hasActiveFilter;
-            ViewBag.GrandTotalCount = hasActiveFilter ? await _context.AuditLogs.CountAsync() : totalCount;
+            ViewBag.GrandTotalCount = hasActiveFilter ? await baseQuery.CountAsync() : totalCount;
 
             // All AuditAction values for dropdown
             var availableActions = Enum.GetNames(typeof(AuditAction)).ToList();
@@ -182,6 +225,16 @@ namespace ERP.Web.Controllers
         {
             var log = await _context.AuditLogs.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id);
             if (log == null) return NotFound();
+
+            if (!_currentUser.HasAllBranches)
+            {
+                if (log.BranchId.HasValue && log.BranchId.Value > 0 && !_currentUser.CanAccessBranch(log.BranchId.Value))
+                    return Forbid();
+                if ((!log.BranchId.HasValue || log.BranchId.Value <= 0) && log.CompanyId.HasValue && !_currentUser.CanAccessCompany(log.CompanyId.Value))
+                    return Forbid();
+                if (!log.BranchId.HasValue && !log.CompanyId.HasValue && _currentUser.BranchId > 0)
+                    return Forbid();
+            }
 
             var vm = new AuditDetailViewModel
             {

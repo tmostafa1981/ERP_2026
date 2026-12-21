@@ -277,7 +277,10 @@ namespace ERP.Web.Controllers
 
         private async Task PopulateFilterDropDownsAsync()
         {
-            var branches = await _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive).OrderBy(b => b.Code).ToListAsync();
+            var branchesQuery = _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive);
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+                branchesQuery = branchesQuery.Where(b => b.Id == _currentUser.BranchId);
+            var branches = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName");
 
             var categories = await _context.AssetCategories.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();
@@ -291,33 +294,66 @@ namespace ERP.Web.Controllers
         {
             await PopulateFilterDropDownsAsync();
 
-            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => v.IsActive).OrderBy(v => v.NameAr).ToListAsync();
-            ViewBag.Vendors = new SelectList(vendors, "Id", "LocalizedName");
+            var vendorsQuery = _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => v.IsActive);
+            var warehousesQuery = _context.Warehouses.IgnoreQueryFilters().AsNoTracking().Where(w => w.IsActive);
+            var accountsQuery = _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().Where(a => a.IsActive && !a.IsGroup);
 
-            var warehouses = await _context.Warehouses.IgnoreQueryFilters().AsNoTracking().Where(w => w.IsActive).OrderBy(w => w.Code).ToListAsync();
-            ViewBag.Warehouses = new SelectList(warehouses, "Id", "LocalizedName");
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+            {
+                vendorsQuery = vendorsQuery.Where(v => v.BranchId == _currentUser.BranchId);
+                warehousesQuery = warehousesQuery.Where(w => w.BranchId == _currentUser.BranchId);
+                accountsQuery = accountsQuery.Where(a => a.BranchId == null || a.BranchId == _currentUser.BranchId);
+            }
 
-            var currencies = await _context.Currencies.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();
+            var vendors = await vendorsQuery
+                .OrderBy(v => v.NameAr)
+                .Select(v => new { v.Id, Display = string.IsNullOrWhiteSpace(v.NameAr) ? v.NameEn : v.NameAr })
+                .Take(200)
+                .ToListAsync();
+            ViewBag.Vendors = new SelectList(vendors, "Id", "Display");
+
+            var warehouses = await warehousesQuery
+                .OrderBy(w => w.Code)
+                .Select(w => new { w.Id, Display = string.IsNullOrWhiteSpace(w.NameAr) ? w.NameEn : w.NameAr })
+                .ToListAsync();
+            ViewBag.Warehouses = new SelectList(warehouses, "Id", "Display");
+
+            var currencies = await _context.Currencies.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.Code)
+                .Select(c => new { c.Id, c.Code })
+                .ToListAsync();
             ViewBag.Currencies = new SelectList(currencies, "Id", "Code");
 
-            var accounts = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking().Where(a => a.IsActive && !a.IsGroup).OrderBy(a => a.Code)
+            var accounts = await accountsQuery.OrderBy(a => a.Code)
                 .Select(a => new { a.Id, Display = $"{a.Code} - {a.NameAr}" }).ToListAsync();
             ViewBag.Accounts = new SelectList(accounts, "Id", "Display");
         }
 
         private async Task PopulateModalDropDownsAsync(int currentBranchId)
         {
-            var branches = await _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive).OrderBy(b => b.Code).ToListAsync();
+            var branchesQuery = _context.Branches.IgnoreQueryFilters().AsNoTracking().Where(b => b.IsActive);
+            var warehousesQuery = _context.Warehouses.IgnoreQueryFilters().AsNoTracking().Where(w => w.IsActive);
+            var cashAccountsQuery = _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.IsActive && !a.IsGroup && (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")));
+
+            if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+            {
+                branchesQuery = branchesQuery.Where(b => b.Id == _currentUser.BranchId);
+                warehousesQuery = warehousesQuery.Where(w => w.BranchId == _currentUser.BranchId);
+                cashAccountsQuery = cashAccountsQuery.Where(a => a.BranchId == null || a.BranchId == _currentUser.BranchId);
+            }
+
+            var branches = await branchesQuery.OrderBy(b => b.Code).ToListAsync();
             ViewBag.Branches = new SelectList(branches, "Id", "LocalizedName", currentBranchId);
 
             var costCenters = await _context.CostCenters.IgnoreQueryFilters().AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();
             ViewBag.CostCenters = new SelectList(costCenters, "Id", "LocalizedName");
 
-            var warehouses = await _context.Warehouses.IgnoreQueryFilters().AsNoTracking().Where(w => w.IsActive).OrderBy(w => w.Code).ToListAsync();
+            var warehouses = await warehousesQuery.OrderBy(w => w.Code).ToListAsync();
             ViewBag.Warehouses = new SelectList(warehouses, "Id", "LocalizedName");
 
-            var cashAccounts = await _context.GLAccounts.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.IsActive && !a.IsGroup && (a.SubLedgerType == SubLedgerType.Bank || a.Code.StartsWith("1201")))
+            var cashAccounts = await cashAccountsQuery
                 .OrderBy(a => a.Code)
                 .Select(a => new { a.Id, Display = $"{a.Code} - {a.NameAr}" }).ToListAsync();
             ViewBag.CashAccounts = new SelectList(cashAccounts, "Id", "Display");

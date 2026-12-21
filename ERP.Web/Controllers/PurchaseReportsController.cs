@@ -86,12 +86,16 @@ namespace ERP.Web.Controllers
             // 3. Vendor (Dynamic Lookup - only resolve selected vendor display)
             if (filter.VendorId.HasValue && filter.VendorId.Value > 0)
             {
-                ViewBag.SelectedVendorDisplay = await _context.Vendors
+                var vendInfo = await _context.Vendors
                     .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(v => v.Id == filter.VendorId.Value)
-                    .Select(v => v.Code + " - " + (v.NameAr ?? v.NameEn))
+                    .Select(v => new { v.BranchId, Display = v.Code + " - " + (v.NameAr ?? v.NameEn) })
                     .FirstOrDefaultAsync();
+                if (vendInfo != null && (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(vendInfo.BranchId)))
+                {
+                    ViewBag.SelectedVendorDisplay = vendInfo.Display;
+                }
             }
 
             // 4. Item (Dynamic Lookup - only resolve selected item display)

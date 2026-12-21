@@ -15,7 +15,9 @@ namespace ERP.Infrastructure.Services
     public class SerialNumberService : ISerialNumberService
     {
         private readonly ErpDbContext _context;
-        private static readonly SemaphoreSlim _serialLock = new(1, 1);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, SemaphoreSlim> _itemSerialLocks = new();
+        private static SemaphoreSlim GetItemSerialLock(int itemId) =>
+            _itemSerialLocks.GetOrAdd(itemId, _ => new SemaphoreSlim(1, 1));
 
         public SerialNumberService(ErpDbContext context)
         {
@@ -467,7 +469,8 @@ namespace ERP.Infrastructure.Services
 
             var list = rawList.Distinct(StringComparer.Ordinal).ToList();
 
-            await _serialLock.WaitAsync();
+            var itemLock = GetItemSerialLock(itemId);
+            await itemLock.WaitAsync();
             try
             {
                 // Detach any stale tracked entities for these serials to avoid conflicts
@@ -604,7 +607,7 @@ namespace ERP.Infrastructure.Services
             }
             finally
             {
-                _serialLock.Release();
+                itemLock.Release();
             }
         }
 
@@ -636,7 +639,8 @@ namespace ERP.Infrastructure.Services
 
             var list = rawList.Distinct(StringComparer.Ordinal).ToList();
 
-            await _serialLock.WaitAsync();
+            var itemLock = GetItemSerialLock(itemId);
+            await itemLock.WaitAsync();
             try
             {
                 // Detach any cached ItemSerialNumber entries for this item/serial list so we always read fresh DB state
@@ -760,7 +764,7 @@ namespace ERP.Infrastructure.Services
             }
             finally
             {
-                _serialLock.Release();
+                itemLock.Release();
             }
         }
 
@@ -779,7 +783,8 @@ namespace ERP.Infrastructure.Services
             var list = serialNumbers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.Ordinal).ToList();
             if (!list.Any()) return;
 
-            await _serialLock.WaitAsync();
+            var itemLock = GetItemSerialLock(itemId);
+            await itemLock.WaitAsync();
             try
             {
                 var trackedEntries = _context.ChangeTracker.Entries<ItemSerialNumber>()
@@ -869,7 +874,7 @@ namespace ERP.Infrastructure.Services
             }
             finally
             {
-                _serialLock.Release();
+                itemLock.Release();
             }
         }
 
@@ -885,8 +890,20 @@ namespace ERP.Infrastructure.Services
             string? docNumber = null,
             string? userId = null)
         {
-            var list = serialNumbers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct().ToList();
+            var list = serialNumbers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.Ordinal).ToList();
             if (!list.Any()) return;
+            if (fromWarehouseId == toWarehouseId && fromBranchId == toBranchId)
+                throw new InvalidOperationException("لا يمكن تحويل السيريالات إلى نفس المستودع المصدر.");
+
+            var itemLock = GetItemSerialLock(itemId);
+            await itemLock.WaitAsync();
+            try
+            {
+            var trackedEntries = _context.ChangeTracker.Entries<ItemSerialNumber>()
+                .Where(e => e.Entity.ItemId == itemId && list.Contains(e.Entity.SerialNumber))
+                .ToList();
+            foreach (var entry in trackedEntries)
+                entry.State = EntityState.Detached;
 
             var serials = await _context.ItemSerialNumbers
                 .IgnoreQueryFilters()
@@ -895,7 +912,8 @@ namespace ERP.Infrastructure.Services
 
             if (serials.Count < list.Count)
             {
-                throw new InvalidOperationException("بعض السيريالات المحددة للتحويل غير متوفرة في المستودع المصدر.");
+                var missing = list.Where(sn => !serials.Any(s => s.SerialNumber == sn));
+                throw new InvalidOperationException($"بعض السيريالات المحددة للتحويل غير متوفرة في المستودع المصدر: {string.Join(", ", missing)}.");
             }
 
             var now = DateTime.UtcNow;
@@ -905,6 +923,11 @@ namespace ERP.Infrastructure.Services
                 if (s.Status != ItemSerialStatus.Available && s.Status != ItemSerialStatus.InStock)
                 {
                     throw new InvalidOperationException($"السيريال ({s.SerialNumber}) غير متاح للتحويل (حالته: {GetStatusNameAr(s.Status)}).");
+                }
+
+                if (s.ReservedDocId.HasValue && s.ReservedDocId.Value != documentId && (!s.ReservedUntil.HasValue || s.ReservedUntil.Value >= now))
+                {
+                    throw new InvalidOperationException($"السيريال ({s.SerialNumber}) محجوز لمستند آخر ولا يمكن تحويله.");
                 }
 
                 var prevStatus = s.Status;
@@ -933,6 +956,142 @@ namespace ERP.Infrastructure.Services
                 });
             }
 
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new InvalidOperationException($"تعذر حفظ التحويل لأن أحد السيريالات ({string.Join(", ", list)}) تم تعديله بواسطة مستخدم آخر في نفس الوقت.");
+            }
+
+            // Link document line serials to the master serial records
+            var serialByCode = serials.ToDictionary(s => s.SerialNumber, StringComparer.Ordinal);
+            var docLineSerials = await _context.DocumentLineSerials
+                .Include(dls => dls.DocumentLine)
+                .Where(dls => dls.DocumentLine != null &&
+                              dls.DocumentLine.DocumentHeaderId == documentId &&
+                              dls.DocumentLine.ItemId == itemId &&
+                              list.Contains(dls.SerialNumber))
+                .ToListAsync();
+            foreach (var dls in docLineSerials)
+            {
+                if (serialByCode.TryGetValue(dls.SerialNumber, out var sRec))
+                    dls.ItemSerialNumberId = sRec.Id;
+            }
+            await _context.SaveChangesAsync();
+            }
+            finally
+            {
+                itemLock.Release();
+            }
+        }
+
+        /// <summary>
+        /// Reverts a direct stock transfer: moves each serial back to its source branch/warehouse,
+        /// provided it is still Available in the target warehouse (not sold / re-transferred afterwards).
+        /// </summary>
+        public async Task RevertTransferredSerialsAsync(int documentId, string docType)
+        {
+            var movements = await _context.ItemSerialMovements
+                .Where(m => m.DocumentHeaderId == documentId && m.DocumentType == docType && m.MovementType == SerialMovementType.TransferDirect)
+                .OrderBy(m => m.Id)
+                .ToListAsync();
+            if (!movements.Any()) return;
+
+            var serialIds = movements.Select(m => m.ItemSerialNumberId).Distinct().ToList();
+            var serials = await _context.ItemSerialNumbers
+                .IgnoreQueryFilters()
+                .Where(s => serialIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id);
+
+            var blocked = new List<string>();
+            foreach (var m in movements)
+            {
+                if (!serials.TryGetValue(m.ItemSerialNumberId, out var s)) continue;
+                bool stillAtTarget = s.WarehouseId == m.ToWarehouseId && s.BranchId == m.ToBranchId;
+                bool stillAvailable = (s.Status == ItemSerialStatus.Available || s.Status == ItemSerialStatus.InStock) && !s.OutDocId.HasValue;
+                if (!stillAtTarget || !stillAvailable)
+                    blocked.Add(s.SerialNumber);
+            }
+            if (blocked.Any())
+                throw new InvalidOperationException($"لا يمكن إلغاء التحويل لأن السيريالات التالية تم بيعها أو نقلها من المستودع المستلم: {string.Join(", ", blocked.Distinct())}.");
+
+            var now = DateTime.UtcNow;
+            foreach (var m in movements)
+            {
+                if (!serials.TryGetValue(m.ItemSerialNumberId, out var s)) continue;
+                s.BranchId = m.FromBranchId ?? s.BranchId;
+                s.WarehouseId = m.FromWarehouseId ?? s.WarehouseId;
+                s.Status = m.PreviousStatus;
+                s.UpdatedAt = now;
+            }
+
+            _context.ItemSerialMovements.RemoveRange(movements);
+            await _context.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Reverts a posted Sales Return: restores each returned serial to its prior Sold/Issued state,
+        /// prior branch/warehouse and the original outgoing (sales) document, provided the serial was not
+        /// re-sold or moved after the return.
+        /// </summary>
+        public async Task RevertSalesReturnSerialsAsync(int documentId, string docType)
+        {
+            var returnMovements = await _context.ItemSerialMovements
+                .Where(m => m.DocumentHeaderId == documentId && m.DocumentType == docType && m.MovementType == SerialMovementType.SalesReturn)
+                .OrderBy(m => m.Id)
+                .ToListAsync();
+            if (!returnMovements.Any()) return;
+
+            var serialIds = returnMovements.Select(m => m.ItemSerialNumberId).Distinct().ToList();
+            var serials = await _context.ItemSerialNumbers
+                .IgnoreQueryFilters()
+                .Where(s => serialIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id);
+
+            var blocked = new List<string>();
+            foreach (var m in returnMovements)
+            {
+                if (!serials.TryGetValue(m.ItemSerialNumberId, out var s)) continue;
+                bool stillReturned = (s.Status == ItemSerialStatus.Available || s.Status == ItemSerialStatus.InStock)
+                                     && !s.OutDocId.HasValue
+                                     && s.WarehouseId == m.ToWarehouseId && s.BranchId == m.ToBranchId;
+                if (!stillReturned) blocked.Add(s.SerialNumber);
+            }
+            if (blocked.Any())
+                throw new InvalidOperationException($"لا يمكن تعديل أو حذف المرتجع لأن السيريالات التالية تم بيعها أو نقلها بعد الاسترجاع: {string.Join(", ", blocked.Distinct())}.");
+
+            var priorMovements = await _context.ItemSerialMovements
+                .Where(m => serialIds.Contains(m.ItemSerialNumberId) &&
+                            !(m.DocumentHeaderId == documentId && m.DocumentType == docType) &&
+                            (m.MovementType == SerialMovementType.SalesDelivery))
+                .OrderBy(m => m.MovementDate).ThenBy(m => m.Id)
+                .ToListAsync();
+
+            var now = DateTime.UtcNow;
+            foreach (var m in returnMovements)
+            {
+                if (!serials.TryGetValue(m.ItemSerialNumberId, out var s)) continue;
+                var lastIssue = priorMovements.LastOrDefault(p => p.ItemSerialNumberId == s.Id && p.Id < m.Id)
+                                ?? priorMovements.LastOrDefault(p => p.ItemSerialNumberId == s.Id);
+
+                s.Status = m.PreviousStatus;
+                s.BranchId = m.FromBranchId ?? s.BranchId;
+                s.WarehouseId = m.FromWarehouseId ?? s.WarehouseId;
+                if (lastIssue != null)
+                {
+                    s.OutDate = lastIssue.MovementDate;
+                    s.OutDocType = lastIssue.DocumentType;
+                    s.OutDocId = lastIssue.DocumentHeaderId;
+                    s.CurrentPartyType = "Customer";
+                    s.CurrentPartyId = lastIssue.PartyId;
+                    s.CurrentPartyName = lastIssue.PartyName;
+                }
+                s.UpdatedAt = now;
+            }
+
+            _context.ItemSerialMovements.RemoveRange(returnMovements);
             await _context.SaveChangesAsync();
         }
 

@@ -4,24 +4,22 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Playwright;
-using Xunit;
-using Xunit.Abstractions;
+using NUnit.Framework;
 
 namespace ERP.Tests.E2E
 {
+    [TestFixture]
     public class SerialNumbersE2ETests
     {
-        private readonly ITestOutputHelper _output;
         private const string BaseUrl = "http://localhost:5239";
 
-        public SerialNumbersE2ETests(ITestOutputHelper output)
-        {
-            _output = output;
-        }
-
-        [Fact]
+        [Test]
         public async Task FullSerialNumberWorkflow_ExcelCopyPaste_AvailableSerialsIssue_Concurrency_And_Return()
         {
+            if (!string.Equals(Environment.GetEnvironmentVariable("ERP_E2E_ALLOW_RUN"), "1", StringComparison.Ordinal))
+            {
+                Assert.Ignore("E2E test skipped by default to protect live database. Set ERP_E2E_ALLOW_RUN=1 against an isolated test server.");
+            }
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
             {
@@ -39,7 +37,7 @@ namespace ERP.Tests.E2E
             string runPrefix = DateTime.UtcNow.ToString("HHmmss");
 
             // ─── 0. LOGIN AS ADMIN ─────────────────────────────────────────────
-            _output.WriteLine("Navigating to Login page...");
+            TestContext.Progress.WriteLine("Navigating to Login page...");
             await page.GotoAsync($"{BaseUrl}/Account/Login", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
 
             // Step 1: Select Fiscal Year (2026)
@@ -63,7 +61,7 @@ namespace ERP.Tests.E2E
                     if (!string.IsNullOrWhiteSpace(val)) { fyVal = val; break; }
                 }
             }
-            Assert.False(string.IsNullOrEmpty(fyVal), "No FiscalYear option found on Login page.");
+            Assert.That(string.IsNullOrEmpty(fyVal), Is.False, "No FiscalYear option found on Login page.");
             await page.SelectOptionAsync("#FiscalYearId", fyVal!);
 
             // Step 2: Enter Employee Code "ADMIN"
@@ -73,18 +71,18 @@ namespace ERP.Tests.E2E
             // Step 3: Wait for Company dropdown to populate and enable
             await page.WaitForFunctionAsync("() => !document.querySelector('#CompanyId').disabled && document.querySelector('#CompanyId').options.length > 1", null, new PageWaitForFunctionOptions { Timeout = 15000 });
             var compVal = await page.EvaluateAsync<string>("() => { const s = document.querySelector('#CompanyId'); if (!s.value) { s.value = s.options[1].value; s.dispatchEvent(new Event('change')); } return s.value; }");
-            Assert.False(string.IsNullOrEmpty(compVal));
+            Assert.That(string.IsNullOrEmpty(compVal), Is.False);
 
             // Step 4: Wait for Branch dropdown to populate and enable
             await page.WaitForFunctionAsync("() => !document.querySelector('#BranchId').disabled && document.querySelector('#BranchId').options.length > 1", null, new PageWaitForFunctionOptions { Timeout = 15000 });
             var branchVal = await page.EvaluateAsync<string>("() => { const s = document.querySelector('#BranchId'); if (!s.value) { s.value = s.options[1].value; } return s.value; }");
-            Assert.False(string.IsNullOrEmpty(branchVal));
+            Assert.That(string.IsNullOrEmpty(branchVal), Is.False);
 
             // Step 5: Password & Submit
             await page.FillAsync("#Password", "Admin@123");
             await page.ClickAsync("#loginForm button[type='submit']");
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-            _output.WriteLine($"Logged in successfully. Current URL: {page.Url}");
+            TestContext.Progress.WriteLine($"Logged in successfully. Current URL: {page.Url}");
 
             // ─── 1. ENSURE SERIALIZED ITEM EXISTS ──────────────────────────────
             await page.GotoAsync($"{BaseUrl}/Item/Index", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -135,8 +133,8 @@ namespace ERP.Tests.E2E
             int testItemId = itemSetup.GetProperty("id").GetInt32();
             string testItemCode = itemSetup.GetProperty("code").GetString() ?? "";
             string testItemName = itemSetup.GetProperty("name").GetString() ?? "";
-            _output.WriteLine($"Using Serialized Item: Id={testItemId}, Code={testItemCode}, Name={testItemName}");
-            Assert.True(testItemId > 0, "Failed to find or create a serialized test item.");
+            TestContext.Progress.WriteLine($"Using Serialized Item: Id={testItemId}, Code={testItemCode}, Name={testItemName}");
+            Assert.That(testItemId > 0, Is.True, "Failed to find or create a serialized test item.");
 
             // ─── 2. OPEN PURCHASE INVOICE (RECEIVE STOCK) & ENSURE VENDOR EXISTS ─
             await page.GotoAsync($"{BaseUrl}/Documents/Create?module=2", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -249,7 +247,7 @@ namespace ERP.Tests.E2E
             await page.WaitForSelectorAsync("#serialsModal.show", new PageWaitForSelectorOptions { Timeout = 10000 });
 
             // ─── CASE 1 & CASE 2: PASTE 100 SERIALS FROM EXCEL WITH EMPTY ROWS, SPACES, TABS, AND LEADING ZEROS ─
-            _output.WriteLine("Testing Case 1 & Case 2: Pasting 100 serials from Excel with tabs, empty lines, spaces, and leading zeros...");
+            TestContext.Progress.WriteLine("Testing Case 1 & Case 2: Pasting 100 serials from Excel with tabs, empty lines, spaces, and leading zeros...");
             var hundredSerials = Enumerable.Range(1, 100)
                 .Select(i => $"00{runPrefix}{i:D4}")
                 .ToList();
@@ -272,17 +270,17 @@ namespace ERP.Tests.E2E
             string firstValidatedSn = await page.Locator("#pasteValidationTable tbody tr").First.Locator("td").Nth(2).InnerTextAsync();
             string firstValidatedStatus = await page.Locator("#pasteValidationTable tbody tr").First.Locator("td").Nth(3).InnerTextAsync();
 
-            _output.WriteLine($"Case 1 & 2 Result -> Total={totalCountText}, Valid={validCountText}, FirstSN={firstValidatedSn}, Status={firstValidatedStatus}");
-            Assert.Equal("100", totalCountText.Trim());
-            Assert.Equal("100", validCountText.Trim());
-            Assert.Equal($"00{runPrefix}0001", firstValidatedSn.Trim()); // Leading zeros preserved!
-            Assert.Contains("صالح للإضافة", firstValidatedStatus);
+            TestContext.Progress.WriteLine($"Case 1 & 2 Result -> Total={totalCountText}, Valid={validCountText}, FirstSN={firstValidatedSn}, Status={firstValidatedStatus}");
+            Assert.That(totalCountText.Trim(), Is.EqualTo("100"));
+            Assert.That(validCountText.Trim(), Is.EqualTo("100"));
+            Assert.That(firstValidatedSn.Trim(), Is.EqualTo($"00{runPrefix}0001")); // Leading zeros preserved!
+            Assert.That(firstValidatedStatus, Does.Contain("صالح للإضافة"));
 
             // Save valid serials into the line
             await page.ClickAsync("#btnSaveValidPastedSerials");
             int addedInLineCount = await page.Locator("#addedLineSerialsList .added-serial-item").CountAsync();
-            _output.WriteLine($"Saved valid serials into line: count={addedInLineCount}");
-            Assert.Equal(100, addedInLineCount);
+            TestContext.Progress.WriteLine($"Saved valid serials into line: count={addedInLineCount}");
+            Assert.That(addedInLineCount, Is.EqualTo(100));
 
             // Close modal and save Purchase Invoice 1
             await page.ClickAsync("#btnCloseSerialsModal");
@@ -290,20 +288,20 @@ namespace ERP.Tests.E2E
 
             // Verify line quantity automatically updated to 100
             string lineQtyVal = await page.Locator("table tbody tr").First.Locator("input[type='number']").First.InputValueAsync();
-            _output.WriteLine($"Line Quantity after saving 100 pasted serials: {lineQtyVal}");
-            Assert.Equal("100", lineQtyVal);
+            TestContext.Progress.WriteLine($"Line Quantity after saving 100 pasted serials: {lineQtyVal}");
+            Assert.That(lineQtyVal, Is.EqualTo("100"));
 
             // Save Purchase Invoice 1
             await page.ClickAsync("button:has-text('حفظ المستند')");
             await page.WaitForSelectorAsync(".swal2-popup", new PageWaitForSelectorOptions { Timeout = 15000 });
             string saveMsg1 = await page.InnerTextAsync("#swal2-html-container");
-            _output.WriteLine($"Purchase Invoice 1 Save Result: {saveMsg1}");
-            Assert.Contains("بنجاح", saveMsg1);
+            TestContext.Progress.WriteLine($"Purchase Invoice 1 Save Result: {saveMsg1}");
+            Assert.That(saveMsg1, Does.Contain("بنجاح"));
             await page.ClickAsync(".swal2-confirm");
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
             // ─── CASE 3 & CASE 4: PASTE SERIALS WITH DUPLICATES & ALREADY EXISTING IN DB ─
-            _output.WriteLine("Testing Case 3 & Case 4: Pasting serials with duplicates and already existing serials...");
+            TestContext.Progress.WriteLine("Testing Case 3 & Case 4: Pasting serials with duplicates and already existing serials...");
             await page.GotoAsync($"{BaseUrl}/Documents/Create?module=2", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
 
             await page.EvaluateAsync(@"() => {
@@ -339,30 +337,30 @@ namespace ERP.Tests.E2E
             await page.ClickAsync("#btnValidatePastedSerials");
             await page.WaitForSelectorAsync("#pasteValidationResultsSection", new PageWaitForSelectorOptions { Timeout = 10000 });
 
-            Assert.Equal("4", (await page.InnerTextAsync("#pasteTotalCount")).Trim());
-            Assert.Equal("2", (await page.InnerTextAsync("#pasteValidCount")).Trim());
-            Assert.Equal("1", (await page.InnerTextAsync("#pasteDuplicateCount")).Trim());
-            Assert.Equal("1", (await page.InnerTextAsync("#pasteExistingCount")).Trim());
+            Assert.That((await page.InnerTextAsync("#pasteTotalCount")).Trim(), Is.EqualTo("4"));
+            Assert.That((await page.InnerTextAsync("#pasteValidCount")).Trim(), Is.EqualTo("2"));
+            Assert.That((await page.InnerTextAsync("#pasteDuplicateCount")).Trim(), Is.EqualTo("1"));
+            Assert.That((await page.InnerTextAsync("#pasteExistingCount")).Trim(), Is.EqualTo("1"));
 
             string tableHtml = await page.InnerTextAsync("#pasteValidationTable");
-            _output.WriteLine($"Case 3 & 4 Validation Table:\n{tableHtml}");
-            Assert.Contains("صالح للإضافة", tableHtml);
-            Assert.Contains("مكرر في البيانات الملصقة", tableHtml);
-            Assert.Contains("موجود مسبقًا", tableHtml);
+            TestContext.Progress.WriteLine($"Case 3 & 4 Validation Table:\n{tableHtml}");
+            Assert.That(tableHtml, Does.Contain("صالح للإضافة"));
+            Assert.That(tableHtml, Does.Contain("مكرر في البيانات الملصقة"));
+            Assert.That(tableHtml, Does.Contain("موجود مسبقًا"));
 
             // Click Save Valid Serials -> Only the 2 valid serials should be added, while the 2 rejected remain in the table!
             await page.ClickAsync("#btnSaveValidPastedSerials");
-            Assert.Equal(2, await page.Locator("#addedLineSerialsList .added-serial-item").CountAsync());
-            Assert.Equal(2, await page.Locator("#pasteValidationTable tbody tr").CountAsync());
+            Assert.That(await page.Locator("#addedLineSerialsList .added-serial-item").CountAsync(), Is.EqualTo(2));
+            Assert.That(await page.Locator("#pasteValidationTable tbody tr").CountAsync(), Is.EqualTo(2));
 
             // Test "حذف السيريالات المحددة" (Delete Selected) on the first remaining rejected row
             await page.Locator("#pasteValidationTable tbody tr").First.Locator(".paste-row-checkbox").CheckAsync();
             await page.ClickAsync("#btnDeleteSelectedPastedSerials");
-            Assert.Equal(1, await page.Locator("#pasteValidationTable tbody tr").CountAsync());
+            Assert.That(await page.Locator("#pasteValidationTable tbody tr").CountAsync(), Is.EqualTo(1));
 
             // Test "مسح البيانات" (Clear Data)
             await page.ClickAsync("#btnClearPastedSerials");
-            Assert.Equal(0, await page.Locator("#pasteValidationTable tbody tr").CountAsync());
+            Assert.That(await page.Locator("#pasteValidationTable tbody tr").CountAsync(), Is.EqualTo(0));
 
             await page.ClickAsync("#btnCloseSerialsModal");
             await page.WaitForTimeoutAsync(300);
@@ -370,12 +368,12 @@ namespace ERP.Tests.E2E
             // Save Purchase Invoice 2 (with the 2 valid serials)
             await page.ClickAsync("button:has-text('حفظ المستند')");
             await page.WaitForSelectorAsync(".swal2-popup", new PageWaitForSelectorOptions { Timeout = 15000 });
-            Assert.Contains("بنجاح", await page.InnerTextAsync("#swal2-html-container"));
+            Assert.That(await page.InnerTextAsync("#swal2-html-container"), Does.Contain("بنجاح"));
             await page.ClickAsync(".swal2-confirm");
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
             // ─── CASE 5, CASE 6, CASE 7: ISSUE SCREEN - AVAILABLE SERIALS, SERVER-SIDE SEARCH, MULTI-SELECT & AUTO-QUANTITY ─
-            _output.WriteLine("Testing Case 5, Case 6, Case 7: Issue screen available serials display, search, multi-select, and auto-quantity...");
+            TestContext.Progress.WriteLine("Testing Case 5, Case 6, Case 7: Issue screen available serials display, search, multi-select, and auto-quantity...");
             await page.GotoAsync($"{BaseUrl}/Documents/Create?module=1", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
 
             await page.EvaluateAsync(@"() => {
@@ -408,8 +406,8 @@ namespace ERP.Tests.E2E
             // Wait for Available Serials table to load from DB
             await page.WaitForSelectorAsync("#availableSerialsTable tbody tr.available-serial-row", new PageWaitForSelectorOptions { Timeout = 10000 });
             int totalAvail = int.Parse((await page.InnerTextAsync("#availableSerialsTotalBadge")).Trim());
-            _output.WriteLine($"Case 5 Result -> Total Available Serials in Warehouse: {totalAvail}");
-            Assert.True(totalAvail >= 102, $"Expected at least 102 available serials, got {totalAvail}");
+            TestContext.Progress.WriteLine($"Case 5 Result -> Total Available Serials in Warehouse: {totalAvail}");
+            Assert.That(totalAvail >= 102, Is.True, $"Expected at least 102 available serials, got {totalAvail}");
 
             // Case 6: Search for a specific serial ("0055") via server-side search
             string targetSn1 = $"00{runPrefix}0055";
@@ -422,9 +420,9 @@ namespace ERP.Tests.E2E
 
             int searchRowsCount = await page.Locator("#availableSerialsTable tbody tr.available-serial-row").CountAsync();
             string searchedRowText = await page.Locator("#availableSerialsTable tbody tr.available-serial-row").First.InnerTextAsync();
-            _output.WriteLine($"Case 6 Search Result for '{targetSn1}' -> Rows={searchRowsCount}, Text={searchedRowText}");
-            Assert.Equal(1, searchRowsCount);
-            Assert.Contains(targetSn1, searchedRowText);
+            TestContext.Progress.WriteLine($"Case 6 Search Result for '{targetSn1}' -> Rows={searchRowsCount}, Text={searchedRowText}");
+            Assert.That(searchRowsCount, Is.EqualTo(1));
+            Assert.That(searchedRowText, Does.Contain(targetSn1));
 
             // Case 7: Select multiple serials (targetSn1, targetSn2, targetSn3) and verify auto-quantity calculation
             await page.Locator("#availableSerialsTable tbody tr.available-serial-row").First.ClickAsync();
@@ -441,31 +439,31 @@ namespace ERP.Tests.E2E
 
             string selectedCountBadge = (await page.InnerTextAsync("#selectedIssueSerialsCountBadge")).Trim();
             string selectedChipsText = await page.InnerTextAsync("#selectedIssueSerialsContainer");
-            _output.WriteLine($"Case 7 Multi-Select -> SelectedCount={selectedCountBadge}, Chips={selectedChipsText}");
-            Assert.Equal("3", selectedCountBadge);
-            Assert.Contains(targetSn1, selectedChipsText);
-            Assert.Contains(targetSn2, selectedChipsText);
-            Assert.Contains(targetSn3, selectedChipsText);
+            TestContext.Progress.WriteLine($"Case 7 Multi-Select -> SelectedCount={selectedCountBadge}, Chips={selectedChipsText}");
+            Assert.That(selectedCountBadge, Is.EqualTo("3"));
+            Assert.That(selectedChipsText, Does.Contain(targetSn1));
+            Assert.That(selectedChipsText, Does.Contain(targetSn2));
+            Assert.That(selectedChipsText, Does.Contain(targetSn3));
 
             await page.ClickAsync("#btnCloseSerialsModal");
             await page.WaitForTimeoutAsync(300);
 
             // Verify Line Quantity automatically updated to 3
             string issueLineQty = await page.Locator("table tbody tr").First.Locator("input[type='number']").First.InputValueAsync();
-            _output.WriteLine($"Issue Line Quantity auto-calculated: {issueLineQty}");
-            Assert.Equal("3", issueLineQty);
+            TestContext.Progress.WriteLine($"Issue Line Quantity auto-calculated: {issueLineQty}");
+            Assert.That(issueLineQty, Is.EqualTo("3"));
 
             // Save Sales Invoice (Issue Document)
             await page.ClickAsync("button:has-text('حفظ المستند')");
             await page.WaitForSelectorAsync(".swal2-popup", new PageWaitForSelectorOptions { Timeout = 15000 });
             string issueSaveMsg = await page.InnerTextAsync("#swal2-html-container");
-            _output.WriteLine($"Sales Invoice Issue Save Result: {issueSaveMsg}");
-            Assert.Contains("بنجاح", issueSaveMsg);
+            TestContext.Progress.WriteLine($"Sales Invoice Issue Save Result: {issueSaveMsg}");
+            Assert.That(issueSaveMsg, Does.Contain("بنجاح"));
             await page.ClickAsync(".swal2-confirm");
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
             // ─── CASE 8, CASE 9, CASE 10: WRONG WAREHOUSE, ALREADY ISSUED, AND CONCURRENT RACE CONDITION ─
-            _output.WriteLine("Testing Case 8, Case 9, Case 10 on server endpoints & document save...");
+            TestContext.Progress.WriteLine("Testing Case 8, Case 9, Case 10 on server endpoints & document save...");
             await page.GotoAsync($"{BaseUrl}/Documents/Create?module=1", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
 
             // Verify issued serial (targetSn1) no longer appears in Available Serials
@@ -475,8 +473,8 @@ namespace ERP.Tests.E2E
                 const res = await fetch(`/Documents/GetAvailableSerialsPagedApi?itemId=${itemId}&warehouseId=${whId}&search=${encodeURIComponent(sn)}`).then(r => r.json());
                 return res.data.totalCount;
             }", new { itemId = testItemId, sn = targetSn1 });
-            _output.WriteLine($"Issued serial '{targetSn1}' count in available serials list: {checkIssuedNotAvailable}");
-            Assert.Equal(0, checkIssuedNotAvailable);
+            TestContext.Progress.WriteLine($"Issued serial '{targetSn1}' count in available serials list: {checkIssuedNotAvailable}");
+            Assert.That(checkIssuedNotAvailable, Is.EqualTo(0));
 
             // Case 8: Attempt to validate/issue serial from a different warehouse (warehouseId = 9999)
             var case8Res = await page.EvaluateAsync<JsonElement>(@"async ({ itemId, sn }) => {
@@ -487,9 +485,9 @@ namespace ERP.Tests.E2E
                 }).then(r => r.json());
                 return res;
             }", new { itemId = testItemId, sn = $"00{runPrefix}0001" });
-            _output.WriteLine($"Case 8 (Wrong Warehouse) Result: {case8Res}");
-            Assert.False(case8Res.GetProperty("success").GetBoolean());
-            Assert.Contains("مستودع", case8Res.GetProperty("message").GetString());
+            TestContext.Progress.WriteLine($"Case 8 (Wrong Warehouse) Result: {case8Res}");
+            Assert.That(case8Res.GetProperty("success").GetBoolean(), Is.False);
+            Assert.That(case8Res.GetProperty("message").GetString(), Does.Contain("مستودع"));
 
             // Case 9: Attempt to validate/issue an already-issued serial (targetSn1)
             var case9Res = await page.EvaluateAsync<JsonElement>(@"async ({ itemId, sn }) => {
@@ -502,9 +500,9 @@ namespace ERP.Tests.E2E
                 }).then(r => r.json());
                 return res;
             }", new { itemId = testItemId, sn = targetSn1 });
-            _output.WriteLine($"Case 9 (Already Issued Serial) Result: {case9Res}");
-            Assert.False(case9Res.GetProperty("success").GetBoolean());
-            Assert.Contains("تم بيعه مسبقاً", case9Res.GetProperty("message").GetString());
+            TestContext.Progress.WriteLine($"Case 9 (Already Issued Serial) Result: {case9Res}");
+            Assert.That(case9Res.GetProperty("success").GetBoolean(), Is.False);
+            Assert.That(case9Res.GetProperty("message").GetString(), Does.Contain("تم بيعه مسبقاً"));
 
             // Case 10: Two simultaneous requests attempting to issue the same serial ("00{runPrefix}0080") at the exact same time
             string raceSn = $"00{runPrefix}0080";
@@ -555,14 +553,14 @@ namespace ERP.Tests.E2E
                 return { r1, r2 };
             }", new { itemId = testItemId, sn = raceSn });
 
-            _output.WriteLine($"Case 10 (Concurrent Race Condition) Result: {case10Res}");
+            TestContext.Progress.WriteLine($"Case 10 (Concurrent Race Condition) Result: {case10Res}");
             bool r1Success = case10Res.GetProperty("r1").GetProperty("success").GetBoolean();
             bool r2Success = case10Res.GetProperty("r2").GetProperty("success").GetBoolean();
             // Exactly one must succeed and one must fail!
-            Assert.True(r1Success ^ r2Success, $"Expected exactly one concurrent request to succeed, but got r1={r1Success}, r2={r2Success}");
+            Assert.That(r1Success ^ r2Success, Is.True, $"Expected exactly one concurrent request to succeed, but got r1={r1Success}, r2={r2Success}");
 
             // ─── CASE 11: SALES RETURN RESTORES SERIAL TO AVAILABLE IN TARGET WAREHOUSE ─
-            _output.WriteLine("Testing Case 11: Sales Return restores issued serial to Available status...");
+            TestContext.Progress.WriteLine("Testing Case 11: Sales Return restores issued serial to Available status...");
             // Switch Transaction Type dropdown on Sales screen to Sales Return (مردود مبيعات)
             bool hasSalesReturnType = await page.EvaluateAsync<bool>(@"() => {
                 const typeSelect = document.querySelector('select.form-select');
@@ -609,7 +607,7 @@ namespace ERP.Tests.E2E
                 await page.FillAsync("#pasteSerialsTextarea", targetSn1);
                 await page.ClickAsync("#btnValidatePastedSerials");
                 await page.WaitForSelectorAsync("#pasteValidationResultsSection", new PageWaitForSelectorOptions { Timeout = 10000 });
-                Assert.Equal("1", (await page.InnerTextAsync("#pasteValidCount")).Trim());
+                Assert.That((await page.InnerTextAsync("#pasteValidCount")).Trim(), Is.EqualTo("1"));
 
                 await page.ClickAsync("#btnSaveValidPastedSerials");
                 await page.ClickAsync("#btnCloseSerialsModal");
@@ -618,8 +616,8 @@ namespace ERP.Tests.E2E
                 await page.ClickAsync("button:has-text('حفظ المستند')");
                 await page.WaitForSelectorAsync(".swal2-popup", new PageWaitForSelectorOptions { Timeout = 15000 });
                 string returnSaveMsg = await page.InnerTextAsync("#swal2-html-container");
-                _output.WriteLine($"Case 11 Sales Return Save Result: {returnSaveMsg}");
-                Assert.Contains("بنجاح", returnSaveMsg);
+                TestContext.Progress.WriteLine($"Case 11 Sales Return Save Result: {returnSaveMsg}");
+                Assert.That(returnSaveMsg, Does.Contain("بنجاح"));
                 await page.ClickAsync(".swal2-confirm");
                 await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
@@ -631,8 +629,8 @@ namespace ERP.Tests.E2E
                     const res = await fetch(`/Documents/GetAvailableSerialsPagedApi?itemId=${itemId}&warehouseId=${whId}&search=${encodeURIComponent(sn)}`).then(r => r.json());
                     return res.data.totalCount;
                 }", new { itemId = testItemId, sn = targetSn1 });
-                _output.WriteLine($"Case 11 Verify -> Returned serial '{targetSn1}' count in available serials: {availAfterReturn}");
-                Assert.Equal(1, availAfterReturn);
+                TestContext.Progress.WriteLine($"Case 11 Verify -> Returned serial '{targetSn1}' count in available serials: {availAfterReturn}");
+                Assert.That(availAfterReturn, Is.EqualTo(1));
             }
         }
     }

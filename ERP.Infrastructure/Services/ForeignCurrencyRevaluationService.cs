@@ -21,14 +21,16 @@ namespace ERP.Infrastructure.Services
         private readonly IJournalEntryValidationService _validationService;
         private readonly ICurrentUserContext _currentUser;
         private readonly IAuditService _audit;
+        private readonly ICodeSequenceService? _codeSequence;
 
         private const string SC_Code = "GL_REVAL";
         private const string SC_Name = "Foreign Currency Revaluation";
         private const string SC_Module = "Accounting";
 
-        private static readonly System.Threading.SemaphoreSlim _revalNumberLock = new System.Threading.SemaphoreSlim(1, 1);
-        private static readonly System.Threading.SemaphoreSlim _entryNumberLock = UniversalDocumentService.JournalNumberLock;
-        private static readonly System.Threading.SemaphoreSlim _approveLock = new System.Threading.SemaphoreSlim(1, 1);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, System.Threading.SemaphoreSlim> _revalNumberLocks = new();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, System.Threading.SemaphoreSlim> _approveLocks = new();
+        private static System.Threading.SemaphoreSlim GetRevalLock(int key) => _revalNumberLocks.GetOrAdd(key, _ => new System.Threading.SemaphoreSlim(1, 1));
+        private static System.Threading.SemaphoreSlim GetApproveLock(int key) => _approveLocks.GetOrAdd(key, _ => new System.Threading.SemaphoreSlim(1, 1));
 
         public ForeignCurrencyRevaluationService(
             ErpDbContext context,
@@ -36,7 +38,8 @@ namespace ERP.Infrastructure.Services
             IFiscalPeriodService fiscalPeriodService,
             IJournalEntryValidationService validationService,
             ICurrentUserContext currentUser,
-            IAuditService audit)
+            IAuditService audit,
+            ICodeSequenceService? codeSequence = null)
         {
             _context = context;
             _currencyRateService = currencyRateService;
@@ -44,6 +47,7 @@ namespace ERP.Infrastructure.Services
             _validationService = validationService;
             _currentUser = currentUser;
             _audit = audit;
+            _codeSequence = codeSequence;
         }
 
         private static decimal Round4(decimal value) => Math.Round(value, 4);
@@ -712,8 +716,11 @@ namespace ERP.Infrastructure.Services
 
             var existingNumbers = await _context.RevaluationHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.FiscalYearId == fiscalYearId && h.RevaluationNumber.StartsWith(prefix))
+                .OrderByDescending(h => h.Id)
                 .Select(h => h.RevaluationNumber)
+                .Take(200)
                 .ToListAsync();
 
             long maxNumber = 0;
@@ -732,6 +739,19 @@ namespace ERP.Infrastructure.Services
             long candidate = maxNumber + 1;
             string candidateCode = $"{prefix}{candidate:D5}";
 
+            if (_codeSequence != null)
+            {
+                var seqCode = await _codeSequence.GetNextFormattedNumberAsync(
+                    sequenceKey: $"REV_{fiscalYearId}",
+                    branchId: branchId,
+                    prefix: prefix,
+                    paddingLength: 5,
+                    seedFloor: maxNumber,
+                    existsCheck: code => _context.RevaluationHeaders.IgnoreQueryFilters().AsNoTracking().AnyAsync(h => h.RevaluationNumber == code));
+                if (!string.IsNullOrWhiteSpace(seqCode))
+                    return seqCode;
+            }
+
             while (await _context.RevaluationHeaders.IgnoreQueryFilters().AnyAsync(h => h.RevaluationNumber == candidateCode))
             {
                 candidate++;
@@ -747,8 +767,11 @@ namespace ERP.Infrastructure.Services
 
             var existingNumbers = await _context.JournalEntryHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId && h.EntryNumber.StartsWith(prefix))
+                .OrderByDescending(h => h.Id)
                 .Select(h => h.EntryNumber)
+                .Take(200)
                 .ToListAsync();
 
             long maxNumber = 0;
@@ -850,7 +873,8 @@ namespace ERP.Infrastructure.Services
             string fyYear = fy?.Year ?? targetDate.Year.ToString();
 
             RevaluationHeader header;
-            await _revalNumberLock.WaitAsync();
+            var revalLock = GetRevalLock(dto.BranchId ?? 0);
+            await revalLock.WaitAsync();
             try
             {
                 string revNumber = await GenerateNextRevaluationNumberAsync(dto.BranchId, preview.FiscalYearId, fyYear);
@@ -907,7 +931,7 @@ namespace ERP.Infrastructure.Services
             }
             finally
             {
-                _revalNumberLock.Release();
+                revalLock.Release();
             }
 
             await _audit.LogCreateAsync(SC_Code, SC_Name, SC_Module,
@@ -940,9 +964,22 @@ namespace ERP.Infrastructure.Services
             return (true, $"تم حفظ مسودة عملية إعادة التقييم ({header.RevaluationNumber}) بنجاح.", header.Id, header.RevaluationNumber);
         }
 
+        private bool CanAccessRevaluation(RevaluationHeader header)
+        {
+            if (_currentUser.HasAllBranches)
+                return true;
+
+            if (header.BranchId.HasValue && header.BranchId.Value > 0)
+                return _currentUser.CanAccessBranch(header.BranchId.Value);
+
+            return header.CompanyId == _currentUser.CompanyId &&
+                   (_currentUser.BranchId <= 0 || _currentUser.CanAccessCompany(header.CompanyId));
+        }
+
         public async Task<(bool Success, string Message, int? JournalEntryId)> ApproveAndPostAsync(int id, string userId)
         {
-            await _approveLock.WaitAsync();
+            var approveLock = GetApproveLock(id);
+            await approveLock.WaitAsync();
             try
             {
             var header = await _context.RevaluationHeaders
@@ -953,6 +990,9 @@ namespace ERP.Infrastructure.Services
 
             if (header == null)
                 return (false, "عملية إعادة التقييم غير موجودة.", null);
+
+            if (!CanAccessRevaluation(header))
+                return (false, "غير مصرح لك بالتعامل مع عملية إعادة تقييم تابعة لفرع أو شركة أخرى.", null);
 
             if (header.Status == RevaluationStatus.Approved)
                 return (false, "عملية إعادة التقييم معتمدة ومرحلة بالفعل.", header.JournalEntryId);
@@ -1014,8 +1054,9 @@ namespace ERP.Infrastructure.Services
                         int? subId = line.SourceType == RevaluationSourceType.Customer ? line.CustomerId
                             : (line.SourceType == RevaluationSourceType.Vendor ? line.VendorId : null);
 
-                        // Concurrency-safe Journal Entry numbering
-                        await _entryNumberLock.WaitAsync();
+                        // Concurrency-safe Journal Entry numbering (per branch)
+                        var entryNumberLock = UniversalDocumentService.GetBranchJournalLock(branchId);
+                        await entryNumberLock.WaitAsync();
                         JournalEntryHeader jvHeader;
                         try
                         {
@@ -1129,7 +1170,7 @@ namespace ERP.Infrastructure.Services
                         }
                         finally
                         {
-                            _entryNumberLock.Release();
+                            entryNumberLock.Release();
                         }
 
                         if (!primaryJournalEntryId.HasValue)
@@ -1164,7 +1205,7 @@ namespace ERP.Infrastructure.Services
             }
             finally
             {
-                _approveLock.Release();
+                approveLock.Release();
             }
         }
 
@@ -1178,6 +1219,9 @@ namespace ERP.Infrastructure.Services
 
             if (header == null)
                 return (false, "عملية إعادة التقييم غير موجودة.", null);
+
+            if (!CanAccessRevaluation(header))
+                return (false, "غير مصرح لك بالتعامل مع عملية إعادة تقييم تابعة لفرع أو شركة أخرى.", null);
 
             if (header.Status != RevaluationStatus.Approved)
                 return (false, "لا يمكن عكس عملية تقييم إلا إذا كانت معتمدة.", null);
@@ -1229,7 +1273,8 @@ namespace ERP.Infrastructure.Services
 
                     foreach (var origJv in originalJvs)
                     {
-                        await _entryNumberLock.WaitAsync();
+                        var revEntryLock = UniversalDocumentService.GetBranchJournalLock(origJv.BranchId);
+                        await revEntryLock.WaitAsync();
                         JournalEntryHeader revJv;
                         try
                         {
@@ -1288,7 +1333,7 @@ namespace ERP.Infrastructure.Services
                         }
                         finally
                         {
-                            _entryNumberLock.Release();
+                            revEntryLock.Release();
                         }
 
                         if (!primaryReversalJvId.HasValue)
@@ -1332,6 +1377,9 @@ namespace ERP.Infrastructure.Services
 
             if (header == null)
                 return (false, "عملية إعادة التقييم غير موجودة.");
+
+            if (!CanAccessRevaluation(header))
+                return (false, "غير مصرح لك بالتعامل مع عملية إعادة تقييم تابعة لفرع أو شركة أخرى.");
 
             var (isAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(header.RevaluationDate);
             if (!isAllowed)
@@ -1436,6 +1484,7 @@ namespace ERP.Infrastructure.Services
             var h = await _context.RevaluationHeaders
                 .IgnoreQueryFilters()
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(x => x.Company)
                 .Include(x => x.Branch)
                 .Include(x => x.FiscalYear)
@@ -1453,6 +1502,7 @@ namespace ERP.Infrastructure.Services
                 .FirstOrDefaultAsync(x => x.Id == id);
 
             if (h == null) return null;
+            if (!CanAccessRevaluation(h)) return null;
 
             return new RevaluationDetailsDto
             {
@@ -1556,11 +1606,28 @@ namespace ERP.Infrastructure.Services
 
             if (filter.BranchId.HasValue && filter.BranchId.Value > 0)
             {
+                if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+                {
+                    return new PagedResult<RevaluationHeaderListDto>
+                    {
+                        Items = new List<RevaluationHeaderListDto>(),
+                        TotalCount = 0,
+                        PageNumber = filter.PageNumber,
+                        PageSize = filter.PageSize
+                    };
+                }
                 query = query.Where(h => h.BranchId == filter.BranchId.Value);
             }
-            else if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+            else if (!_currentUser.HasAllBranches)
             {
-                query = query.Where(h => h.BranchId == _currentUser.BranchId || h.BranchId == null);
+                if (_currentUser.BranchId > 0)
+                {
+                    query = query.Where(h => h.BranchId == _currentUser.BranchId);
+                }
+                else if (_currentUser.CompanyId > 0)
+                {
+                    query = query.Where(h => h.CompanyId == _currentUser.CompanyId);
+                }
             }
 
             if (filter.Status.HasValue)

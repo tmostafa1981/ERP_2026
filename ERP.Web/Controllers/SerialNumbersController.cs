@@ -50,6 +50,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Inventory.SerialNumbers.View,Inventory.Items.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> GetDetails(string serialNumber, int? itemId)
         {
             if (string.IsNullOrWhiteSpace(serialNumber))
@@ -118,6 +119,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet]
+        [HasPermission("Inventory.SerialNumbers.View,Inventory.Items.View,Sales.SalesInvoice.View,Purchases.PurchaseInvoice.View")]
         public async Task<IActionResult> GetAvailablePaged(
             int itemId,
             int warehouseId,

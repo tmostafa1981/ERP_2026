@@ -22,6 +22,15 @@ namespace ERP.Web.Controllers
             _currentUser = currentUser;
         }
 
+        private bool HasSensitiveLookupPermission(string type)
+        {
+            if (type.Equals("user", StringComparison.OrdinalIgnoreCase))
+                return _currentUser.HasPermission("Administration.Users.View");
+            if (type.Equals("cheque", StringComparison.OrdinalIgnoreCase))
+                return _currentUser.HasPermission("Cash.Cheque.View");
+            return true;
+        }
+
         [HttpGet]
         public async Task<IActionResult> Search(
             [FromQuery] string type,
@@ -33,6 +42,9 @@ namespace ERP.Web.Controllers
         {
             if (string.IsNullOrWhiteSpace(type))
                 return BadRequest(new { message = "Entity type is required." });
+
+            if (!HasSensitiveLookupPermission(type))
+                return Forbid();
 
             // Extract any extra query parameters as filters
             var filters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -88,6 +100,9 @@ namespace ERP.Web.Controllers
             if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(id))
                 return BadRequest();
 
+            if (!HasSensitiveLookupPermission(type))
+                return Forbid();
+
             LookupResultDto? result;
             if (int.TryParse(id, out var intId) && intId > 0 && !type.Equals("user", StringComparison.OrdinalIgnoreCase))
             {
@@ -114,6 +129,9 @@ namespace ERP.Web.Controllers
             if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(code))
                 return BadRequest();
 
+            if (!HasSensitiveLookupPermission(type))
+                return Forbid();
+
             // Single-Active-Branch Session Rule: Always isolate by active branch
             if (branchId.HasValue && branchId.Value > 0 && !_currentUser.CanAccessBranch(branchId.Value))
                 return Forbid();
@@ -136,6 +154,9 @@ namespace ERP.Web.Controllers
         {
             if (request == null || string.IsNullOrWhiteSpace(request.EntityType))
                 return BadRequest(new { message = "Entity type and request body are required." });
+
+            if (!HasSensitiveLookupPermission(request.EntityType))
+                return Forbid();
 
             // Enforce active session branch isolation
             if (_currentUser.BranchId > 0)

@@ -1068,7 +1068,7 @@ namespace ERP.Tests.Unit
             // 2. No extra/separate ManualJV adjustment entry was created
             Assert.Equal(1, await context.JournalEntryHeaders.CountAsync());
 
-            // 3. Original Sales JV was updated in-place: COGS = 6000, Inventory = 6000, Total = 13500
+            // 3. P0 F-06 Fix: Period 1 (January) is CLOSED, so original Sales JV MUST NOT be mutated in-place (remains 12500 / COGS 5000)
             var updatedOrigJv = await context.JournalEntryHeaders
                 .Include(j => j.Lines)
                 .FirstOrDefaultAsync(j => j.Id == 500);
@@ -1076,12 +1076,12 @@ namespace ERP.Tests.Unit
             Assert.NotNull(updatedOrigJv);
             Assert.Equal("JV-1-2026-00002", updatedOrigJv.EntryNumber);
             Assert.Equal(updatedOrigJv.TotalDebitLocal, updatedOrigJv.TotalCreditLocal);
-            Assert.Equal(13500m, updatedOrigJv.TotalDebitLocal);
+            Assert.Equal(12500m, updatedOrigJv.TotalDebitLocal);
 
             var cogsLine = updatedOrigJv.Lines.First(l => l.AccountId == 102);
             var invLine = updatedOrigJv.Lines.First(l => l.AccountId == 101);
-            Assert.Equal(6000m, cogsLine.DebitLocal);
-            Assert.Equal(6000m, invLine.CreditLocal);
+            Assert.Equal(5000m, cogsLine.DebitLocal);
+            Assert.Equal(5000m, invLine.CreditLocal);
         }
 
         [Fact]

@@ -23,6 +23,8 @@ namespace ERP.Infrastructure.Services
             _currentUser = currentUser;
         }
 
+        private static decimal EffectiveRate(decimal rate) => rate > 0m ? rate : 1m;
+
         private IQueryable<DocumentHeader> BuildBasePurchaseQuery(PurchaseReportFilterDto filter)
         {
             var query = _context.DocumentHeaders
@@ -74,7 +76,8 @@ namespace ERP.Infrastructure.Services
                     h.TotalAmountBeforeTax,
                     h.DiscountAmount,
                     h.TaxAmount,
-                    h.TotalAmountNet
+                    h.TotalAmountNet,
+                    h.ExchangeRate
                 })
                 .ToListAsync(cancellationToken);
 
@@ -86,12 +89,12 @@ namespace ERP.Infrastructure.Services
                     BranchName = g.Key.BranchName,
                     Period = g.Key.Period,
                     InvoiceCount = g.Count(x => !x.IsReturn),
-                    TotalBeforeTax = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax),
-                    TotalDiscounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount),
-                    TotalTax = g.Where(x => !x.IsReturn).Sum(x => x.TaxAmount),
-                    TotalNetPurchases = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountNet),
+                    TotalBeforeTax = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax * EffectiveRate(x.ExchangeRate)),
+                    TotalDiscounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount * EffectiveRate(x.ExchangeRate)),
+                    TotalTax = g.Where(x => !x.IsReturn).Sum(x => x.TaxAmount * EffectiveRate(x.ExchangeRate)),
+                    TotalNetPurchases = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountNet * EffectiveRate(x.ExchangeRate)),
                     ReturnCount = g.Count(x => x.IsReturn),
-                    TotalReturns = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet)
+                    TotalReturns = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet * EffectiveRate(x.ExchangeRate))
                 })
                 .OrderBy(x => x.BranchName)
                 .ThenBy(x => x.Period)
@@ -118,7 +121,7 @@ namespace ERP.Infrastructure.Services
             var list = await query.ToListAsync(cancellationToken);
 
             var vendorIds = list.Where(h => h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue).Select(h => h.PartyId!.Value).Distinct().ToList();
-            var vendors = await _context.Vendors.AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
+            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
 
             var items = list.Select(h => new PurchaseInvoiceDetailReportItemDto
             {
@@ -154,19 +157,22 @@ namespace ERP.Infrastructure.Services
             {
                 Filter = filter,
                 Items = items,
-                GrandTotal = items.Sum(x => x.TotalNet)
+                GrandTotal = list.Sum(h => (h.TransactionType!.BaseNature == DocumentBaseNature.Return ? -1m : 1m) * h.TotalAmountNet * EffectiveRate(h.ExchangeRate))
             };
         }
 
         public async Task<PurchaseByItemReportDto> GetPurchaseByItemReportAsync(PurchaseReportFilterDto filter, CancellationToken cancellationToken = default)
         {
             var query = _context.DocumentLines
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.Branch)
                 .Include(l => l.Item).ThenInclude(i => i!.ItemGroup)
                 .Include(l => l.Unit)
-                .Where(l => l.DocumentHeader!.TransactionType!.Module == TransactionModule.Purchase && l.DocumentHeader.Status == DocumentStatus.Posted);
+                .Where(l => l.DocumentHeader!.TransactionType!.Module == TransactionModule.Purchase
+                    && (l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Invoice || l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Return)
+                    && l.DocumentHeader.Status == DocumentStatus.Posted);
 
             if (!_currentUser.HasAllBranches && _currentUser.BranchId > 0)
                 query = query.Where(l => l.DocumentHeader!.BranchId == _currentUser.BranchId);
@@ -203,7 +209,8 @@ namespace ERP.Infrastructure.Services
                 UnitName = l.Unit != null ? l.Unit.LocalizedName : "",
                 IsReturn = l.DocumentHeader!.TransactionType!.BaseNature == DocumentBaseNature.Return,
                 l.Quantity,
-                l.LineTotal
+                l.LineTotal,
+                ExchangeRate = l.DocumentHeader!.ExchangeRate
             }).ToListAsync(cancellationToken);
 
             var grouped = lines
@@ -217,8 +224,8 @@ namespace ERP.Infrastructure.Services
                     UnitName = g.Key.UnitName,
                     PurchasedQuantity = g.Where(x => !x.IsReturn).Sum(x => x.Quantity),
                     ReturnedQuantity = g.Where(x => x.IsReturn).Sum(x => x.Quantity),
-                    TotalPurchasesValue = g.Where(x => !x.IsReturn).Sum(x => x.LineTotal),
-                    TotalReturnsValue = g.Where(x => x.IsReturn).Sum(x => x.LineTotal)
+                    TotalPurchasesValue = g.Where(x => !x.IsReturn).Sum(x => x.LineTotal * EffectiveRate(x.ExchangeRate)),
+                    TotalReturnsValue = g.Where(x => x.IsReturn).Sum(x => x.LineTotal * EffectiveRate(x.ExchangeRate))
                 })
                 .OrderByDescending(x => x.NetPurchasesValue)
                 .ToList();
@@ -242,12 +249,13 @@ namespace ERP.Infrastructure.Services
                     IsReturn = h.TransactionType!.BaseNature == DocumentBaseNature.Return,
                     h.TotalAmountBeforeTax,
                     h.DiscountAmount,
-                    h.TotalAmountNet
+                    h.TotalAmountNet,
+                    h.ExchangeRate
                 })
                 .ToListAsync(cancellationToken);
 
             var vendorIds = headers.Select(h => h.VendorId).Distinct().ToList();
-            var vendors = await _context.Vendors.AsNoTracking()
+            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking()
                 .Include(v => v.VendorCategory)
                 .Where(v => vendorIds.Contains(v.Id))
                 .ToDictionaryAsync(v => v.Id, v => v, cancellationToken);
@@ -265,9 +273,9 @@ namespace ERP.Infrastructure.Services
                         CategoryName = vend?.VendorCategory?.LocalizedName ?? "",
                         Phone = vend?.Phone ?? vend?.Mobile ?? "",
                         InvoiceCount = g.Count(x => !x.IsReturn),
-                        GrossPurchases = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax),
-                        Discounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount),
-                        ReturnsAmount = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet)
+                        GrossPurchases = g.Where(x => !x.IsReturn).Sum(x => x.TotalAmountBeforeTax * EffectiveRate(x.ExchangeRate)),
+                        Discounts = g.Where(x => !x.IsReturn).Sum(x => x.DiscountAmount * EffectiveRate(x.ExchangeRate)),
+                        ReturnsAmount = g.Where(x => x.IsReturn).Sum(x => x.TotalAmountNet * EffectiveRate(x.ExchangeRate))
                     };
                 })
                 .OrderByDescending(x => x.NetPurchases)
@@ -290,19 +298,20 @@ namespace ERP.Infrastructure.Services
             var list = await query.ToListAsync(cancellationToken);
 
             var vendorIds = list.Where(h => h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue).Select(h => h.PartyId!.Value).Distinct().ToList();
-            var vendors = await _context.Vendors.AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
+            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
 
             var items = list.Select(h =>
             {
                 bool isRet = h.TransactionType!.BaseNature == DocumentBaseNature.Return;
+                decimal netLocal = h.TotalAmountNet * EffectiveRate(h.ExchangeRate);
                 return new PurchaseReturnsAndNetReportItemDto
                 {
                     Date = h.DocumentDate,
                     DocumentNumber = h.DocumentNumber,
                     DocumentType = h.TransactionType?.LocalizedName ?? "",
                     VendorName = (h.PartyId.HasValue && vendors.ContainsKey(h.PartyId.Value)) ? vendors[h.PartyId.Value] : "مورد نقدي",
-                    PurchaseAmount = isRet ? 0m : h.TotalAmountNet,
-                    ReturnAmount = isRet ? h.TotalAmountNet : 0m,
+                    PurchaseAmount = isRet ? 0m : netLocal,
+                    ReturnAmount = isRet ? netLocal : 0m,
                     Notes = h.Notes ?? ""
                 };
             }).ToList();
@@ -322,6 +331,7 @@ namespace ERP.Infrastructure.Services
         public async Task<PurchasePriceHistoryReportDto> GetPurchasePriceHistoryReportAsync(PurchaseReportFilterDto filter, CancellationToken cancellationToken = default)
         {
             var query = _context.DocumentLines
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.Currency)
@@ -330,6 +340,23 @@ namespace ERP.Infrastructure.Services
                 .Where(l => l.DocumentHeader!.TransactionType!.Module == TransactionModule.Purchase 
                     && l.DocumentHeader.TransactionType.BaseNature == DocumentBaseNature.Invoice
                     && l.DocumentHeader.Status == DocumentStatus.Posted);
+
+            // Strict branch isolation matching BuildBasePurchaseQuery
+            if (_currentUser.IsAuthenticated && !_currentUser.HasAllBranches && _currentUser.BranchId > 0)
+            {
+                query = query.Where(l => l.DocumentHeader!.BranchId == _currentUser.BranchId);
+            }
+            else if (filter.BranchId.HasValue && filter.BranchId.Value > 0)
+            {
+                if (_currentUser.HasAllBranches || _currentUser.CanAccessBranch(filter.BranchId.Value))
+                {
+                    query = query.Where(l => l.DocumentHeader!.BranchId == filter.BranchId.Value);
+                }
+                else if (_currentUser.BranchId > 0)
+                {
+                    query = query.Where(l => l.DocumentHeader!.BranchId == _currentUser.BranchId);
+                }
+            }
 
             if (filter.ItemId.HasValue && filter.ItemId > 0)
                 query = query.Where(l => l.ItemId == filter.ItemId.Value);
@@ -350,7 +377,7 @@ namespace ERP.Infrastructure.Services
 
             var vendorIds = lines.Where(l => l.DocumentHeader!.PartyType == DocumentPartyType.Vendor && l.DocumentHeader.PartyId.HasValue)
                 .Select(l => l.DocumentHeader!.PartyId!.Value).Distinct().ToList();
-            var vendors = await _context.Vendors.AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
+            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
 
             var items = lines.Select(l => new PurchasePriceHistoryItemDto
             {
@@ -382,6 +409,7 @@ namespace ERP.Infrastructure.Services
         {
             // Purchase documents with no inventory movement (e.g. POs or invoices without stock receipt effect)
             var query = _context.DocumentHeaders
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(h => h.TransactionType)
                 .Include(h => h.Branch)
@@ -406,7 +434,7 @@ namespace ERP.Infrastructure.Services
             var list = await query.OrderByDescending(h => h.DocumentDate).Take(100).ToListAsync(cancellationToken);
 
             var vendorIds = list.Where(h => h.PartyType == DocumentPartyType.Vendor && h.PartyId.HasValue).Select(h => h.PartyId!.Value).Distinct().ToList();
-            var vendors = await _context.Vendors.AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
+            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
 
             var items = list.Select(h => new PurchasesPendingStockMovementItemDto
             {
@@ -432,6 +460,7 @@ namespace ERP.Infrastructure.Services
         public async Task<PurchaseReceiptTrackingReportDto> GetPurchaseReceiptTrackingReportAsync(PurchaseReportFilterDto filter, CancellationToken cancellationToken = default)
         {
             var query = _context.DocumentLines
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.TransactionType)
                 .Include(l => l.DocumentHeader).ThenInclude(h => h!.Branch)
@@ -461,7 +490,7 @@ namespace ERP.Infrastructure.Services
 
             var vendorIds = lines.Where(l => l.DocumentHeader!.PartyType == DocumentPartyType.Vendor && l.DocumentHeader.PartyId.HasValue)
                 .Select(l => l.DocumentHeader!.PartyId!.Value).Distinct().ToList();
-            var vendors = await _context.Vendors.AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
+            var vendors = await _context.Vendors.IgnoreQueryFilters().AsNoTracking().Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.LocalizedName, cancellationToken);
 
             var items = lines.Select(l => new PurchaseReceiptTrackingItemDto
             {

@@ -222,6 +222,14 @@ namespace ERP.Web.Controllers
             var role = await _roleManager.FindByIdAsync(roleId);
             if (role == null) return NotFound();
 
+            if (role.IsActive &&
+                (string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(role.Name, "System Administrator", StringComparison.OrdinalIgnoreCase)))
+            {
+                TempData["ErrorMessage"] = $"لا يمكن تعطيل الدور الأساسي للنظام '{role.Name}'.";
+                return RedirectToAction(nameof(Index));
+            }
+
             role.IsActive = !role.IsActive;
             role.UpdatedAt = DateTime.UtcNow;
             role.UpdatedBy = _userContext.Username;

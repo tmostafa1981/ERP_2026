@@ -314,6 +314,7 @@ namespace ERP.Web.Controllers
 
             var shipmentsQuery = _context.ImportShipments
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(s => s.MainVendor)
                 .Include(s => s.Currency)
                 .Include(s => s.Receipts).ThenInclude(r => r.ReceiptDocument!).ThenInclude(d => d.Warehouse)

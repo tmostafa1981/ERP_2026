@@ -26,12 +26,15 @@ namespace ERP.Web.Controllers
         private readonly IConfiguration _configuration;
         private readonly IPaymentMethodPermissionService _pmPermService;
         private readonly ICurrencyRateService _rateService;
+        private readonly ICodeSequenceService? _codeSequenceService;
 
         private const string SC_Code = "CB_VOUCHER";
         private const string SC_Name = "CashBankVouchers";
         private const string SC_Module = "Cash";
 
-        private static readonly System.Threading.SemaphoreSlim _numberLock = new(1, 1);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, System.Threading.SemaphoreSlim> _branchNumberLocks = new();
+        private static System.Threading.SemaphoreSlim GetBranchNumberLock(int branchId) =>
+            _branchNumberLocks.GetOrAdd(branchId, _ => new System.Threading.SemaphoreSlim(1, 1));
 
         public CashBankVouchersController(
             ErpDbContext context,
@@ -41,7 +44,8 @@ namespace ERP.Web.Controllers
             IFiscalPeriodService fiscalPeriodService,
             IConfiguration configuration,
             IPaymentMethodPermissionService pmPermService,
-            ICurrencyRateService? rateService = null)
+            ICurrencyRateService? rateService = null,
+            ICodeSequenceService? codeSequenceService = null)
         {
             _context = context;
             _currentUser = currentUser;
@@ -51,18 +55,22 @@ namespace ERP.Web.Controllers
             _configuration = configuration;
             _pmPermService = pmPermService;
             _rateService = rateService ?? new ERP.Infrastructure.Services.CurrencyRateService(context, audit, currentUser);
+            _codeSequenceService = codeSequenceService;
         }
 
         // ─── Number Generation ───────────────────────────────────────────────
-        private async Task<string> GenerateNextVoucherNumberAsync(int branchId, int fiscalYearId, string fiscalYear, VoucherType type)
+        private async Task<string> GenerateNextVoucherNumberAsync(int branchId, int fiscalYearId, string fiscalYear, VoucherType type, bool advanceSequence = true)
         {
             string typePrefix = type == VoucherType.Receipt ? "RV" : "PV";
             string prefix = $"{typePrefix}-{branchId}-{fiscalYear}-";
 
             var existingNumbers = await _context.VoucherHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId && h.VoucherType == type && h.VoucherNumber.StartsWith(prefix))
+                .OrderByDescending(h => h.Id)
                 .Select(h => h.VoucherNumber)
+                .Take(200)
                 .ToListAsync();
 
             long maxNumber = 0;
@@ -78,8 +86,25 @@ namespace ERP.Web.Controllers
                 }
             }
 
+            if (advanceSequence && _codeSequenceService != null)
+            {
+                var seqCode = await _codeSequenceService.GetNextFormattedNumberAsync(
+                    sequenceKey: $"{typePrefix}_{fiscalYearId}",
+                    branchId: branchId,
+                    prefix: prefix,
+                    paddingLength: 5,
+                    seedFloor: maxNumber,
+                    existsCheck: code => _context.VoucherHeaders
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .AnyAsync(h => h.BranchId == branchId && h.VoucherNumber == code));
+                if (!string.IsNullOrWhiteSpace(seqCode))
+                    return seqCode;
+            }
+
             int totalInFY = await _context.VoucherHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId && h.VoucherType == type)
                 .CountAsync();
 
@@ -269,7 +294,7 @@ namespace ERP.Web.Controllers
             ViewBag.CurrentFiscalYear = activeFiscalYear;
             ViewBag.VoucherType = type;
 
-            ViewBag.NextVoucherNumber = await GenerateNextVoucherNumberAsync(_currentUser.BranchId, activeFiscalYear.Id, activeFiscalYear.Year, type);
+            ViewBag.NextVoucherNumber = await GenerateNextVoucherNumberAsync(_currentUser.BranchId, activeFiscalYear.Id, activeFiscalYear.Year, type, advanceSequence: false);
             ViewBag.EnableCostCenter = _configuration.GetValue<bool>("AccountingSettings:EnableCostCenters", false);
             ViewBag.CanSaveDraft = _configuration.GetValue<bool>("AccountingSettings:AllowVoucherDraft", false);
 
@@ -506,10 +531,11 @@ namespace ERP.Web.Controllers
             return await strategy.ExecuteAsync(async () =>
             {
                 using var transaction = await _context.Database.BeginTransactionAsync();
-                await _numberLock.WaitAsync();
+                var branchLock = GetBranchNumberLock(model.BranchId);
+                await branchLock.WaitAsync();
                 try
                 {
-                    model.VoucherNumber = await GenerateNextVoucherNumberAsync(model.BranchId, activeFY.Id, activeFY.Year, model.VoucherType);
+                    model.VoucherNumber = await GenerateNextVoucherNumberAsync(model.BranchId, activeFY.Id, activeFY.Year, model.VoucherType, advanceSequence: true);
                     _context.VoucherHeaders.Add(model);
                     await _context.SaveChangesAsync();
 
@@ -558,7 +584,7 @@ namespace ERP.Web.Controllers
                 }
                 finally
                 {
-                    _numberLock.Release();
+                    branchLock.Release();
                 }
             });
         }

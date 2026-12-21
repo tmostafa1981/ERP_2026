@@ -91,6 +91,13 @@ namespace ERP.PrintAgent
             var res = ctx.Response;
             string origin = req.Headers["Origin"] ?? string.Empty;
 
+            // Enforce Origin allowlist BEFORE handling OPTIONS preflight
+            if (!string.IsNullOrEmpty(origin) && !IsOriginAllowed(origin))
+            {
+                await WriteJsonAsync(res, 403, new { ok = false, message = "Origin is not allowed in ERP.PrintAgent settings." });
+                return;
+            }
+
             ApplyCorsHeaders(res, origin);
 
             if (req.HttpMethod.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase))
@@ -100,18 +107,14 @@ namespace ERP.PrintAgent
                 return;
             }
 
-            // Enforce Origin allowlist when browser sends Origin header
-            if (!string.IsNullOrEmpty(origin) && !IsOriginAllowed(origin))
-            {
-                await WriteJsonAsync(res, 403, new { ok = false, message = $"Origin '{origin}' is not allowed in ERP.PrintAgent settings." });
-                return;
-            }
-
-            // Enforce optional shared API key when configured
+            // Enforce optional shared API key using constant-time comparison when configured
             if (!string.IsNullOrWhiteSpace(_config.ApiKey))
             {
                 string sentKey = req.Headers["X-ERP-Print-Key"] ?? string.Empty;
-                if (!string.Equals(sentKey, _config.ApiKey, StringComparison.Ordinal))
+                var expectedBytes = Encoding.UTF8.GetBytes(_config.ApiKey);
+                var sentBytes = Encoding.UTF8.GetBytes(sentKey);
+                if (expectedBytes.Length != sentBytes.Length ||
+                    !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expectedBytes, sentBytes))
                 {
                     await WriteJsonAsync(res, 401, new { ok = false, message = "Invalid X-ERP-Print-Key." });
                     return;
@@ -185,9 +188,28 @@ namespace ERP.PrintAgent
                         return;
                     }
 
-                    byte[] bytes = Convert.FromBase64String(rawReq.Base64Data);
-                    bool ok = RawPrinterHelper.SendBytesToPrinter(rawReq.PrinterName, bytes, rawReq.DocumentName ?? "ERP2026 Raw Print", out var err);
-                    RecordLog(new PrintLogItem(DateTime.Now, rawReq.DocumentName ?? "RAW Print", rawReq.PrinterName, "RAW", 1, ok, ok ? "Succeeded" : (err ?? "Error")));
+                    var installedPrinters = RawPrinterHelper.GetInstalledPrinters(out _);
+                    var matchedPrinter = installedPrinters.FirstOrDefault(p =>
+                        p.Name.Equals(rawReq.PrinterName.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (matchedPrinter == null)
+                    {
+                        await WriteJsonAsync(res, 400, new { ok = false, message = "Requested printer is not installed on this machine." });
+                        return;
+                    }
+
+                    byte[] bytes;
+                    try
+                    {
+                        bytes = Convert.FromBase64String(rawReq.Base64Data);
+                    }
+                    catch (FormatException)
+                    {
+                        await WriteJsonAsync(res, 400, new { ok = false, message = "Invalid Base64Data payload." });
+                        return;
+                    }
+
+                    bool ok = RawPrinterHelper.SendBytesToPrinter(matchedPrinter.Name, bytes, rawReq.DocumentName ?? "ERP2026 Raw Print", out var err);
+                    RecordLog(new PrintLogItem(DateTime.Now, rawReq.DocumentName ?? "RAW Print", matchedPrinter.Name, "RAW", 1, ok, ok ? "Succeeded" : (err ?? "Error")));
                     await WriteJsonAsync(res, ok ? 200 : 400, new { ok, message = ok ? "تمت الطباعة RAW بنجاح." : err });
                 }
                 else if (req.HttpMethod == "POST" && path == "/test-print")
@@ -211,9 +233,13 @@ namespace ERP.PrintAgent
                     await WriteJsonAsync(res, 404, new { ok = false, message = "Endpoint not found." });
                 }
             }
-            catch (Exception ex)
+            catch (PayloadTooLargeException)
             {
-                await WriteJsonAsync(res, 500, new { ok = false, message = ex.Message });
+                await WriteJsonAsync(res, 413, new { ok = false, message = "Request body exceeds maximum allowed size." });
+            }
+            catch (Exception)
+            {
+                await WriteJsonAsync(res, 500, new { ok = false, message = "Internal print agent error." });
             }
         }
 
@@ -261,7 +287,7 @@ namespace ERP.PrintAgent
         private bool IsOriginAllowed(string origin)
         {
             if (_config.AllowedOrigins == null || _config.AllowedOrigins.Count == 0)
-                return true;
+                return false;
 
             var normalizedOrigin = origin.Trim().TrimEnd('/');
 
@@ -282,20 +308,38 @@ namespace ERP.PrintAgent
         private void ApplyCorsHeaders(HttpListenerResponse res, string origin)
         {
             if (!string.IsNullOrEmpty(origin) && IsOriginAllowed(origin))
+            {
                 res.Headers["Access-Control-Allow-Origin"] = origin;
-            else
-                res.Headers["Access-Control-Allow-Origin"] = "*";
-
-            res.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
-            res.Headers["Access-Control-Allow-Headers"] = "Content-Type, X-ERP-Print-Key";
-            res.Headers["Access-Control-Allow-Private-Network"] = "true";
-            res.Headers["Access-Control-Max-Age"] = "600";
+                res.Headers["Access-Control-Allow-Private-Network"] = "true";
+                res.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+                res.Headers["Access-Control-Allow-Headers"] = "Content-Type, X-ERP-Print-Key";
+                res.Headers["Access-Control-Max-Age"] = "600";
+                res.Headers["Vary"] = "Origin";
+            }
         }
+
+        private const int MaxRequestBodyBytes = 5 * 1024 * 1024;
+
+        private sealed class PayloadTooLargeException : Exception { }
 
         private static async Task<string> ReadBodyAsync(HttpListenerRequest req)
         {
-            using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-            return await reader.ReadToEndAsync().ConfigureAwait(false);
+            if (req.ContentLength64 > MaxRequestBodyBytes)
+                throw new PayloadTooLargeException();
+
+            using var ms = new MemoryStream();
+            var buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = await req.InputStream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            {
+                total += read;
+                if (total > MaxRequestBodyBytes)
+                    throw new PayloadTooLargeException();
+                ms.Write(buffer, 0, read);
+            }
+            var encoding = req.ContentEncoding ?? Encoding.UTF8;
+            return encoding.GetString(ms.ToArray());
         }
 
         private static async Task WriteJsonAsync(HttpListenerResponse res, int statusCode, object payload)

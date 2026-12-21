@@ -622,6 +622,7 @@ namespace ERP.Web.Controllers
             if (!_currentUser.HasAllBranches)
             {
                 var allowedBranchIds = await _context.UserBranches
+                    .AsNoTracking()
                     .Where(ub => ub.UserId == _currentUser.UserId && ub.Branch.IsActive)
                     .Select(ub => ub.BranchId)
                     .ToListAsync();
@@ -657,6 +658,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet("user")]
+        [ERP.Web.Authorization.HasPermission("Administration.Users.View")]
         public async Task<IActionResult> Users([FromQuery] string? q, [FromQuery] int page = 1)
         {
             page = Math.Max(1, page);
@@ -690,6 +692,7 @@ namespace ERP.Web.Controllers
         }
 
         [HttpGet("role")]
+        [ERP.Web.Authorization.HasPermission("Administration.Roles.View")]
         public async Task<IActionResult> Roles([FromQuery] string? q, [FromQuery] int page = 1)
         {
             page = Math.Max(1, page);

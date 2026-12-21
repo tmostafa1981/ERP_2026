@@ -24,12 +24,12 @@ namespace ERP.Web.Controllers
         private readonly IFiscalPeriodService _fiscalPeriodService;
         private readonly IConfiguration _configuration;
         private readonly ICurrencyRateService _rateService;
+        private readonly ICodeSequenceService? _codeSequenceService;
+        private readonly IJournalPostingService? _journalPostingService;
 
         private const string SC_Code = "GL_JV";
         private const string SC_Name = "JournalEntries";
         private const string SC_Module = "Accounting";
-
-        private static readonly System.Threading.SemaphoreSlim _entryNumberLock = ERP.Infrastructure.Services.UniversalDocumentService.JournalNumberLock;
 
         public JournalEntriesController(
             ErpDbContext context,
@@ -38,7 +38,9 @@ namespace ERP.Web.Controllers
             IJournalEntryValidationService validationService,
             IFiscalPeriodService fiscalPeriodService,
             IConfiguration configuration,
-            ICurrencyRateService? rateService = null)
+            ICurrencyRateService? rateService = null,
+            ICodeSequenceService? codeSequenceService = null,
+            IJournalPostingService? journalPostingService = null)
         {
             _context = context;
             _currentUser = currentUser;
@@ -47,16 +49,21 @@ namespace ERP.Web.Controllers
             _fiscalPeriodService = fiscalPeriodService;
             _configuration = configuration;
             _rateService = rateService ?? new ERP.Infrastructure.Services.CurrencyRateService(context, audit, currentUser);
+            _codeSequenceService = codeSequenceService;
+            _journalPostingService = journalPostingService;
         }
 
-        private async Task<string> GenerateNextEntryNumberAsync(int branchId, int fiscalYearId, string fiscalYear)
+        private async Task<string> GenerateNextEntryNumberAsync(int branchId, int fiscalYearId, string fiscalYear, bool advanceSequence = true)
         {
             string prefix = $"JV-{branchId}-{fiscalYear}-";
 
             var existingNumbers = await _context.JournalEntryHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId && h.EntryNumber.StartsWith(prefix))
+                .OrderByDescending(h => h.Id)
                 .Select(h => h.EntryNumber)
+                .Take(200)
                 .ToListAsync();
 
             long maxNumber = 0;
@@ -72,8 +79,25 @@ namespace ERP.Web.Controllers
                 }
             }
 
+            if (advanceSequence && _codeSequenceService != null)
+            {
+                var seqCode = await _codeSequenceService.GetNextFormattedNumberAsync(
+                    sequenceKey: $"JV_{fiscalYearId}",
+                    branchId: branchId,
+                    prefix: prefix,
+                    paddingLength: 5,
+                    seedFloor: maxNumber,
+                    existsCheck: code => _context.JournalEntryHeaders
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .AnyAsync(h => h.BranchId == branchId && h.EntryNumber == code));
+                if (!string.IsNullOrWhiteSpace(seqCode))
+                    return seqCode;
+            }
+
             int totalInFY = await _context.JournalEntryHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId)
                 .CountAsync();
 
@@ -325,7 +349,7 @@ namespace ERP.Web.Controllers
             ViewBag.CurrentFiscalYear = activeFiscalYear;
 
             // Generate Next Preview Number
-            ViewBag.NextEntryNumber = await GenerateNextEntryNumberAsync(_currentUser.BranchId, activeFiscalYear.Id, activeFiscalYear.Year);
+            ViewBag.NextEntryNumber = await GenerateNextEntryNumberAsync(_currentUser.BranchId, activeFiscalYear.Id, activeFiscalYear.Year, advanceSequence: false);
             ViewBag.EnableCostCenter = _configuration.GetValue<bool>("AccountingSettings:EnableCostCenters", false);
 
             return View();
@@ -345,6 +369,9 @@ namespace ERP.Web.Controllers
 
             // Single-Active-Branch Session Rule: Entry MUST always belong to the active branch
             model.BranchId = _currentUser.BranchId;
+            // Enforce ManualJV source so clients cannot spoof auto-generated journal entry types
+            model.SourceDocumentType = SourceDocumentType.ManualJV;
+            model.SourceDocumentId = null;
 
             // Period Validation on EntryDate
             var (isPeriodAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(model.EntryDate);
@@ -430,83 +457,94 @@ namespace ERP.Web.Controllers
             model.TotalDebitLocal = NumberRound(model.Lines.Sum(l => l.DebitLocal));
             model.TotalCreditLocal = NumberRound(model.Lines.Sum(l => l.CreditLocal));
 
-            // Accounting Business Rules Validation Engine
-            try
+            // P3: Delegate validation, atomic numbering, and transactional posting to unified IJournalPostingService when available
+            if (_journalPostingService != null)
             {
-                await _validationService.ValidateAsync(model, _currentUser.UserId, isManualAction: true);
+                var postRes = await _journalPostingService.PostJournalEntryAsync(model, _currentUser.UserId, isManualAction: true);
+                if (!postRes.Success)
+                    return Json(new { success = false, message = postRes.Message });
             }
-            catch (Exception ex)
+            else
             {
-                return Json(new { success = false, message = ex.Message });
-            }
-
-            // Concurrency-safe sequential EntryNumber generation and save with retry
-            var fy = await _context.FiscalYears.FindAsync(model.FiscalYearId);
-            string fyYear = fy?.Year ?? DateTime.UtcNow.Year.ToString();
-
-            int maxRetries = 5;
-            for (int attempt = 1; attempt <= maxRetries; attempt++)
-            {
-                await _entryNumberLock.WaitAsync();
+                // Accounting Business Rules Validation Engine
                 try
                 {
-                    var strategy = _context.Database.CreateExecutionStrategy();
-                    await strategy.ExecuteAsync(async () =>
-                    {
-                        using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
-                        try
-                        {
-                            if (_context.Database.IsSqlServer())
-                            {
-                                var lockResource = $"JV_Seq_{model.BranchId}_{model.FiscalYearId}";
-                                object[] lockParams = new object[] { lockResource };
-                                await _context.Database.ExecuteSqlRawAsync(
-                                    "EXEC sp_getapplock @Resource = {0}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000",
-                                    lockParams);
-                            }
-
-                            // Always compute authoritative entry number on the server right before commit
-                            if (model.SourceDocumentType == SourceDocumentType.ManualJV || string.IsNullOrWhiteSpace(model.EntryNumber) || attempt > 1)
-                            {
-                                model.EntryNumber = await GenerateNextEntryNumberAsync(model.BranchId, model.FiscalYearId, fyYear);
-                            }
-
-                            if (attempt == 1)
-                            {
-                                _context.JournalEntryHeaders.Add(model);
-                            }
-
-                            await _context.SaveChangesAsync();
-                            await transaction.CommitAsync();
-                        }
-                        catch
-                        {
-                            await transaction.RollbackAsync();
-                            throw;
-                        }
-                    });
-
-                    break; // Save succeeded!
-                }
-                catch (DbUpdateException) when (attempt < maxRetries)
-                {
-                    _context.Entry(model).State = EntityState.Detached;
-                    foreach (var line in model.Lines)
-                    {
-                        line.Id = 0;
-                        _context.Entry(line).State = EntityState.Detached;
-                    }
-                    model.Id = 0;
-                    await Task.Delay(50 * attempt);
-                    continue;
+                    await _validationService.ValidateAsync(model, _currentUser.UserId, isManualAction: true);
                 }
                 catch (Exception ex)
                 {
-                    return Json(new { success = false, message = "حدث خطأ أثناء حفظ القيد: " + ex.Message });
+                    return Json(new { success = false, message = ex.Message });
                 }
-                finally
+
+                // Concurrency-safe sequential EntryNumber generation and save with retry
+                var fy = await _context.FiscalYears.FindAsync(model.FiscalYearId);
+                string fyYear = fy?.Year ?? DateTime.UtcNow.Year.ToString();
+
+                var entryNumberLock = ERP.Infrastructure.Services.UniversalDocumentService.GetBranchJournalLock(model.BranchId);
+                int maxRetries = 5;
+                for (int attempt = 1; attempt <= maxRetries; attempt++)
                 {
-                    _entryNumberLock.Release();
+                    await entryNumberLock.WaitAsync();
+                    try
+                    {
+                        var strategy = _context.Database.CreateExecutionStrategy();
+                        await strategy.ExecuteAsync(async () =>
+                        {
+                            using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+                            try
+                            {
+                                if (_context.Database.IsSqlServer())
+                                {
+                                    var lockResource = $"JV_Seq_{model.BranchId}_{model.FiscalYearId}";
+                                    object[] lockParams = new object[] { lockResource };
+                                    await _context.Database.ExecuteSqlRawAsync(
+                                        "EXEC sp_getapplock @Resource = {0}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000",
+                                        lockParams);
+                                }
+
+                                // Always compute authoritative entry number on the server right before commit
+                                if (model.SourceDocumentType == SourceDocumentType.ManualJV || string.IsNullOrWhiteSpace(model.EntryNumber) || attempt > 1)
+                                {
+                                    model.EntryNumber = await GenerateNextEntryNumberAsync(model.BranchId, model.FiscalYearId, fyYear, advanceSequence: true);
+                                }
+
+                                if (_context.Entry(model).State == EntityState.Detached)
+                                {
+                                    _context.JournalEntryHeaders.Add(model);
+                                }
+
+                                await _context.SaveChangesAsync();
+                                await transaction.CommitAsync();
+                            }
+                            catch
+                            {
+                                await transaction.RollbackAsync();
+                                throw;
+                            }
+                        });
+
+                        break; // Save succeeded!
+                    }
+                    catch (DbUpdateException) when (attempt < maxRetries)
+                    {
+                        _context.Entry(model).State = EntityState.Detached;
+                        foreach (var line in model.Lines)
+                        {
+                            line.Id = 0;
+                            _context.Entry(line).State = EntityState.Detached;
+                        }
+                        model.Id = 0;
+                        await Task.Delay(50 * attempt);
+                        continue;
+                    }
+                    catch (Exception ex)
+                    {
+                        return Json(new { success = false, message = "حدث خطأ أثناء حفظ القيد: " + ex.Message });
+                    }
+                    finally
+                    {
+                        entryNumberLock.Release();
+                    }
                 }
             }
 

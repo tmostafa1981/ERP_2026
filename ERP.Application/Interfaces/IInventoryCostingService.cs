@@ -18,6 +18,7 @@ namespace ERP.Application.Interfaces
         Task<(bool Success, string Message, decimal TotalCogs)> ProcessIssueCostAsync(DocumentHeader doc, CancellationToken cancellationToken = default);
 
         Task<(bool Success, string Message)> ProcessTransferCostAsync(DocumentHeader doc, CancellationToken cancellationToken = default);
+        Task ReverseTransferCostAsync(int documentId, CancellationToken cancellationToken = default);
 
         Task<(bool Success, string Message, CostRecalculationSummaryDto? Summary)> RecalculateCostsAfterPurchaseModificationAsync(
             int purchaseInvoiceId,

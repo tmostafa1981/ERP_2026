@@ -570,4 +570,34 @@ Each voucher line can target:
 4. **.NET Architect (`erp-dotnet-architect`)**: اكتب *"استخدم مهارة `erp-dotnet-architect` لتصميم أو مراجعة Controller/Service كذا"*.
 
 ---
+
+## 20. Comprehensive Audit & Remediation Milestones (P0–P3, 2026-12-20)
+
+تم تنفيذ مراجعة فنية شاملة من 10 مراحل متبوعة بمراحل الإصلاح **P0** و**P1** و**P2** و**P3** دون أي تعديل على قاعدة البيانات الحية `db_ab95d6_sewtec2026`. راجع التقارير التفصيلية في:
+- `docs/audit/ERP_COMPREHENSIVE_AUDIT_REPORT_2026_12_20.md`
+- `docs/audit/ERP_DATABASE_INTEGRITY_REPORT_2026_12_20.md`
+- `docs/audit/ERP_AUTOMATED_TEST_PLAN_2026_12_20.md`
+- `docs/audit/ADR_001_BRANCH_SCOPED_ROLE_PERMISSIONS.md`
+
+### 20.1 الخدمات والمعماريات المضافة والمحسّنة
+- **`ILayoutContextService` / `LayoutContextService`**: إخراج استعلامات `ErpDbContext` و`IMemoryCache` من `ERP.Web/Views/Shared/_Layout.cshtml` إلى خدمة قابلة للاختبار بنفس مفاتيح التخزين المؤقت (`layout_active_fiscal_years`, `layout_companies_{userScopeKey}`, `layout_branches_{userScopeKey}_{companyId}`).
+- **`IJournalPostingService` / `JournalPostingService`**: نقطة دخول موحدة للتحقق من الفترة المحاسبية وقواعد القيد المزدوج وتوليد رقم القيد ذريًا والترحيل داخل معاملة مع إعادة محاولة عند تعارض الترقيم؛ مربوطة في `JournalEntriesController.Create`.
+- **`CodeSequenceService.GetNextFormattedNumberAsync`**: ترقيم ذري آمن بالتزامن عبر `UPDLOCK, ROWLOCK` على SQL Server (مع فصل تتبع الكيان القديم قبل القفل، واقتطاع `Prefix` المخزّن إلى 10 محارف و`EntityName` إلى 50 محرفًا) ومستخدم في المستندات والقيود والسندات وإعادة التقييم وتكاليف الاستيراد.
+- **نقاء طبقة `ERP.Application`**: نقل حزمة `ClosedXML` (`0.105.1`) من `ERP.Application` إلى `ERP.Infrastructure`.
+
+### 20.2 قواعد الأمان وعزل الفروع والتتبع المعتمدة
+- **تفعيل `AutoValidateAntiforgeryTokenAttribute` عالميًا** في `Program.cs` وتقييد `AccountController.SetLanguage` بـ `[HttpPost] [ValidateAntiForgeryToken]`.
+- **تحديث `SecurityStampValidatorOptions.OnRefreshingPrincipal`**: يعيد قراءة المستخدم والأدوار والفروع والصلاحيات من قاعدة البيانات ويلغي الجلسة فور تعطيل المستخدم أو سحب الفرع النشط.
+- **تعطيل `EnableForHttps`** في ضغط الاستجابات (حماية BREACH) وتشديد سياسة كلمة المرور (`RequiredLength = 8`, أحرف كبيرة وصغيرة وأرقام ورموز).
+- **تحصين `PrintHtmlSanitizer` و`ERP.PrintAgent`**: منع تجاوزات HTML/JS/CSS (`details`, `video`, Entity decoding، تتبع علامات الاقتباس في CSS)، والتحقق من `ApiKey` بزمن ثابت (`FixedTimeEquals`) وقائمة الطابعات البيضاء وتعطيل JS داخل WebView2.
+- **التتبع التلقائي `IAuditableEntity` داخل `ErpDbContext`**: مفعّل في `SaveChanges`/`SaveChangesAsync` مع علم `SuppressAutoAudit`، حجب الحقول الحساسة و`RowVersion`، وتلخيص الدفعات الضخمة (`> 250` سجلًا) في سجل `BulkBatch` واحد.
+
+### 20.3 الأداء والتزامن والتوافق مع 200 مستخدم / 10k فاتورة/يوم / 42 فرعًا
+- استبدال أقفال `SemaphoreSlim(1,1)` العامة بأقفال دقيقة (`ConcurrentDictionary<int, SemaphoreSlim>`) لكل مستند/صنف/فرع.
+- تحويل `InventoryAvailabilityService.GetBulkAvailabilityAsync` و`InventoryReportService.GetStockBalancesReportAsync` إلى تجميع SQL `GROUP BY` واستدعاء واحد من `LookupService` للقضاء على `N+1` و`O(N × M)`.
+- إضافة `.AsSplitQuery()` للاستعلامات متعددة المجموعات في المستندات وتكلفة الاستيراد والأصول الثابتة وإعادة تقييم العملات.
+- إضافة 9 فهارس مركبة/عكسية وحذف فهرسين مكررين في `ErpDbContext`، وتوفير سكريبتات DBA الجاهزة: `docs/audit/P2_RECOMMENDED_INDEXES.sql` و`docs/audit/P2_ROWVERSION_6_TABLES.sql`.
+- ربط `RowVersion` للتحقق من التزامن التفاؤلي في `UniversalDocumentService`/`Documents/Edit` و`DriverController`/`VehicleController`.
+
+---
 *This document is the official authoritative architectural blueprint for ERP 2026. All new modules, entities, endpoints, and database migrations must strictly adhere to the rules, naming conventions, and security patterns set forth herein.*

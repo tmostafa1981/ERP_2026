@@ -122,6 +122,7 @@ namespace ERP.Infrastructure.Services
             var a = await _context.FixedAssets
                 .IgnoreQueryFilters()
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(x => x.AssetCategory)
                 .Include(x => x.Branch)
                 .Include(x => x.Warehouse)
@@ -436,9 +437,19 @@ namespace ERP.Infrastructure.Services
 
             if (asset == null) return (false, "الأصل غير موجود.");
 
+            if (!_currentUser.HasAllBranches && !_currentUser.CanAccessBranch(asset.BranchId))
+            {
+                return (false, "غير مصرح لك بتعديل أصل تابع لفرع آخر.");
+            }
+
             if (asset.Status == AssetStatus.Disposed)
             {
                 return (false, "لا يمكن تعديل بيانات أصل مستبعد أو مباع.");
+            }
+
+            if (dto.RowVersion != null && dto.RowVersion.Length > 0)
+            {
+                _context.Entry(asset).Property(a => a.RowVersion).OriginalValue = dto.RowVersion;
             }
 
             bool hasDepreciationRuns = asset.DepreciationHistories.Any();
@@ -460,12 +471,18 @@ namespace ERP.Infrastructure.Services
             asset.CostCenterId = dto.CostCenterId > 0 ? dto.CostCenterId : null;
             asset.CustodianEmployeeName = dto.CustodianEmployeeName?.Trim();
             asset.VendorId = dto.VendorId > 0 ? dto.VendorId : null;
-            asset.PurchaseInvoiceReference = dto.PurchaseInvoiceReference?.Trim();
+            if (dto.PurchaseInvoiceReference != null)
+            {
+                asset.PurchaseInvoiceReference = dto.PurchaseInvoiceReference.Trim();
+            }
             asset.ResidualValue = dto.ResidualValue;
             asset.UsefulLifeMonths = dto.UsefulLifeMonths > 0 ? dto.UsefulLifeMonths : asset.UsefulLifeMonths;
             asset.DepreciationMethod = dto.DepreciationMethod;
             asset.DepreciationRate = dto.DepreciationRate;
-            asset.TotalExpectedUnits = dto.TotalExpectedUnits;
+            if (dto.TotalExpectedUnits > 0)
+            {
+                asset.TotalExpectedUnits = dto.TotalExpectedUnits;
+            }
             asset.FirstMonthPolicy = dto.FirstMonthPolicy;
             asset.AssetCostAccountId = dto.AssetCostAccountId > 0 ? dto.AssetCostAccountId : null;
             asset.AccumulatedDepreciationAccountId = dto.AccumulatedDepreciationAccountId > 0 ? dto.AccumulatedDepreciationAccountId : null;
@@ -486,7 +503,14 @@ namespace ERP.Infrastructure.Services
                 asset.DepreciationStartDate = dto.DepreciationStartDate?.Date;
             }
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return (false, "تم تعديل السجل بواسطة مستخدم آخر. يرجى إعادة التحميل.");
+            }
 
             await _audit.LogAsync(new ERP.Application.Models.AuditLogEntry
             {

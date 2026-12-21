@@ -20,6 +20,7 @@ namespace ERP.Infrastructure.Services
         private readonly ICodeSequenceService _codeSequence;
         private readonly IFiscalPeriodService _fiscalPeriodService;
         private readonly IJournalEntryValidationService _validationService;
+        private readonly ICurrencyRateService? _currencyRateService;
 
         private const string SC_Code = "OUTGOING_CHEQUES";
         private const string SC_Name = "OutgoingCheques";
@@ -31,7 +32,8 @@ namespace ERP.Infrastructure.Services
             IAuditService audit,
             ICodeSequenceService codeSequence,
             IFiscalPeriodService fiscalPeriodService,
-            IJournalEntryValidationService validationService)
+            IJournalEntryValidationService validationService,
+            ICurrencyRateService? currencyRateService = null)
         {
             _context = context;
             _currentUser = currentUser;
@@ -39,6 +41,7 @@ namespace ERP.Infrastructure.Services
             _codeSequence = codeSequence;
             _fiscalPeriodService = fiscalPeriodService;
             _validationService = validationService;
+            _currencyRateService = currencyRateService;
         }
 
         public async Task<OutgoingChequePagedResultDto> GetPagedAsync(OutgoingChequeFilterDto filter)
@@ -256,7 +259,22 @@ namespace ERP.Infrastructure.Services
             if (vendor.CurrencyId.HasValue && vendor.CurrencyId.Value != currency.Id)
                 return Fail("عملة الحركة لا تطابق عملة المورد المعتمدة.");
 
-            decimal exchangeRate = currency.IsBaseCurrency ? 1.000000m : (dto.ExchangeRate ?? 1.000000m);
+            decimal exchangeRate;
+            if (currency.IsBaseCurrency)
+            {
+                exchangeRate = 1.000000m;
+            }
+            else if (_currencyRateService != null && !(_currentUser.HasPermission("MasterData.CurrencyRates.Override") && dto.ExchangeRate.HasValue && dto.ExchangeRate.Value > 0))
+            {
+                var rateRes = await _currencyRateService.ResolveExchangeRateAsync(currency.Id, dto.IssueDate);
+                if (!rateRes.Success || rateRes.Rate <= 0)
+                    return Fail(rateRes.Message ?? "تعذر تحديد سعر صرف العملة الأجنبية في تاريخ السند.");
+                exchangeRate = rateRes.Rate;
+            }
+            else
+            {
+                exchangeRate = dto.ExchangeRate ?? 1.000000m;
+            }
             if (exchangeRate <= 0)
                 return Fail("سعر الصرف يجب أن يكون أكبر من صفر.");
 
@@ -662,15 +680,16 @@ namespace ERP.Infrastructure.Services
                         jvLines.Add(new JournalEntryLine
                         {
                             LineNumber = lineNum++,
-                            AccountId = cheque.NotesPayableAccountId,
-                            SubLedgerType = SubLedgerType.None,
+                            AccountId = cheque.VendorAccountId,
+                            SubLedgerType = SubLedgerType.Vendor,
+                            SubLedgerId = cheque.VendorId,
                             CurrencyId = cheque.CurrencyId,
                             ExchangeRate = cheque.ExchangeRate,
                             DebitForeign = 0,
                             DebitLocal = 0,
                             CreditForeign = cheque.AmountForeign,
                             CreditLocal = cheque.AmountLocal,
-                            Description = $"إعادة إثبات ورقة دفع شيك مرتد رقم {cheque.ChequeNumber}",
+                            Description = $"إعادة مديونية مورد لشيك صادر مرتد بعد الصرف رقم {cheque.ChequeNumber}",
                             CreatedAt = DateTime.UtcNow
                         });
                     }

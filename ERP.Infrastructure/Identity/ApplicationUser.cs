@@ -1,8 +1,9 @@
+using ERP.Domain.Interfaces;
 using Microsoft.AspNetCore.Identity;
 
 namespace ERP.Infrastructure.Identity
 {
-    public class ApplicationUser : IdentityUser
+    public class ApplicationUser : IdentityUser, IAuditableEntity
     {
         public string FullName { get; set; } = string.Empty;
         public string FullNameAr { get; set; } = string.Empty;

@@ -26,12 +26,51 @@ namespace ERP.Infrastructure.Services
         private readonly IInventoryAvailabilityService? _availabilityService;
         private readonly ICurrencyRateService _currencyRateService;
         private readonly IInventoryCostingService _costingService;
+        private readonly IJournalEntryValidationService _journalValidationService;
         private static readonly ConcurrentDictionary<int, SemaphoreSlim> _branchNumberLocks = new();
         private static readonly ConcurrentDictionary<int, SemaphoreSlim> _branchJournalLocks = new();
+        private static readonly ConcurrentDictionary<int, SemaphoreSlim> _postDocLocks = new();
         public static readonly SemaphoreSlim JournalNumberLock = new(1, 1);
 
         private static SemaphoreSlim GetBranchNumberLock(int branchId) =>
             _branchNumberLocks.GetOrAdd(branchId, _ => new SemaphoreSlim(1, 1));
+
+        private static SemaphoreSlim GetPostDocLock(int documentId) =>
+            _postDocLocks.GetOrAdd(documentId, _ => new SemaphoreSlim(1, 1));
+
+        private static bool IsTransferType(TransactionType tt) =>
+            tt.Module == TransactionModule.Transfer || tt.BaseNature == DocumentBaseNature.Transfer;
+
+        private static bool IsSalesReturnType(TransactionType tt) =>
+            tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return;
+
+        private async Task<(int WarehouseId, int BranchId)> ResolveTransferTargetAsync(DocumentHeader header)
+        {
+            int targetWhId = header.PartyId ?? 0;
+            if (targetWhId <= 0) return (0, header.BranchId);
+            int targetBranchId = await _context.Warehouses
+                .IgnoreQueryFilters()
+                .Where(w => w.Id == targetWhId)
+                .Select(w => w.BranchId)
+                .FirstOrDefaultAsync();
+            return (targetWhId, targetBranchId > 0 ? targetBranchId : header.BranchId);
+        }
+
+        private async Task TransferDocumentSerialsAsync(DocumentHeader header, TransactionType tt, string userId)
+        {
+            var (targetWhId, targetBranchId) = await ResolveTransferTargetAsync(header);
+            if (targetWhId <= 0)
+                throw new InvalidOperationException("لم يتم تحديد المستودع المستلم في حركة التحويل.");
+
+            foreach (var line in header.Lines)
+            {
+                if (line.Item?.TrackingType != ItemTrackingType.SerialNumber || !line.Serials.Any()) continue;
+                int whId = line.WarehouseId ?? header.WarehouseId ?? tt.DefaultWarehouseId ?? 0;
+                await _serialService.TransferSerialsDirectAsync(
+                    header.Id, tt.Code, line.ItemId, whId, header.BranchId, targetWhId, targetBranchId,
+                    line.Serials.Select(s => s.SerialNumber), docNumber: header.DocumentNumber, userId: userId);
+            }
+        }
 
         public static SemaphoreSlim GetBranchJournalLock(int branchId) =>
             _branchJournalLocks.GetOrAdd(branchId, _ => new SemaphoreSlim(1, 1));
@@ -46,7 +85,8 @@ namespace ERP.Infrastructure.Services
             IFiscalPeriodService fiscalPeriodService,
             IInventoryAvailabilityService? availabilityService = null,
             ICurrencyRateService? currencyRateService = null,
-            IInventoryCostingService? costingService = null)
+            IInventoryCostingService? costingService = null,
+            IJournalEntryValidationService? journalValidationService = null)
         {
             _context = context;
             _ttService = ttService;
@@ -58,6 +98,7 @@ namespace ERP.Infrastructure.Services
             _availabilityService = availabilityService ?? new InventoryAvailabilityService(context);
             _currencyRateService = currencyRateService ?? new CurrencyRateService(context, audit, currentUser);
             _costingService = costingService ?? new InventoryCostingService(context, audit, fiscalPeriodService);
+            _journalValidationService = journalValidationService ?? new JournalEntryValidationService(context);
         }
 
         public async Task<(bool Success, string Message, int? DocumentId, string? DocumentNumber)> CreateDocumentAsync(
@@ -278,7 +319,7 @@ namespace ERP.Infrastructure.Services
                                 return (false, $"السطر {lineNum}: السيريال ({trimmedSn}) ليس بحالة مباع، ولا يمكن عمل مرتجع لسيريال متواجد بالمخزن بالفعل.", null, null);
                         }
                     }
-                    else if (tt.InventoryEffect == InventoryEffect.IssueStock)
+                    else if (tt.InventoryEffect == InventoryEffect.IssueStock || IsTransferType(tt))
                     {
                         foreach (var sn in serials)
                         {
@@ -394,9 +435,26 @@ namespace ERP.Infrastructure.Services
                     int adjGlAccId = a.GLAccountId > 0 ? a.GLAccountId : masterAdj.GLAccountId;
                     int? adjCurrencyId = a.CurrencyId ?? masterAdj.CurrencyId ?? header.CurrencyId;
                     decimal docRate = header.ExchangeRate <= 0 ? 1m : header.ExchangeRate;
-                    decimal adjRate = (a.ExchangeRate > 0)
-                        ? a.ExchangeRate
-                        : (adjCurrencyId == header.CurrencyId ? docRate : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m));
+                    decimal adjRate;
+                    if (a.ExchangeRate > 0)
+                    {
+                        adjRate = a.ExchangeRate;
+                    }
+                    else if (adjCurrencyId == header.CurrencyId)
+                    {
+                        adjRate = docRate;
+                    }
+                    else if (adjCurrencyId.HasValue && adjCurrencyId.Value > 0)
+                    {
+                        var adjRateRes = await _currencyRateService.ResolveExchangeRateAsync(adjCurrencyId.Value, header.DocumentDate);
+                        adjRate = adjRateRes.Success && adjRateRes.Rate > 0
+                            ? adjRateRes.Rate
+                            : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m);
+                    }
+                    else
+                    {
+                        adjRate = masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m;
+                    }
                     bool affectsParty = masterAdj.AffectsPartyBalance;
 
                     var adjLine = new DocumentAdjustmentLine
@@ -407,7 +465,7 @@ namespace ERP.Infrastructure.Services
                         CalculationMethod = a.CalculationMethod,
                         Percentage = a.Percentage,
                         Amount = adjAmount,
-                        AmountLocal = Math.Round(adjAmount * docRate, 4),
+                        AmountLocal = Math.Round(adjAmount * adjRate, 4, MidpointRounding.AwayFromZero),
                         CurrencyId = adjCurrencyId,
                         ExchangeRate = adjRate,
                         GLAccountId = adjGlAccId,
@@ -446,7 +504,7 @@ namespace ERP.Infrastructure.Services
                 try
                 {
                     // Strict Server-side Inventory Availability Validation inside Transaction
-                    if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock))
+                    if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock || IsTransferType(tt)))
                     {
                         bool allowNegative = ResolveAllowNegativeStock(dto);
                         var (isAvail, availMsg, _) = await _availabilityService.ValidateDocumentAvailabilityAsync(
@@ -490,6 +548,10 @@ namespace ERP.Infrastructure.Services
                             }
                         }
                     }
+                    else if (IsTransferType(tt))
+                    {
+                        await TransferDocumentSerialsAsync(header, tt, userId);
+                    }
                     else if (tt.InventoryEffect == InventoryEffect.IssueStock)
                     {
                         foreach (var line in header.Lines)
@@ -520,7 +582,11 @@ namespace ERP.Infrastructure.Services
                     // 1.5 Process Inventory Costing (Moving Average & Unit Costing)
                     if (tt.AffectsInventory)
                     {
-                        if (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return))
+                        if (IsTransferType(tt))
+                        {
+                            await _costingService.ProcessTransferCostAsync(header);
+                        }
+                        else if (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return))
                         {
                             var receiptItemIds = header.Lines.Select(l => l.ItemId).Distinct().ToList();
                             var hasSameDayOrLaterDocs = receiptItemIds.Count > 0 && await _context.DocumentHeaders
@@ -618,6 +684,16 @@ namespace ERP.Infrastructure.Services
             if (header == null) return (false, "المستند غير موجود.");
             if (header.Status == DocumentStatus.Cancelled) return (false, "لا يمكن تعديل مستند ملغي.");
 
+            // P2: Optimistic concurrency check on RowVersion when supplied by caller
+            if (dto.RowVersion != null && dto.RowVersion.Length > 0)
+            {
+                if (header.RowVersion != null && header.RowVersion.Length > 0 && !header.RowVersion.SequenceEqual(dto.RowVersion))
+                {
+                    return (false, "تم تعديل هذا المستند بواسطة مستخدم آخر. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.");
+                }
+                _context.Entry(header).Property(h => h.RowVersion).OriginalValue = dto.RowVersion;
+            }
+
             bool canEdit = await _ttService.HasPermissionAsync(userId, header.TransactionTypeId, "edit");
             if (!canEdit) return (false, "غير مصرح لك بتعديل هذا المستند.");
 
@@ -636,7 +712,7 @@ namespace ERP.Infrastructure.Services
             var tt = header.TransactionType!;
 
             // Strict Inventory Availability Validation on Edit (excluding current document's prior consumption/reservation)
-            if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock))
+            if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock || IsTransferType(tt)))
             {
                 if (dto.BranchId <= 0) dto.BranchId = header.BranchId;
                 if (dto.TransactionTypeId <= 0) dto.TransactionTypeId = header.TransactionTypeId;
@@ -717,6 +793,22 @@ namespace ERP.Infrastructure.Services
                     var (canModify, qtyError) = await _costingService.ValidatePurchaseQuantityReductionAsync(header.Id, lineDto.ItemId, whId, newBaseQty);
                     if (!canModify)
                         return (false, qtyError ?? "لا يمكن تخفيض الكمية المشتراة لاستهلاك جزء منها في حركات صرف لاحقة.");
+                }
+
+                // P1: Existing lines removed entirely from the edited document are a reduction to zero for their (Item, Warehouse)
+                var incomingKeys = dto.Lines
+                    .Select(l => (l.ItemId, WhId: l.WarehouseId ?? dto.WarehouseId ?? tt.DefaultWarehouseId ?? 0))
+                    .ToHashSet();
+                var removedKeys = header.Lines
+                    .Select(l => (l.ItemId, WhId: l.WarehouseId ?? header.WarehouseId ?? tt.DefaultWarehouseId ?? 0))
+                    .Where(k => k.WhId > 0 && !incomingKeys.Contains(k))
+                    .Distinct()
+                    .ToList();
+                foreach (var (remItemId, remWhId) in removedKeys)
+                {
+                    var (canRemove, remError) = await _costingService.ValidatePurchaseQuantityReductionAsync(header.Id, remItemId, remWhId, 0m);
+                    if (!canRemove)
+                        return (false, remError ?? "لا يمكن حذف سطر مشتريات تم استهلاك كميته في حركات صرف لاحقة.");
                 }
             }
 
@@ -799,7 +891,17 @@ namespace ERP.Infrastructure.Services
                     if (dto.Lines != null && dto.Lines.Any())
                     {
                         // 1. Serials validation & revert
-                        if (tt.InventoryEffect == InventoryEffect.IssueStock)
+                        if (IsSalesReturnType(tt))
+                        {
+                            // P1: Sales Return serials are restored to their prior Sold state before re-applying the edited return
+                            await _serialService.RevertSalesReturnSerialsAsync(header.Id, tt.Code);
+                        }
+                        else if (IsTransferType(tt))
+                        {
+                            // P1: Move transferred serials back to the source warehouse before re-applying the edited transfer
+                            await _serialService.RevertTransferredSerialsAsync(header.Id, tt.Code);
+                        }
+                        else if (tt.InventoryEffect == InventoryEffect.IssueStock)
                         {
                             await _serialService.RevertIssuedSerialsAsync(header.Id, tt.Code);
                         }
@@ -908,7 +1010,7 @@ namespace ERP.Infrastructure.Services
                                     }
                                 }
 
-                                if (tt.InventoryEffect == InventoryEffect.IssueStock)
+                                if (tt.InventoryEffect == InventoryEffect.IssueStock || IsTransferType(tt))
                                 {
                                     foreach (var sn in serials)
                                     {
@@ -1084,9 +1186,26 @@ namespace ERP.Infrastructure.Services
                                 int adjGlAccId = a.GLAccountId > 0 ? a.GLAccountId : masterAdj.GLAccountId;
                                 int? adjCurrencyId = a.CurrencyId ?? masterAdj.CurrencyId ?? header.CurrencyId;
                                 decimal docRate = header.ExchangeRate <= 0 ? 1m : header.ExchangeRate;
-                                decimal adjRate = (a.ExchangeRate > 0)
-                                    ? a.ExchangeRate
-                                    : (adjCurrencyId == header.CurrencyId ? docRate : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m));
+                                decimal adjRate;
+                                if (a.ExchangeRate > 0)
+                                {
+                                    adjRate = a.ExchangeRate;
+                                }
+                                else if (adjCurrencyId == header.CurrencyId)
+                                {
+                                    adjRate = docRate;
+                                }
+                                else if (adjCurrencyId.HasValue && adjCurrencyId.Value > 0)
+                                {
+                                    var adjRateRes = await _currencyRateService.ResolveExchangeRateAsync(adjCurrencyId.Value, header.DocumentDate);
+                                    adjRate = adjRateRes.Success && adjRateRes.Rate > 0
+                                        ? adjRateRes.Rate
+                                        : (masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m);
+                                }
+                                else
+                                {
+                                    adjRate = masterAdj.ExchangeRate > 0 ? masterAdj.ExchangeRate : 1m;
+                                }
                                 bool affectsParty = masterAdj.AffectsPartyBalance;
 
                                 var adjLine = new DocumentAdjustmentLine
@@ -1098,7 +1217,7 @@ namespace ERP.Infrastructure.Services
                                     CalculationMethod = a.CalculationMethod,
                                     Percentage = a.Percentage,
                                     Amount = adjAmount,
-                                    AmountLocal = Math.Round(adjAmount * docRate, 4),
+                                    AmountLocal = Math.Round(adjAmount * adjRate, 4, MidpointRounding.AwayFromZero),
                                     CurrencyId = adjCurrencyId,
                                     ExchangeRate = adjRate,
                                     GLAccountId = adjGlAccId,
@@ -1143,7 +1262,24 @@ namespace ERP.Infrastructure.Services
                             partyName = vend?.LocalizedName ?? "";
                         }
 
-                        if (tt.InventoryEffect == InventoryEffect.IssueStock)
+                        if (IsSalesReturnType(tt))
+                        {
+                            foreach (var line in header.Lines)
+                            {
+                                if (line.Item?.TrackingType == ItemTrackingType.SerialNumber && line.Serials.Any())
+                                {
+                                    int whId = line.WarehouseId ?? header.WarehouseId ?? tt.DefaultWarehouseId ?? 0;
+                                    await _serialService.RegisterSalesReturnSerialsAsync(
+                                        header.Id, tt.Code, line.ItemId, whId, header.BranchId, line.Serials.Select(s => s.SerialNumber),
+                                        partyId: header.PartyId, partyName: partyName, docNumber: header.DocumentNumber, userId: userId);
+                                }
+                            }
+                        }
+                        else if (IsTransferType(tt))
+                        {
+                            await TransferDocumentSerialsAsync(header, tt, userId);
+                        }
+                        else if (tt.InventoryEffect == InventoryEffect.IssueStock)
                         {
                             foreach (var line in header.Lines)
                             {
@@ -1209,7 +1345,11 @@ namespace ERP.Infrastructure.Services
                     // Process Inventory Costing updates & chronological replay if applicable
                     if (header.Status == DocumentStatus.Posted && tt.AffectsInventory)
                     {
-                        if (tt.InventoryEffect == InventoryEffect.ReceiveStock ||
+                        if (IsTransferType(tt))
+                        {
+                            await _costingService.ProcessTransferCostAsync(header);
+                        }
+                        else if (tt.InventoryEffect == InventoryEffect.ReceiveStock ||
                             tt.InventoryEffect == InventoryEffect.IssueStock ||
                             (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return) ||
                             (tt.Module == TransactionModule.Purchase && tt.BaseNature == DocumentBaseNature.Return))
@@ -1279,6 +1419,11 @@ namespace ERP.Infrastructure.Services
                     await transaction.CommitAsync();
                     return (true, "تم تعديل المستند وإعادة ترحيله بنجاح.");
                 }
+                catch (DbUpdateConcurrencyException)
+                {
+                    await transaction.RollbackAsync();
+                    return (false, "تم تعديل هذا المستند بواسطة مستخدم آخر. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.");
+                }
                 catch (Exception ex)
                 {
                     await transaction.RollbackAsync();
@@ -1314,10 +1459,23 @@ namespace ERP.Infrastructure.Services
                 return (false, $"لا يمكن حذف المستند ({header.DocumentNumber}) لأنه تم تحويله إلى مستندات أخرى لاحقة. يجب حذف أو إلغاء المستندات المحوّل إليها أولاً.");
             }
 
-            var lineIds = await _context.DocumentLines
+            var docLinesForChecks = await _context.DocumentLines
+                .Include(l => l.Item)
                 .Where(l => l.DocumentHeaderId == documentId)
-                .Select(l => l.Id)
                 .ToListAsync();
+            var lineIds = docLinesForChecks.Select(l => l.Id).ToList();
+
+            // 2.5 Block deletion if linked to Import Shipments (Landed Cost)
+            bool linkedToImportShipment = await _context.ImportShipmentReceipts
+                .IgnoreQueryFilters()
+                .AnyAsync(r => r.ReceiptDocumentId == documentId)
+                || await _context.ImportShipmentPurchaseOrders
+                .IgnoreQueryFilters()
+                .AnyAsync(p => p.PurchaseOrderId == documentId);
+            if (linkedToImportShipment)
+            {
+                return (false, $"لا يمكن حذف المستند ({header.DocumentNumber}) لأنه مرتبط بشحنة استيراد / تكلفة استيراد. يجب فك الارتباط أولاً.");
+            }
 
             bool hasDownstreamLineLinks = lineIds.Any() && await _context.DocumentLineLinks
                 .AnyAsync(l => lineIds.Contains(l.SourceDocumentLineId));
@@ -1325,6 +1483,33 @@ namespace ERP.Infrastructure.Services
             {
                 return (false, $"لا يمكن حذف المستند ({header.DocumentNumber}) لأن بعض بنوده مرتبطة بمستندات أخرى لاحقة. يجب حذف المستندات المحوّل إليها أولاً.");
             }
+
+            // 3.5 Validate consumed quantities before deleting a stock-receiving document
+            if (tt != null && tt.AffectsInventory && tt.InventoryEffect == InventoryEffect.ReceiveStock)
+            {
+                foreach (var rLine in docLinesForChecks)
+                {
+                    if (rLine.Item != null && rLine.Item.IsService) continue;
+                    int rWhId = rLine.WarehouseId ?? header.WarehouseId ?? 0;
+                    if (rWhId <= 0) continue;
+
+                    var (canModify, qtyErr) = await _costingService.ValidatePurchaseQuantityReductionAsync(
+                        header.Id, rLine.ItemId, rWhId, newQuantityBase: 0m);
+                    if (!canModify)
+                    {
+                        return (false, qtyErr ?? $"لا يمكن حذف المستند ({header.DocumentNumber}) لأن الكميات المستلمة قد تم استهلاكها أو بيعها.");
+                    }
+                }
+            }
+
+            var affectedCostKeys = (tt != null && tt.AffectsInventory)
+                ? docLinesForChecks
+                    .Where(l => l.Item == null || !l.Item.IsService)
+                    .Select(l => (l.ItemId, WarehouseId: l.WarehouseId ?? header.WarehouseId ?? 0))
+                    .Where(k => k.WarehouseId > 0)
+                    .Distinct()
+                    .ToList()
+                : new List<(int ItemId, int WarehouseId)>();
 
             // 4. Serial validation: Cannot delete a receiving document if any received serial is sold or used
             if (tt != null && tt.InventoryEffect == InventoryEffect.ReceiveStock)
@@ -1354,7 +1539,17 @@ namespace ERP.Infrastructure.Services
                     // Revert Serials and Accounting entries
                     if (tt != null)
                     {
-                        if (tt.InventoryEffect == InventoryEffect.IssueStock)
+                        if (IsSalesReturnType(tt))
+                        {
+                            await _serialService.RevertSalesReturnSerialsAsync(header.Id, tt.Code);
+                        }
+                        else if (IsTransferType(tt))
+                        {
+                            await _serialService.RevertTransferredSerialsAsync(header.Id, tt.Code);
+                            if (tt.AffectsInventory)
+                                await _costingService.ReverseTransferCostAsync(header.Id);
+                        }
+                        else if (tt.InventoryEffect == InventoryEffect.IssueStock)
                         {
                             await _serialService.RevertIssuedSerialsAsync(header.Id, tt.Code);
                         }
@@ -1489,8 +1684,15 @@ namespace ERP.Infrastructure.Services
 
                     string docNum = header.DocumentNumber;
 
+                    int deletedBranchId = header.BranchId;
                     _context.DocumentHeaders.Remove(header);
                     await _context.SaveChangesAsync();
+
+                    // Recalculate Moving Average Cost & subsequent COGS for affected items/warehouses
+                    foreach (var (itemId, warehouseId) in affectedCostKeys)
+                    {
+                        await _costingService.RecalculateItemMovingAverageAsync(itemId, warehouseId, deletedBranchId, userId);
+                    }
 
                     await _audit.LogDeleteAsync(
                         screenCode: tt?.Module == TransactionModule.Sales ? "DOC_SAL" : "DOC_PUR",
@@ -1514,55 +1716,81 @@ namespace ERP.Infrastructure.Services
             });
         }
 
-        private static readonly System.Threading.SemaphoreSlim _postDocLock = new(1, 1);
-
         public async Task<(bool Success, string Message, int? JournalEntryId)> PostDocumentAsync(int documentId, string userId)
         {
-            await _postDocLock.WaitAsync();
+            var postDocLock = GetPostDocLock(documentId);
+            await postDocLock.WaitAsync();
             try
             {
-            if (_context.Database.IsRelational())
-            {
-                await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT 1 FROM DocumentHeaders WITH (UPDLOCK, ROWLOCK) WHERE Id = {0}", documentId);
-            }
-            var doc = await _context.DocumentHeaders
-                .Include(h => h.TransactionType)
-                .Include(h => h.Lines).ThenInclude(l => l.Serials)
-                .Include(h => h.Lines).ThenInclude(l => l.Item)
-                .Include(h => h.Adjustments).ThenInclude(a => a.DocumentAdjustment)
-                .Include(h => h.Adjustments).ThenInclude(a => a.Currency)
-                .Include(h => h.Adjustments).ThenInclude(a => a.GLAccount)
-                .FirstOrDefaultAsync(h => h.Id == documentId);
-
-            if (doc == null) return (false, "المستند غير موجود.", null);
-            if (doc.Status == DocumentStatus.Posted) return (false, "المستند مرحل بالفعل.", null);
-
-            var (isPeriodAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
-            if (!isPeriodAllowed) return (false, periodError!, null);
-
-            bool canPost = await _ttService.HasPermissionAsync(userId, doc.TransactionTypeId, "post");
-            if (!canPost) return (false, "غير مصرح لك بترحيل هذا المستند.", null);
-
-            var tt = doc.TransactionType!;
-
-            // Strict Inventory Availability Validation on Post
-            if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock))
-            {
-                var docDto = await GetDocumentByIdAsync(doc.Id);
-                if (docDto != null)
+                var strategy = _context.Database.CreateExecutionStrategy();
+                return await strategy.ExecuteAsync<(bool Success, string Message, int? JournalEntryId)>(async () =>
                 {
-                    bool allowNegative = ResolveAllowNegativeStock(docDto);
-                    var (isAvail, availMsg, _) = await _availabilityService.ValidateDocumentAvailabilityAsync(
-                        docDto, excludeDocumentId: doc.Id, allowNegativeStock: allowNegative);
-                    if (!isAvail)
-                        return (false, availMsg, null);
-                }
-            }
+                    bool ownsTransaction = _context.Database.IsRelational() && _context.Database.CurrentTransaction == null;
+                    await using var transaction = ownsTransaction
+                        ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted)
+                        : null;
 
-            string partyName = "";
-            if (doc.PartyType == DocumentPartyType.Customer && doc.PartyId.HasValue)
-            {
+                    if (_context.Database.IsRelational())
+                    {
+                        await _context.Database.ExecuteSqlRawAsync(
+                            "SELECT 1 FROM DocumentHeaders WITH (UPDLOCK, ROWLOCK) WHERE Id = {0}", documentId);
+                    }
+                    var doc = await _context.DocumentHeaders
+                        .Include(h => h.TransactionType)
+                        .Include(h => h.Lines).ThenInclude(l => l.Serials)
+                        .Include(h => h.Lines).ThenInclude(l => l.Item)
+                        .Include(h => h.Adjustments).ThenInclude(a => a.DocumentAdjustment)
+                        .Include(h => h.Adjustments).ThenInclude(a => a.Currency)
+                        .Include(h => h.Adjustments).ThenInclude(a => a.GLAccount)
+                        .FirstOrDefaultAsync(h => h.Id == documentId);
+
+                    if (doc == null)
+                    {
+                        if (transaction != null) await transaction.RollbackAsync();
+                        return (false, "المستند غير موجود.", null);
+                    }
+                    if (doc.Status == DocumentStatus.Posted)
+                    {
+                        if (transaction != null) await transaction.RollbackAsync();
+                        return (false, "المستند مرحل بالفعل.", null);
+                    }
+
+                    var (isPeriodAllowed, periodError) = await _fiscalPeriodService.ValidateDatePeriodAsync(doc.DocumentDate);
+                    if (!isPeriodAllowed)
+                    {
+                        if (transaction != null) await transaction.RollbackAsync();
+                        return (false, periodError!, null);
+                    }
+
+                    bool canPost = await _ttService.HasPermissionAsync(userId, doc.TransactionTypeId, "post");
+                    if (!canPost)
+                    {
+                        if (transaction != null) await transaction.RollbackAsync();
+                        return (false, "غير مصرح لك بترحيل هذا المستند.", null);
+                    }
+
+                    var tt = doc.TransactionType!;
+
+                    // Strict Inventory Availability Validation on Post
+                    if (_availabilityService != null && (tt.InventoryEffect == InventoryEffect.IssueStock || tt.InventoryEffect == InventoryEffect.ReserveStock || IsTransferType(tt)))
+                    {
+                        var docDto = await GetDocumentByIdAsync(doc.Id);
+                        if (docDto != null)
+                        {
+                            bool allowNegative = ResolveAllowNegativeStock(docDto);
+                            var (isAvail, availMsg, _) = await _availabilityService.ValidateDocumentAvailabilityAsync(
+                                docDto, excludeDocumentId: doc.Id, allowNegativeStock: allowNegative);
+                            if (!isAvail)
+                            {
+                                if (transaction != null) await transaction.RollbackAsync();
+                                return (false, availMsg, null);
+                            }
+                        }
+                    }
+
+                    string partyName = "";
+                    if (doc.PartyType == DocumentPartyType.Customer && doc.PartyId.HasValue)
+                    {
                 var cust = await _context.Customers.FindAsync(doc.PartyId.Value);
                 partyName = cust?.LocalizedName ?? "";
             }
@@ -1586,6 +1814,10 @@ namespace ERP.Infrastructure.Services
                             partyId: doc.PartyId, partyName: partyName, docNumber: doc.DocumentNumber, userId: userId);
                     }
                 }
+            }
+            else if (IsTransferType(tt))
+            {
+                await TransferDocumentSerialsAsync(doc, tt, userId);
             }
             else if (tt.InventoryEffect == InventoryEffect.IssueStock)
             {
@@ -1617,7 +1849,11 @@ namespace ERP.Infrastructure.Services
             // 1.5 Process Inventory Costing (Moving Average & Unit Costing)
             if (tt.AffectsInventory)
             {
-                if (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return))
+                if (IsTransferType(tt))
+                {
+                    await _costingService.ProcessTransferCostAsync(doc);
+                }
+                else if (tt.InventoryEffect == InventoryEffect.ReceiveStock || (tt.Module == TransactionModule.Sales && tt.BaseNature == DocumentBaseNature.Return))
                 {
                     await _costingService.ProcessReceiptCostAsync(doc);
                 }
@@ -1638,6 +1874,7 @@ namespace ERP.Infrastructure.Services
                 var jeRes = await GenerateJournalEntryAsync(doc, tt, userId);
                 if (!jeRes.Success)
                 {
+                    if (transaction != null) await transaction.RollbackAsync();
                     return (false, $"فشل إنشاء القيد المحاسبي: {jeRes.Message}", null);
                 }
                 jeId = jeRes.JournalEntryId;
@@ -1669,6 +1906,9 @@ namespace ERP.Infrastructure.Services
                     }
                 }
 
+                if (transaction != null)
+                    await transaction.CommitAsync();
+
                 await _audit.LogAsync(new AuditLogEntry
                 {
                     Action = AuditAction.Post,
@@ -1684,13 +1924,15 @@ namespace ERP.Infrastructure.Services
             }
             catch (Exception ex)
             {
+                if (transaction != null) await transaction.RollbackAsync();
                 string msg = ex.InnerException?.Message ?? ex.Message;
                 return (false, $"فشل تحديث حالة ترحيل المستند: {msg}", null);
             }
+            });
             }
             finally
             {
-                _postDocLock.Release();
+                postDocLock.Release();
             }
         }
 
@@ -1746,7 +1988,17 @@ namespace ERP.Infrastructure.Services
             }
 
             // Revert Serials
-            if (tt.InventoryEffect == InventoryEffect.IssueStock)
+            if (IsSalesReturnType(tt))
+            {
+                await _serialService.RevertSalesReturnSerialsAsync(doc.Id, tt.Code);
+            }
+            else if (IsTransferType(tt))
+            {
+                await _serialService.RevertTransferredSerialsAsync(doc.Id, tt.Code);
+                if (tt.AffectsInventory)
+                    await _costingService.ReverseTransferCostAsync(doc.Id);
+            }
+            else if (tt.InventoryEffect == InventoryEffect.IssueStock)
             {
                 await _serialService.RevertIssuedSerialsAsync(doc.Id, tt.Code);
             }
@@ -1803,6 +2055,7 @@ namespace ERP.Infrastructure.Services
         {
             var h = await _context.DocumentHeaders
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(h => h.TransactionType)
                 .Include(h => h.Branch)
                 .Include(h => h.Warehouse)
@@ -2081,16 +2334,17 @@ namespace ERP.Infrastructure.Services
 
         public async Task<string> GenerateNextDocumentNumberAsync(int transactionTypeId, int branchId, int fiscalYearId)
         {
-            var tt = await _context.TransactionTypes.FindAsync(transactionTypeId);
+            var tt = await _context.TransactionTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == transactionTypeId);
             string prefix = tt?.CodeSequencePrefix ?? "DOC-";
 
-            var fy = await _context.FiscalYears.FindAsync(fiscalYearId);
+            var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fiscalYearId);
             string year = fy?.Year ?? DateTime.Today.Year.ToString();
 
             string fullPrefix = $"{prefix}{branchId}-{year}-";
 
             var existingNumbers = await _context.DocumentHeaders
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(h => h.BranchId == branchId && h.FiscalYearId == fiscalYearId && h.DocumentNumber.StartsWith(fullPrefix))
                 .OrderByDescending(h => h.Id)
                 .Select(h => h.DocumentNumber)
@@ -2110,15 +2364,26 @@ namespace ERP.Infrastructure.Services
                 }
             }
 
+            var seqCode = await _codeSeqService.GetNextFormattedNumberAsync(
+                sequenceKey: $"DOC_{transactionTypeId}_{fiscalYearId}",
+                branchId: branchId,
+                prefix: fullPrefix,
+                paddingLength: 5,
+                seedFloor: maxNumber,
+                existsCheck: code => _context.DocumentHeaders
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .AnyAsync(h => h.BranchId == branchId && h.DocumentNumber == code));
+            if (!string.IsNullOrWhiteSpace(seqCode))
+                return seqCode;
+
             long candidate = maxNumber + 1;
             string candidateCode = $"{fullPrefix}{candidate:D5}";
-
-            while (await _context.DocumentHeaders.IgnoreQueryFilters().AnyAsync(h => h.BranchId == branchId && h.DocumentNumber == candidateCode))
+            while (await _context.DocumentHeaders.IgnoreQueryFilters().AsNoTracking().AnyAsync(h => h.BranchId == branchId && h.DocumentNumber == candidateCode))
             {
                 candidate++;
                 candidateCode = $"{fullPrefix}{candidate:D5}";
             }
-
             return candidateCode;
         }
 
@@ -2129,12 +2394,13 @@ namespace ERP.Infrastructure.Services
             await jvLock.WaitAsync();
             try
             {
-                var fy = await _context.FiscalYears.FindAsync(doc.FiscalYearId);
+                var fy = await _context.FiscalYears.AsNoTracking().FirstOrDefaultAsync(f => f.Id == doc.FiscalYearId);
                 string fyYear = fy?.Year ?? DateTime.Today.Year.ToString();
                 string jvPrefix = $"JV-{doc.BranchId}-{fyYear}-";
 
                 var existingJVNumbers = await _context.JournalEntryHeaders
                     .IgnoreQueryFilters()
+                    .AsNoTracking()
                     .Where(h => h.BranchId == doc.BranchId && h.FiscalYearId == doc.FiscalYearId && h.EntryNumber.StartsWith(jvPrefix))
                     .OrderByDescending(h => h.Id)
                     .Select(h => h.EntryNumber)
@@ -2154,21 +2420,25 @@ namespace ERP.Infrastructure.Services
                     }
                 }
 
-                int totalInFY = await _context.JournalEntryHeaders
-                    .IgnoreQueryFilters()
-                    .Where(h => h.BranchId == doc.BranchId && h.FiscalYearId == doc.FiscalYearId)
-                    .CountAsync();
-
-                if (totalInFY > maxJV)
-                    maxJV = totalInFY;
-
-                long candidateJV = maxJV + 1;
-                string entryNumber = $"{jvPrefix}{candidateJV:D5}";
-
-                while (await _context.JournalEntryHeaders.IgnoreQueryFilters().AnyAsync(h => h.BranchId == doc.BranchId && h.EntryNumber == entryNumber))
+                string entryNumber = await _codeSeqService.GetNextFormattedNumberAsync(
+                    sequenceKey: $"JV_{doc.FiscalYearId}",
+                    branchId: doc.BranchId,
+                    prefix: jvPrefix,
+                    paddingLength: 5,
+                    seedFloor: maxJV,
+                    existsCheck: code => _context.JournalEntryHeaders
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .AnyAsync(h => h.BranchId == doc.BranchId && h.EntryNumber == code));
+                if (string.IsNullOrWhiteSpace(entryNumber))
                 {
-                    candidateJV++;
+                    long candidateJV = maxJV + 1;
                     entryNumber = $"{jvPrefix}{candidateJV:D5}";
+                    while (await _context.JournalEntryHeaders.IgnoreQueryFilters().AsNoTracking().AnyAsync(h => h.BranchId == doc.BranchId && h.EntryNumber == entryNumber))
+                    {
+                        candidateJV++;
+                        entryNumber = $"{jvPrefix}{candidateJV:D5}";
+                    }
                 }
 
             SourceDocumentType sourceDoc = tt.Module switch
@@ -3635,6 +3905,8 @@ namespace ERP.Infrastructure.Services
 
                 je.TotalDebitLocal = totalDebits;
                 je.TotalCreditLocal = totalCredits;
+
+                await _journalValidationService.ValidateAsync(je, userId, isManualAction: false);
 
                 _context.JournalEntryHeaders.Add(je);
                 await _context.SaveChangesAsync();
